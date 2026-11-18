@@ -1424,6 +1424,72 @@ fn similarity_pairs_button_names_itself_and_says_why_when_disabled() {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
+#[test]
+fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_it() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("settings-nav-refreshes-file-system-tab");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    // `App::new()` resolves and *creates* all three data locations
+    // up front (RFC 041's `resolve_and_prepare_locations`,
+    // `validate_dir`) - including the cache directory - before
+    // `settings_page` is even constructed. So "before any cache
+    // exists" (review 191's own illustration) is not reachable from a
+    // cold start: the directory already exists by the time this app
+    // instance's `FileSystemSettings::new()` first computes
+    // `cache_exists`. Proving the real regression - staleness across
+    // navigation - does not need that unrelated starting condition:
+    // deleting the real directory while elsewhere and confirming a
+    // return to Settings notices it exercises the exact same code path
+    // (`handle_nav_to(Settings)` → `RefreshFileSystemInfo`) just as
+    // directly, in the direction this test can actually set up.
+    let mut app = App::new().0;
+    let cache_dir = arama_env::cache_dir().expect("resolves under the isolated data home");
+
+    // 1. Settings: the cache directory `App::new()` already created is
+    // reflected correctly.
+    let _ = app.update(Message::NavTo(NavPage::Settings));
+    assert!(
+        app.settings_page.file_system_cache_delete_enabled(),
+        "Cache delete must be enabled: App::new() already created the cache directory"
+    );
+
+    // 2. Go to Explorer, then delete the real cache directory - the
+    // disk state changing while the user is elsewhere, same as review
+    // 191's own "Cache page's own Clear or Prune" example.
+    let _ = app.update(Message::NavTo(NavPage::Explorer));
+    std::fs::remove_dir_all(&cache_dir).unwrap();
+    assert!(
+        !cache_dir.exists(),
+        "the cache directory must really be gone"
+    );
+
+    // 3. Back to Settings, File system tab never re-selected (it was
+    // already the last-shown tab - `TabSelect` is simply never sent on
+    // this path). Before this fix, nothing refreshed the tab's state on
+    // arrival, so Cache delete stayed enabled despite the cache no
+    // longer existing on disk - exactly review 191's regression.
+    let _ = app.update(Message::NavTo(NavPage::Settings));
+    assert!(
+        !app.settings_page.file_system_cache_delete_enabled(),
+        "arriving at Settings must refresh the File system tab's state, \
+         so Cache delete reflects the cache directory that is now gone"
+    );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]

@@ -73,6 +73,15 @@ impl FileSystemSettings {
         self.fs_info = fs_info;
         self.cache_exists = cache_exists;
     }
+
+    /// Whether the "Cache delete" button is enabled right now - exactly
+    /// the condition `view()` uses for its `on_press_maybe` (review 191).
+    /// A read-only accessor so a caller can confirm the button's real
+    /// state follows a refresh, without reaching into a private field
+    /// across the crate boundary.
+    pub fn cache_delete_enabled(&self) -> bool {
+        self.cache_exists
+    }
 }
 
 #[cfg(test)]

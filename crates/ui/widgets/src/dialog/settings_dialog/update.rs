@@ -28,9 +28,11 @@ impl SettingsDialog {
             Message::TabSelect(tab) => {
                 let check_ffmpeg = matches!(tab, super::Tab::Ai);
                 // T089 (RFC 048 §4): the File system tab's own disk-space
-                // figure and delete-button enablement, the second named
-                // refresh point ("when the tab opens") besides a cache
-                // delete completing.
+                // figure and delete-button enablement, one of three
+                // refresh points ("when the tab opens") - the others are
+                // a cache delete completing, and arriving at the Settings
+                // page itself (review 191), which this tab-select does
+                // not fire again on its own.
                 if matches!(tab, super::Tab::FileSystem) {
                     self.file_system_settings.refresh();
                 }

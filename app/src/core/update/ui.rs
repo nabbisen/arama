@@ -1,4 +1,5 @@
 use arama_ui_widgets::context_menu::ContextMenuState;
+use arama_ui_widgets::dialog::settings_dialog;
 use iced::Task;
 
 use super::super::{App, NavPage, message::Message};
@@ -17,10 +18,21 @@ impl App {
     }
 
     pub(super) fn handle_nav_to(&mut self, page: NavPage) -> Task<Message> {
-        let reload = if page == NavPage::Cache {
-            self.cache_page.load_task().map(Message::CachePageMessage)
-        } else {
-            Task::none()
+        let reload = match page {
+            NavPage::Cache => self.cache_page.load_task().map(Message::CachePageMessage),
+            // T089 F1 (review 191): Settings is a page, not a dialog
+            // (review 189) - navigating back to it does not re-select
+            // its File system tab, so that tab's own `TabSelect` refresh
+            // point (settings_dialog/update.rs) never fires on return.
+            // Refreshing here, on every arrival regardless of which tab
+            // is showing, covers every way the disk could have changed
+            // while the user was elsewhere - including the Cache page's
+            // own Clear/Prune actions, which land nowhere near this tab.
+            NavPage::Settings => self
+                .settings_page
+                .update(settings_dialog::message::Message::RefreshFileSystemInfo)
+                .map(Message::SettingsDialogMessage),
+            _ => Task::none(),
         };
         self.nav_page = page;
         reload

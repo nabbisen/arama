@@ -409,10 +409,7 @@ impl App {
     /// Task 039: the confirm dialog is already closed by the time this
     /// runs (`handle_confirm_dialog_message`) - this only reports the
     /// outcome. Unlike clear/prune, nothing here reloads the Cache page
-    /// or the Explorer gallery: this task's own scope is the Settings
-    /// page, whose "Delete cache" button already re-evaluates whether the
-    /// cache directory exists on every render, with no stored state to
-    /// go stale.
+    /// or the Explorer gallery.
     pub(super) fn handle_cache_delete_finished(
         &mut self,
         result: Result<(), String>,
@@ -426,10 +423,11 @@ impl App {
         }
         // T089 (RFC 048 §4): the Settings → File system tab's disk-space
         // figure and "Cache delete" enablement are read from state now,
-        // not recomputed in `view()` on every redraw - this is the other
-        // named refresh point (the tab's own `TabSelect` is the first),
-        // regardless of whether the delete succeeded, since either
-        // outcome can change what is on disk.
+        // not recomputed in `view()` on every redraw - this is one of
+        // three refresh points (the tab's own `TabSelect`, and arriving
+        // at the Settings page via `handle_nav_to`, review 191, are the
+        // other two), regardless of whether the delete succeeded, since
+        // either outcome can change what is on disk.
         Task::done(Message::SettingsDialogMessage(
             settings_dialog::message::Message::RefreshFileSystemInfo,
         ))

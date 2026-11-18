@@ -47,6 +47,13 @@ impl SettingsDialog {
         }
     }
 
+    /// Review 191: lets a caller (the `app` crate's own tests) confirm
+    /// the File system tab's "Cache delete" button really follows a
+    /// refresh, without reaching past this crate's own privacy.
+    pub fn file_system_cache_delete_enabled(&self) -> bool {
+        self.file_system_settings.cache_delete_enabled()
+    }
+
     pub fn set_ffmpeg_checking(&mut self, preference: FfmpegLocationPreference) {
         self.ai_settings.set_ffmpeg_checking(preference);
     }
