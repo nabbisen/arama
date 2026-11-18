@@ -62,10 +62,12 @@ directory never presents itself as fully indexed.
 
 **Switching directories mid-index** starts a fresh pass for the new
 selection and cancels the previous one — both the thumbnail phase and
-the embedding phase, not only embedding. Work already dispatched for a
-small batch of files may finish in the background after the switch (its
+the embedding phase, not only embedding. A small batch of image files
+already dispatched may finish in the background after the switch (its
 results are simply cached for later use, and it does not block or
-interfere with the new directory), but no further batches start.
+interfere with the new directory), but no further batches start; a video
+file being read when the switch happens is stopped at once instead of
+finishing first, and is indexed again rather than counted as failed.
 
 ## Browsing the gallery
 

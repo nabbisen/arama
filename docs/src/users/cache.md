@@ -81,9 +81,10 @@ While the run is active:
   directory had no cache yet).
 - Pressing **◉ Stop** aborts the run — both the thumbnail phase and the
   AI embedding phase, whichever is active. Thumbnail generation works in
-  small batches; the batch already in progress when Stop is pressed may
-  finish in the background rather than stopping mid-file, but no further
-  batch starts. Either way, whatever was already cached stays cached.
+  small batches; no further batch starts, and a video file being read when
+  Stop is pressed is stopped at once rather than finishing first — it is
+  indexed again, not recorded as failed. Whatever was already cached stays
+  cached.
 - The add and clear buttons are disabled (one run at a time).
 
 When the run finishes, the table reloads and the row shows final

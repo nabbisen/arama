@@ -6,18 +6,14 @@
 pub mod discovery;
 
 use std::{
-    io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::atomic::Ordering,
-    time::{Duration, Instant},
+    process::Command,
+    time::Duration,
 };
 
-#[cfg(windows)]
-use std::sync::mpsc;
-
 use anyhow::Context;
-use command_group::CommandGroup;
+
+use crate::runner::{self, RunError, RunLimits};
 
 #[cfg(not(windows))]
 pub(super) mod bin_name {
@@ -74,200 +70,37 @@ pub(super) fn run_bounded_probe_with_cancellation(
     cancellation: Option<&std::sync::atomic::AtomicBool>,
 ) -> anyhow::Result<Vec<u8>> {
     let mut command = Command::new(executable);
-    command
-        .arg("-version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let child = command
-        .group_spawn()
-        .with_context(|| format!("failed to start {}", executable.display()))?;
-    let mut child = ProbeGroup { child };
-    let stdout = child
-        .inner()
-        .stdout
-        .take()
-        .context("failed to capture version output")?;
+    command.arg("-version");
 
-    #[cfg(unix)]
-    return run_bounded_probe_unix(executable, policy, child, stdout, cancellation);
-
-    #[cfg(windows)]
-    return run_bounded_probe_windows(executable, policy, child, stdout, cancellation);
-}
-
-#[cfg(unix)]
-fn run_bounded_probe_unix(
-    executable: &Path,
-    policy: ProbePolicy,
-    mut child: ProbeGroup,
-    mut stdout: std::process::ChildStdout,
-    cancellation: Option<&std::sync::atomic::AtomicBool>,
-) -> anyhow::Result<Vec<u8>> {
-    use std::os::fd::AsRawFd;
-
-    let descriptor = stdout.as_raw_fd();
-    // SAFETY: the documented fcntl commands operate on the live descriptor
-    // owned by this function.
-    let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFL) };
-    if flags == -1
-        || unsafe { libc::fcntl(descriptor, libc::F_SETFL, flags | libc::O_NONBLOCK) } == -1
-    {
-        anyhow::bail!("failed to make version-output pipe nonblocking");
-    }
-
-    let deadline = Instant::now() + policy.timeout;
-    let mut output = Vec::new();
-    let mut status = None;
-    let mut output_closed = false;
-    let mut group_terminated = false;
-    let mut buffer = [0_u8; 4096];
-
-    loop {
-        if cancellation.is_some_and(|token| token.load(Ordering::Acquire)) {
-            terminate_probe_group(&mut child);
-            anyhow::bail!("version probe cancelled");
+    runner::run_bounded(
+        command,
+        RunLimits {
+            timeout: policy.timeout,
+            poll_interval: policy.poll_interval,
+            max_stdout_bytes: Some(MAX_PROBE_OUTPUT as usize),
+            // The probe's callers (`parse_version_token`) never read
+            // stderr - this only has to be non-zero so a failing probe's
+            // error message can quote something.
+            max_stderr_kept_bytes: 4 * 1024,
+        },
+        cancellation,
+    )
+    .map_err(|err| match err {
+        RunError::Spawn(message) => {
+            anyhow::anyhow!("failed to start {}: {message}", executable.display())
         }
-        loop {
-            match stdout.read(&mut buffer) {
-                Ok(0) => {
-                    output_closed = true;
-                    break;
-                }
-                Ok(read) => {
-                    if output.len().saturating_add(read) > MAX_PROBE_OUTPUT as usize {
-                        terminate_probe_group(&mut child);
-                        anyhow::bail!("version output exceeded limit for {}", executable.display());
-                    }
-                    output.extend_from_slice(&buffer[..read]);
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error).context("failed to read version output"),
-            }
+        RunError::Cancelled => anyhow::anyhow!("version probe cancelled"),
+        RunError::TimedOut { .. } => {
+            anyhow::anyhow!("version probe timed out for {}", executable.display())
         }
-
-        if status.is_none() {
-            status = child.try_wait().context("failed to poll version probe")?;
+        RunError::OutputTooLarge { .. } => {
+            anyhow::anyhow!("version output exceeded limit for {}", executable.display())
         }
-        if status.is_some() && !group_terminated {
-            let _ = child.kill();
-            let _ = child.wait();
-            group_terminated = true;
-        }
-        if output_closed && let Some(status) = status {
-            if !status.success() {
-                anyhow::bail!("version probe failed for {}", executable.display());
-            }
-            return Ok(output);
-        }
-        if Instant::now() >= deadline {
-            terminate_probe_group(&mut child);
-            anyhow::bail!("version probe timed out for {}", executable.display());
-        }
-        std::thread::sleep(policy.poll_interval);
-    }
-}
-
-#[cfg(windows)]
-fn run_bounded_probe_windows(
-    executable: &Path,
-    policy: ProbePolicy,
-    mut child: ProbeGroup,
-    stdout: std::process::ChildStdout,
-    cancellation: Option<&std::sync::atomic::AtomicBool>,
-) -> anyhow::Result<Vec<u8>> {
-    let (output_sender, output_receiver) = mpsc::sync_channel(1);
-    let reader = std::thread::spawn(move || {
-        let mut output = Vec::new();
-        let result = stdout
-            .take(MAX_PROBE_OUTPUT + 1)
-            .read_to_end(&mut output)
-            .map(|_| output);
-        let _ = output_sender.send(result);
-    });
-
-    let deadline = Instant::now() + policy.timeout;
-    let mut captured_output = None;
-    let mut status = None;
-    loop {
-        if cancellation.is_some_and(|token| token.load(Ordering::Acquire)) {
-            terminate_probe_group(&mut child);
-            anyhow::bail!("version probe cancelled");
-        }
-        if captured_output.is_none()
-            && let Ok(result) = output_receiver.try_recv()
-        {
-            let output = result.context("failed to read version output")?;
-            if output.len() as u64 > MAX_PROBE_OUTPUT {
-                terminate_probe_group(&mut child);
-                let _ = reader.join();
-                anyhow::bail!("version output exceeded limit for {}", executable.display());
-            }
-            captured_output = Some(output);
-        }
-        if status.is_none() {
-            status = child.try_wait().context("failed to poll version probe")?;
-        }
-        if status.is_some() && captured_output.is_some() {
-            break;
-        }
-        if Instant::now() >= deadline {
-            terminate_probe_group(&mut child);
-            let _ = output_receiver.recv_timeout(Duration::from_millis(100));
-            if reader.is_finished() {
-                let _ = reader.join();
-            }
-            anyhow::bail!("version probe timed out for {}", executable.display());
-        }
-        std::thread::sleep(policy.poll_interval);
-    }
-
-    terminate_probe_group(&mut child);
-    let output = captured_output.context("version-output reader stopped unexpectedly")?;
-    let _ = reader.join();
-    let status = status.context("version probe exited without a status")?;
-    if !status.success() {
-        anyhow::bail!("version probe failed for {}", executable.display());
-    }
-    if output.len() as u64 > MAX_PROBE_OUTPUT {
-        anyhow::bail!("version output exceeded limit for {}", executable.display());
-    }
-    Ok(output)
-}
-
-fn terminate_probe_group(child: &mut ProbeGroup) {
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
-struct ProbeGroup {
-    child: command_group::GroupChild,
-}
-
-impl ProbeGroup {
-    fn inner(&mut self) -> &mut std::process::Child {
-        self.child.inner()
-    }
-
-    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
-        self.child.try_wait()
-    }
-
-    fn kill(&mut self) -> std::io::Result<()> {
-        self.child.kill()
-    }
-
-    fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
-        self.child.wait()
-    }
-}
-
-impl Drop for ProbeGroup {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
+        RunError::Failed { stderr_tail } => anyhow::anyhow!(
+            "version probe failed for {}: {stderr_tail}",
+            executable.display()
+        ),
+    })
 }
 
 pub(super) fn parse_version_token(output: &[u8], tool_name: &str) -> anyhow::Result<String> {
@@ -284,6 +117,8 @@ pub(super) fn parse_version_token(output: &[u8], tool_name: &str) -> anyhow::Res
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
 
     #[test]

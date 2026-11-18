@@ -15,6 +15,10 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   act on whatever F6 or Tab last reached.
 - **Visual refinements** from the snora design system (0.57 → 0.65): colour
   corrections to several interface states.
+- **Stop now also stops ffmpeg reading a video, at once.** If arama is already
+  analysing that video, the analysis finishes first. Either way the video is
+  not marked as failed, and it is indexed again next time. A video that hangs
+  ffmpeg is given up on after a limit, instead of holding indexing.
 
 ---
 

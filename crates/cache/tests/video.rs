@@ -20,11 +20,14 @@ fn video_upsert_and_lookup_hit_with_both_vectors() {
     let file = TempFile::new(b"video data");
 
     writer
-        .upsert(UpsertVideoRequest {
-            path: file.path().to_path_buf(),
-            clip_vector: Some(vec![1.0, 2.0]),
-            wav2vec2_vector: Some(vec![3.0, 4.0]),
-        })
+        .upsert(
+            UpsertVideoRequest {
+                path: file.path().to_path_buf(),
+                clip_vector: Some(vec![1.0, 2.0]),
+                wav2vec2_vector: Some(vec![3.0, 4.0]),
+            },
+            None,
+        )
         .unwrap();
 
     match writer.lookup(file.path()).unwrap() {
@@ -44,19 +47,25 @@ fn video_upsert_partial_vectors_preserved_via_coalesce() {
 
     // Write CLIP only.
     writer
-        .upsert(UpsertVideoRequest {
-            path: file.path().to_path_buf(),
-            clip_vector: Some(vec![0.5]),
-            wav2vec2_vector: None,
-        })
+        .upsert(
+            UpsertVideoRequest {
+                path: file.path().to_path_buf(),
+                clip_vector: Some(vec![0.5]),
+                wav2vec2_vector: None,
+            },
+            None,
+        )
         .unwrap();
     // Add wav2vec2 only — the CLIP vector must be preserved (coalesce).
     writer
-        .upsert(UpsertVideoRequest {
-            path: file.path().to_path_buf(),
-            clip_vector: None,
-            wav2vec2_vector: Some(vec![0.9]),
-        })
+        .upsert(
+            UpsertVideoRequest {
+                path: file.path().to_path_buf(),
+                clip_vector: None,
+                wav2vec2_vector: Some(vec![0.9]),
+            },
+            None,
+        )
         .unwrap();
 
     match writer.lookup(file.path()).unwrap() {
@@ -84,11 +93,14 @@ fn video_lookup_invalidated_on_file_change() {
     let (writer, _db) = video_writer();
     let file = TempFile::new(b"original video");
     writer
-        .upsert(UpsertVideoRequest {
-            path: file.path().to_path_buf(),
-            clip_vector: Some(vec![1.0]),
-            wav2vec2_vector: None,
-        })
+        .upsert(
+            UpsertVideoRequest {
+                path: file.path().to_path_buf(),
+                clip_vector: Some(vec![1.0]),
+                wav2vec2_vector: None,
+            },
+            None,
+        )
         .unwrap();
     // Different byte length — detection is unambiguous via size change.
     file.overwrite(b"modified video!");
@@ -118,7 +130,7 @@ fn video_upsert_all_registers_all_files() {
         })
         .collect();
 
-    let results = writer.upsert_all(reqs);
+    let results = writer.upsert_all(reqs, None);
     assert_eq!(results.len(), 4);
     for (_, r) in &results {
         assert!(r.is_ok(), "{r:?}");
@@ -131,18 +143,21 @@ fn video_upsert_all_partial_failure_continues() {
     let good = TempFile::new(b"good video");
     let bad = std::path::PathBuf::from("/no/such/video.mp4");
 
-    let results = writer.upsert_all(vec![
-        UpsertVideoRequest {
-            path: good.path().to_path_buf(),
-            clip_vector: None,
-            wav2vec2_vector: None,
-        },
-        UpsertVideoRequest {
-            path: bad,
-            clip_vector: None,
-            wav2vec2_vector: None,
-        },
-    ]);
+    let results = writer.upsert_all(
+        vec![
+            UpsertVideoRequest {
+                path: good.path().to_path_buf(),
+                clip_vector: None,
+                wav2vec2_vector: None,
+            },
+            UpsertVideoRequest {
+                path: bad,
+                clip_vector: None,
+                wav2vec2_vector: None,
+            },
+        ],
+        None,
+    );
 
     assert_eq!(results.len(), 2);
     assert!(results[0].1.is_ok());
@@ -164,7 +179,7 @@ fn video_lookup_all_returns_hits_for_upserted_files() {
             wav2vec2_vector: None,
         })
         .collect();
-    writer.upsert_all(reqs);
+    writer.upsert_all(reqs, None);
 
     let paths: Vec<&Path> = files.iter().map(|f| f.path()).collect();
     let results = writer.as_reader().lookup_all(&paths);

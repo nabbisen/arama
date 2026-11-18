@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use localcache::{CacheEntry, CacheStatus, ReadPool, SyncCacheEngine};
 use rayon::prelude::*;
@@ -85,9 +86,12 @@ impl VideoCacheWriter {
     // Update API
     // -----------------------------------------------------------------------
 
-    pub fn upsert(&self, req: UpsertVideoRequest) -> Result<()> {
+    /// `cancel`, when given, is checked by the bounded-subprocess runner
+    /// on every poll while a thumbnail extraction is in flight (Task 088)
+    /// - setting it kills that extraction rather than waiting for it.
+    pub fn upsert(&self, req: UpsertVideoRequest, cancel: Option<&AtomicBool>) -> Result<()> {
         let status = self.write.check_status(&req.path)?;
-        let thumbnail = self.ensure_thumbnail(&req.path, &status)?;
+        let thumbnail = self.ensure_thumbnail(&req.path, &status, cancel)?;
         self.commit(&req, Prepared { status, thumbnail })
     }
 
@@ -95,14 +99,19 @@ impl VideoCacheWriter {
     /// request. Freshness checks and thumbnail extraction run in
     /// parallel; writes are serialized; fresh nothing-new entries are
     /// skipped without a write. Individual errors are stored per
-    /// element; other requests continue.
-    pub fn upsert_all(&self, reqs: Vec<UpsertVideoRequest>) -> Vec<(PathBuf, Result<()>)> {
+    /// element; other requests continue. `cancel` is shared across every
+    /// request in the batch, same meaning as [`Self::upsert`]'s.
+    pub fn upsert_all(
+        &self,
+        reqs: Vec<UpsertVideoRequest>,
+        cancel: Option<&AtomicBool>,
+    ) -> Vec<(PathBuf, Result<()>)> {
         let prepared: Vec<(UpsertVideoRequest, Result<Prepared>)> = reqs
             .into_par_iter()
             .map(|req| {
                 let prep = (|| {
                     let status = self.read.check_status(&req.path)?;
-                    let thumbnail = self.ensure_thumbnail(&req.path, &status)?;
+                    let thumbnail = self.ensure_thumbnail(&req.path, &status, cancel)?;
                     Ok(Prepared { status, thumbnail })
                 })();
                 (req, prep)
@@ -200,7 +209,12 @@ impl VideoCacheWriter {
     /// Extract (or reuse) the poster thumbnail for `path`. Skipped when
     /// either `ffmpeg_path` or `thumbnail_dir` is unset. Regenerated when
     /// the file changed.
-    fn ensure_thumbnail(&self, path: &Path, status: &CacheStatus) -> Result<Option<String>> {
+    fn ensure_thumbnail(
+        &self,
+        path: &Path,
+        status: &CacheStatus,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Option<String>> {
         let (Some(ffmpeg), Some(thumb_dir)) = (
             &self.config.ffmpeg_path,
             &self.config.cache_config.thumbnail_dir,
@@ -209,7 +223,7 @@ impl VideoCacheWriter {
         };
         let dest = thumbnail_dest(thumb_dir, path)?;
         if !dest.exists() || !is_fresh(status) {
-            generate_video_thumbnail(path, &dest, ffmpeg)?;
+            generate_video_thumbnail(path, &dest, ffmpeg, cancel)?;
         }
         Ok(Some(dest.to_string_lossy().into_owned()))
     }

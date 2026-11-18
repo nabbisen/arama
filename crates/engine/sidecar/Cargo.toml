@@ -16,5 +16,4 @@ arama-env                   = { workspace = true }
 
 anyhow                      = { workspace = true }
 command-group               = { workspace = true }
-libc                        = { workspace = true }
 tokio                       = { workspace = true, features = ["rt"] }

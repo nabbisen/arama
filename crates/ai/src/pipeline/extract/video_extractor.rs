@@ -1,7 +1,10 @@
-use std::{path::Path, process::Stdio};
+use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
 use anyhow::{Context, anyhow};
-use arama_sidecar::media::video::video_engine::FfmpegToolchain;
+use arama_sidecar::{
+    media::video::video_engine::FfmpegToolchain,
+    runner::{self, DEFAULT_POLL_INTERVAL, RunError, RunLimits},
+};
 
 use crate::{
     config::video_similarity_config::VideoSimilarityConfig,
@@ -12,6 +15,68 @@ use crate::{
 
 pub mod audio_segment;
 pub mod image_frame;
+
+/// Task 088: `get_duration`'s ffprobe call should report back almost
+/// instantly on any valid file (it reads only the container header, not
+/// the media itself) - bounds the pathological case (a crafted or
+/// corrupt file ffprobe hangs trying to parse) without second-guessing a
+/// slow disk.
+const DURATION_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// `format=duration` prints one float, e.g. "123.456789\n" - a handful of
+/// bytes. Generous headroom, not a tight fit.
+const DURATION_PROBE_MAX_STDOUT_BYTES: usize = 4 * 1024;
+/// Task 088: same bound as a thumbnail extract (`thumbnail.rs`'s
+/// `FFMPEG_TIMEOUT`) - a single-frame seek-and-scale from a local file is
+/// ordinarily sub-second.
+const FRAME_SEEK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Task 088: an audio window's raw-PCM decode is proportionally more work
+/// than a single frame grab but still ordinarily well under a second per
+/// requested window; kept equal to the frame bound rather than inventing
+/// a second number with no measurement to justify a different one.
+const AUDIO_SEGMENT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Kept stderr on any of the three extractor calls' failures - generous
+/// enough for ffmpeg/ffprobe's usual diagnostic output, bounded so a
+/// flooding child cannot hold unbounded memory through this path.
+const EXTRACTOR_STDERR_KEPT_BYTES: usize = 16 * 1024;
+/// Task 088: measured against a synthetic fixture video, 48 (start,
+/// duration) combinations spanning the whole clip - ffmpeg's f32le PCM
+/// output for a requested window was never *more* than
+/// `duration * sample_rate` samples; only ever exactly that, or short (by
+/// up to a few thousand samples at the very start of the file, from
+/// decoder/stream priming, or by running past the clip's own end). No
+/// overshoot was ever observed, so this margin covers no measured case -
+/// it is defensive headroom for a sample rate or codec path this
+/// project's own fixture does not exercise, kept small because nothing
+/// measured calls for more.
+const AUDIO_SEGMENT_OUTPUT_MARGIN_SAMPLES: usize = 64;
+
+fn extractor_error(call: &str, path: &Path, err: RunError) -> anyhow::Error {
+    match err {
+        RunError::Spawn(message) => {
+            anyhow!("{call} failed to start for {}: {message}", path.display())
+        }
+        RunError::Failed { stderr_tail } => {
+            anyhow!("{call} failed for {}: {stderr_tail}", path.display())
+        }
+        RunError::TimedOut {
+            timeout,
+            stderr_tail,
+        } => anyhow!(
+            "{call} did not finish for {} within {}s and was killed; stderr: {stderr_tail}",
+            path.display(),
+            timeout.as_secs()
+        ),
+        RunError::OutputTooLarge { limit, stderr_tail } => anyhow!(
+            "{call} exceeded its {limit}-byte output bound for {}; stderr: {stderr_tail}",
+            path.display()
+        ),
+        // The caller checks the cancellation flag itself (RFC 047 S7: a
+        // cancelled file must not be recorded as a failed one) - this
+        // message only matters if it is logged incidentally before that
+        // check runs.
+        RunError::Cancelled => anyhow!("{call} cancelled for {}", path.display()),
+    }
+}
 
 pub struct VideoExtractor {
     cfg: VideoSimilarityConfig,
@@ -41,23 +106,33 @@ impl VideoExtractor {
 
     /// Get video duration in seconds with ffprobe.
     ///
-    /// Uses ffprobe from arama's validated paired toolchain.
-    pub fn get_duration(&self, path: &Path) -> anyhow::Result<f64> {
-        let output = self
-            .toolchain
-            .ffprobe()
-            .args([
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "default=noprint_wrappers=1:nokey=1",
-                path.to_string_lossy().as_ref(),
-            ])
-            .output()?;
+    /// Uses ffprobe from arama's validated paired toolchain. `cancel`,
+    /// when given, is checked by the runner on every poll (Task 088).
+    pub fn get_duration(&self, path: &Path, cancel: Option<&AtomicBool>) -> anyhow::Result<f64> {
+        let mut command = self.toolchain.ffprobe();
+        command.args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            path.to_string_lossy().as_ref(),
+        ]);
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stdout = runner::run_bounded(
+            command,
+            RunLimits {
+                timeout: DURATION_PROBE_TIMEOUT,
+                poll_interval: DEFAULT_POLL_INTERVAL,
+                max_stdout_bytes: Some(DURATION_PROBE_MAX_STDOUT_BYTES),
+                max_stderr_kept_bytes: EXTRACTOR_STDERR_KEPT_BYTES,
+            },
+            cancel,
+        )
+        .map_err(|err| extractor_error("ffprobe duration", path, err))?;
+
+        let stdout = String::from_utf8_lossy(&stdout);
         parse_duration(stdout.trim())
     }
 
@@ -72,13 +147,14 @@ impl VideoExtractor {
         &self,
         path: &Path,
         timestamps: &[f64],
+        cancel: Option<&AtomicBool>,
     ) -> VideoFrameExtraction {
         let size = self.cfg.clip_image_size;
         let mut frames = Vec::with_capacity(timestamps.len());
         let mut failures = 0;
 
         for &ts in timestamps {
-            match self.seek_single_frame(path, ts, size) {
+            match self.seek_single_frame(path, ts, size, cancel) {
                 Ok(Some(f)) => frames.push(f),
                 Ok(None) => failures += 1,
                 Err(_) => failures += 1,
@@ -93,40 +169,46 @@ impl VideoExtractor {
         path: &Path,
         timestamp: f64,
         size: usize,
+        cancel: Option<&AtomicBool>,
     ) -> anyhow::Result<Option<RawVideoFrame>> {
         let scale = format!("{}:{}", size, size);
 
-        let output = self
-            .toolchain
-            .ffmpeg()
-            .args([
-                "-ss",
-                &timestamp.to_string(),
-                "-i",
-                path.to_string_lossy().as_ref(),
-                "-vframes",
-                "1",
-                "-vf",
-                &format!("scale={}", scale),
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "pipe:1",
-            ])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
-            .context("ffmpeg failed")?;
+        let mut command = self.toolchain.ffmpeg();
+        command.args([
+            "-ss",
+            &timestamp.to_string(),
+            "-i",
+            path.to_string_lossy().as_ref(),
+            "-vframes",
+            "1",
+            "-vf",
+            &format!("scale={}", scale),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "pipe:1",
+        ]);
 
-        if !output.status.success() {
-            return Err(anyhow!(format!(
-                "ffmepg failed to seek single frame: {:?}",
-                output
-            )));
-        }
-
-        let data: Vec<u8> = output.stdout;
+        // Task 040 (audit A4) + Task 088: exactly `size * size * 3` bytes
+        // is a usable frame; one byte more is already invalid (the next
+        // check below would reject it anyway) and is now rejected by the
+        // runner itself before it is even fully buffered, rather than
+        // after an unbounded read.
+        let data = match runner::run_bounded(
+            command,
+            RunLimits {
+                timeout: FRAME_SEEK_TIMEOUT,
+                poll_interval: DEFAULT_POLL_INTERVAL,
+                max_stdout_bytes: Some(size * size * 3),
+                max_stderr_kept_bytes: EXTRACTOR_STDERR_KEPT_BYTES,
+            },
+            cancel,
+        ) {
+            Ok(data) => data,
+            Err(RunError::OutputTooLarge { .. }) => return Ok(None),
+            Err(err) => return Err(extractor_error("ffmpeg frame seek", path, err)),
+        };
 
         // Task 040 (audit A4): a truncated pipe is not empty, but it is
         // still not a usable frame - `frames_to_tensor` indexes on the
@@ -158,11 +240,12 @@ impl VideoExtractor {
         start_times: &[f64],
         duration_secs: f64,
         sample_rate: u32,
+        cancel: Option<&AtomicBool>,
     ) -> AudioSegmentExtraction {
         let mut segments = Vec::with_capacity(start_times.len());
         let mut failures = 0;
         for &start in start_times {
-            match self.extract_one_audio_segment(path, start, duration_secs, sample_rate) {
+            match self.extract_one_audio_segment(path, start, duration_secs, sample_rate, cancel) {
                 Ok(segment) if !segment.samples.is_empty() => segments.push(segment),
                 Ok(_) => failures += 1,
                 Err(_) => failures += 1,
@@ -177,41 +260,50 @@ impl VideoExtractor {
         start: f64,
         duration: f64,
         sample_rate: u32,
+        cancel: Option<&AtomicBool>,
     ) -> anyhow::Result<RawAudioSegment> {
-        let output = self
-            .toolchain
-            .ffmpeg()
-            .args([
-                "-ss",
-                &start.to_string(),
-                "-i",
-                path.to_string_lossy().as_ref(),
-                "-t",
-                &duration.to_string(),
-                "-vn", // Ignore the video track.
-                "-acodec",
-                "pcm_f32le", // Convert directly to f32LE PCM.
-                "-ar",
-                &sample_rate.to_string(),
-                "-ac",
-                "1", // Mono.
-                "-f",
-                "f32le",
-                "pipe:1",
-            ])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
-            .context("ffmpeg failed")?;
+        let mut command = self.toolchain.ffmpeg();
+        command.args([
+            "-ss",
+            &start.to_string(),
+            "-i",
+            path.to_string_lossy().as_ref(),
+            "-t",
+            &duration.to_string(),
+            "-vn", // Ignore the video track.
+            "-acodec",
+            "pcm_f32le", // Convert directly to f32LE PCM.
+            "-ar",
+            &sample_rate.to_string(),
+            "-ac",
+            "1", // Mono.
+            "-f",
+            "f32le",
+            "pipe:1",
+        ]);
 
-        if !output.status.success() {
-            return Err(anyhow!(format!(
-                "ffmepg failed to extract one audio segment: {:?}",
-                output
-            )));
-        }
+        // f32 mono PCM: 4 bytes/sample, `duration * sample_rate` samples.
+        // `AUDIO_SEGMENT_OUTPUT_MARGIN_SAMPLES` covers ffmpeg rounding the
+        // requested window to the nearest sample at its edges (measured
+        // against the fixture, T088's own evidence) - the bound otherwise
+        // rejects an honest, correctly-sized segment as "too large".
+        let expected_samples = (duration * sample_rate as f64).ceil() as usize;
+        let max_stdout_bytes =
+            (expected_samples + AUDIO_SEGMENT_OUTPUT_MARGIN_SAMPLES).saturating_mul(4);
 
-        let data: Vec<u8> = output.stdout;
+        let data = match runner::run_bounded(
+            command,
+            RunLimits {
+                timeout: AUDIO_SEGMENT_TIMEOUT,
+                poll_interval: DEFAULT_POLL_INTERVAL,
+                max_stdout_bytes: Some(max_stdout_bytes),
+                max_stderr_kept_bytes: EXTRACTOR_STDERR_KEPT_BYTES,
+            },
+            cancel,
+        ) {
+            Ok(data) => data,
+            Err(err) => return Err(extractor_error("ffmpeg audio segment", path, err)),
+        };
 
         if data.is_empty() {
             return Ok(RawAudioSegment {

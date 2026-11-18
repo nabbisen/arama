@@ -185,8 +185,8 @@ name = "arama-cache"
 version = "0.43.0"
 dependencies = [
  "anyhow",
+ "arama-sidecar",
  "blake3",
- "command-group",
  "image",
  "localcache",
  "rayon",
@@ -220,7 +220,6 @@ dependencies = [
  "anyhow",
  "arama-env",
  "command-group",
- "libc",
  "tokio",
 ]
 

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, sync::atomic::AtomicBool};
 
 use crate::{
     config::video_similarity_config::VideoSimilarityConfig,
@@ -33,6 +33,12 @@ pub enum VideoPreloadOutcome {
     Processed,
     Skipped(String),
     CacheWriteFailed(String),
+    /// RFC 047 S7 / Task 088: the cancellation flag was set while this
+    /// file's extraction or cache write was running. Distinct from
+    /// `Skipped` on purpose - the caller must not record this as a
+    /// failure or cache it as empty; the file is simply left for the
+    /// next run to pick up again.
+    Cancelled,
 }
 
 impl VideoSimilarityPipeline {
@@ -73,9 +79,12 @@ impl VideoSimilarityPipeline {
     //     self.calculator.compare(&feat_a, &feat_b)
     // }
 
-    /// Preload video features into the cache.
-    pub fn preload(&self, path: &Path) -> VideoPreloadOutcome {
-        self.get_or_extract(path)
+    /// Preload video features into the cache. `cancel` is checked before
+    /// and after the (potentially long) extraction step, and is threaded
+    /// into every subprocess that step starts (Task 088), so Stop reaches
+    /// whichever ffmpeg/ffprobe call for this file is currently running.
+    pub fn preload(&self, path: &Path, cancel: &AtomicBool) -> VideoPreloadOutcome {
+        self.get_or_extract(path, cancel)
     }
 
     pub fn has_any_modality(&self) -> bool {
@@ -89,7 +98,7 @@ impl VideoSimilarityPipeline {
 
     // Cache control.
 
-    fn get_or_extract(&self, path: &Path) -> VideoPreloadOutcome {
+    fn get_or_extract(&self, path: &Path, cancel: &AtomicBool) -> VideoPreloadOutcome {
         let cache_path = match cache_storage_path() {
             Ok(path) => path,
             Err(err) => return VideoPreloadOutcome::Skipped(err.to_string()),
@@ -108,10 +117,23 @@ impl VideoSimilarityPipeline {
             _ => (),
         };
 
-        let features = match self.extract_features(path) {
+        let features = match self.extract_features(path, cancel) {
             Ok(features) => features,
+            // RFC 047 S7: a cancellation is reported *through* the same
+            // `anyhow::Result<_, String>` error path as a genuine
+            // extraction failure (one call among several may fail for
+            // either reason) - the flag, not the error's text, is what
+            // tells them apart here, checked once the step has already
+            // returned rather than threaded through every error variant.
+            Err(_) if cancel.load(std::sync::atomic::Ordering::Acquire) => {
+                return VideoPreloadOutcome::Cancelled;
+            }
             Err(err) => return VideoPreloadOutcome::Skipped(err),
         };
+
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return VideoPreloadOutcome::Cancelled;
+        }
 
         let ffmpeg_path = Some(self.extractor.ffmpeg_path().to_path_buf());
         let thumbnail_dir = cache_thumbnail_dir_path().ok();
@@ -130,7 +152,10 @@ impl VideoSimilarityPipeline {
             wav2vec2_vector: valid_feature_vector(features.audio_embeddings.clone()),
         };
 
-        if let Err(err) = writer.upsert(request) {
+        if let Err(err) = writer.upsert(request, Some(cancel)) {
+            if cancel.load(std::sync::atomic::Ordering::Acquire) {
+                return VideoPreloadOutcome::Cancelled;
+            }
             return VideoPreloadOutcome::CacheWriteFailed(err.to_string());
         }
 
@@ -139,21 +164,21 @@ impl VideoSimilarityPipeline {
 
     // Feature extraction.
 
-    fn extract_features(&self, path: &Path) -> Result<VideoFeatures, String> {
+    fn extract_features(&self, path: &Path, cancel: &AtomicBool) -> Result<VideoFeatures, String> {
         // 1. Read video duration and choose sampling timestamps.
         //    More than half of the samples are concentrated in the head zone.
         let duration = self
             .extractor
-            .get_duration(path)
+            .get_duration(path, Some(cancel))
             .map_err(|err| format!("failed to read video duration: {err}"))?;
         let timestamps = self.cfg.compute_sample_timestamps(duration);
 
         // 2. Seek video frames individually, then batch-encode them with CLIP.
         let (video_embeddings, frame_failures) = match &self.clip_encoder {
             Some(encoder) => {
-                let frames = self
-                    .extractor
-                    .extract_video_frames_report(path, &timestamps);
+                let frames =
+                    self.extractor
+                        .extract_video_frames_report(path, &timestamps, Some(cancel));
                 let extraction_failures = frames.failures;
                 if frames.frames.is_empty() {
                     (vec![], extraction_failures)
@@ -186,6 +211,7 @@ impl VideoSimilarityPipeline {
                     &timestamps,
                     self.cfg.audio_segment_duration_secs,
                     sr,
+                    Some(cancel),
                 );
                 let extraction_failures = segments.failures;
                 let views: Vec<AudioSegmentView> = segments

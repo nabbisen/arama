@@ -250,11 +250,26 @@ impl App {
 
         if clip::model().ready().unwrap_or(false) && !ret.is_empty() {
             let ffmpeg_toolchain = self.ffmpeg_authority.toolchain().cloned();
+            // Task 088: the thumbnail phase's own cancel flag (set in
+            // `handle_cache_require`, cleared in
+            // `handle_embedding_cache_finished`) persists across both
+            // phases of one indexing run - reusing it here, rather than
+            // creating a second one, is what lets `abort_indexing`'s
+            // single `flag.store(true, ...)` reach a subprocess already
+            // running in *this* phase too.
+            let cancel_flag = self
+                .cancel_flag
+                .clone()
+                .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
             let (task, handle) = Task::perform(
                 async move {
-                    image_embedding(ret.into_iter().map(|x| x.0).collect(), ffmpeg_toolchain)
-                        .await
-                        .map_err(|err| format!("{}: {err}", t("toast.embedding_error.body")))
+                    image_embedding(
+                        ret.into_iter().map(|x| x.0).collect(),
+                        ffmpeg_toolchain,
+                        cancel_flag,
+                    )
+                    .await
+                    .map_err(|err| format!("{}: {err}", t("toast.embedding_error.body")))
                 },
                 Message::EmbeddingCacheFinished,
             )
