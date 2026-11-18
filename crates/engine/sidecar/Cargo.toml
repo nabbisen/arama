@@ -11,6 +11,12 @@ repository.workspace    = true
 categories.workspace    = true
 keywords.workspace      = true
 
+[features]
+# T088 review 190, C1's tests: lets another crate's tests build an
+# `FfmpegToolchain` pointing at a stand-in command, without widening
+# `FfmpegToolchain`'s fields beyond `pub(super)` for production code.
+test-util       = []
+
 [dependencies]
 arama-env                   = { workspace = true }
 

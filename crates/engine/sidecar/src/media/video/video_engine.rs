@@ -41,6 +41,16 @@ pub struct FfmpegToolchain {
 }
 
 impl FfmpegToolchain {
+    /// Test-only: builds a toolchain pointing at arbitrary paths, bypassing
+    /// the real pair-compatibility discovery. T088 review 190, C1: lets a
+    /// dependent crate's tests exercise cancellation against a stand-in
+    /// command (`sh`/`cmd`), never a real ffmpeg/ffprobe, without widening
+    /// this type's fields beyond `pub(super)` for production code.
+    #[cfg(feature = "test-util")]
+    pub fn for_test(ffmpeg: PathBuf, ffprobe: PathBuf) -> Self {
+        Self { ffmpeg, ffprobe }
+    }
+
     pub fn ffmpeg(&self) -> Command {
         Command::new(&self.ffmpeg)
     }

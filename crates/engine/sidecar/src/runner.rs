@@ -99,6 +99,14 @@ pub fn run_bounded(
     limits: RunLimits,
     cancel: Option<&AtomicBool>,
 ) -> Result<Vec<u8>, RunError> {
+    // T088 review 190, C1: checked *before* spawning, not only in the poll
+    // loop below - once Stop is pressed, every remaining call for the file
+    // in progress must spawn nothing at all, not spawn-then-immediately-kill
+    // one short-lived process per remaining timestamp.
+    if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err(RunError::Cancelled);
+    }
+
     command.stdin(Stdio::null()).stderr(Stdio::piped());
     if limits.max_stdout_bytes.is_some() {
         command.stdout(Stdio::piped());
@@ -521,6 +529,61 @@ mod tests {
             first_len, second_len,
             "the heartbeat file kept growing after cancellation - the grandchild is still alive"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_flag_already_set_before_the_call_spawns_nothing_at_all() {
+        let marker = std::env::temp_dir().join(format!(
+            "arama-t088-runner-already-cancelled-marker-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&marker);
+
+        let mut command = Command::new("sh");
+        command.args(["-c", &format!("touch {marker:?}")]);
+
+        let cancel = AtomicBool::new(true); // already set before the call starts
+        let result = run_bounded(command, limits(Duration::from_secs(5)), Some(&cancel));
+
+        assert!(
+            matches!(result, Err(RunError::Cancelled)),
+            "expected Cancelled, got {result:?}"
+        );
+        assert!(
+            !marker.exists(),
+            "the command ran (it left its marker) even though the flag was already set \
+             before the call - it must never be spawned at all"
+        );
+        let _ = std::fs::remove_file(&marker);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_flag_already_set_before_the_call_spawns_nothing_at_all() {
+        let marker = std::env::temp_dir().join(format!(
+            "arama-t088-runner-already-cancelled-marker-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&marker);
+
+        let marker_arg = marker.display().to_string();
+        let mut command = Command::new("cmd");
+        command.args(["/C", &format!("echo x > \"{marker_arg}\"")]);
+
+        let cancel = AtomicBool::new(true);
+        let result = run_bounded(command, limits(Duration::from_secs(5)), Some(&cancel));
+
+        assert!(
+            matches!(result, Err(RunError::Cancelled)),
+            "expected Cancelled, got {result:?}"
+        );
+        assert!(
+            !marker.exists(),
+            "the command ran (it left its marker) even though the flag was already set \
+             before the call - it must never be spawned at all"
+        );
+        let _ = std::fs::remove_file(&marker);
     }
 
     #[cfg(windows)]

@@ -1,4 +1,8 @@
-use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
+use std::{
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use anyhow::{Context, anyhow};
 use arama_sidecar::{
@@ -154,6 +158,15 @@ impl VideoExtractor {
         let mut failures = 0;
 
         for &ts in timestamps {
+            // T088 review 190, C1: stop at the first sign of cancellation
+            // rather than spawning (and immediately killing) one ffmpeg per
+            // remaining timestamp. The caller re-checks this same flag
+            // after this report comes back (RFC 047 S7), so breaking here
+            // changes nothing about correctness - only how many processes
+            // a cancelled file spawns on its way out.
+            if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                break;
+            }
             match self.seek_single_frame(path, ts, size, cancel) {
                 Ok(Some(f)) => frames.push(f),
                 Ok(None) => failures += 1,
@@ -245,6 +258,10 @@ impl VideoExtractor {
         let mut segments = Vec::with_capacity(start_times.len());
         let mut failures = 0;
         for &start in start_times {
+            // T088 review 190, C1: same reasoning as the frame loop above.
+            if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                break;
+            }
             match self.extract_one_audio_segment(path, start, duration_secs, sample_rate, cancel) {
                 Ok(segment) if !segment.samples.is_empty() => segments.push(segment),
                 Ok(_) => failures += 1,
@@ -376,5 +393,133 @@ mod tests {
     #[test]
     fn parse_duration_accepts_a_normal_value() {
         assert_eq!(parse_duration("123.45").unwrap(), 123.45);
+    }
+
+    // T088 review 190, C1: both extractor loops must stop at the first
+    // `Cancelled` result rather than keep calling the runner (and, before
+    // this fix, keep spawning a short-lived ffmpeg) for every remaining
+    // timestamp. These use a stand-in script, never a real ffmpeg, that
+    // appends a line to a counter file on every invocation, so the number
+    // of lines left afterwards is exactly the number of times the loop
+    // actually called into the runner.
+
+    #[cfg(unix)]
+    fn write_counting_stand_in(
+        script: &std::path::Path,
+        counter: &std::path::Path,
+        sleep_secs: f64,
+    ) {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        fs::write(
+            script,
+            format!("#!/bin/sh\necho x >> {counter:?}\nsleep {sleep_secs}\nexit 1\n"),
+        )
+        .unwrap();
+        fs::set_permissions(script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn write_counting_stand_in(
+        script: &std::path::Path,
+        counter: &std::path::Path,
+        sleep_secs: f64,
+    ) {
+        // ping's delay is in whole seconds; `n+1` pings sleep for about `n`
+        // seconds, the same trick `video_engine.rs`'s own Windows timeout
+        // test uses.
+        let pings = sleep_secs.ceil() as u32 + 1;
+        std::fs::write(
+            script,
+            format!(
+                "@echo off\r\necho x>>\"{}\"\r\nping -n {pings} 127.0.0.1 >NUL\r\nexit /b 1\r\n",
+                counter.display()
+            ),
+        )
+        .unwrap();
+    }
+
+    fn invocation_count(counter: &std::path::Path) -> usize {
+        std::fs::read_to_string(counter)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    }
+
+    #[test]
+    fn extract_video_frames_report_stops_calling_after_the_first_cancellation() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let script = dir.path().join("ffmpeg-stand-in.sh");
+        #[cfg(windows)]
+        let script = dir.path().join("ffmpeg-stand-in.bat");
+        let counter = dir.path().join("invocations.txt");
+        // Long enough that the poll loop (50ms interval) observes
+        // cancellation mid-run rather than the call finishing first.
+        write_counting_stand_in(&script, &counter, 0.3);
+
+        let toolchain = FfmpegToolchain::for_test(script.clone(), script.clone());
+        let extractor = VideoExtractor::new(VideoSimilarityConfig::default(), toolchain);
+        let cancel = AtomicBool::new(false);
+        let timestamps = [0.0_f64, 1.0, 2.0, 3.0, 4.0];
+
+        let report = std::thread::scope(|scope| {
+            let handle = scope.spawn(|| {
+                extractor.extract_video_frames_report(
+                    Path::new("irrelevant.mp4"),
+                    &timestamps,
+                    Some(&cancel),
+                )
+            });
+            std::thread::sleep(Duration::from_millis(80));
+            cancel.store(true, Ordering::Release);
+            handle.join().unwrap()
+        });
+
+        assert!(report.frames.is_empty());
+        assert_eq!(
+            invocation_count(&counter),
+            1,
+            "expected exactly one stand-in invocation - the one already running when \
+             cancellation landed - not one per remaining timestamp"
+        );
+    }
+
+    #[test]
+    fn extract_audio_segments_direct_report_stops_calling_after_the_first_cancellation() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let script = dir.path().join("ffmpeg-stand-in.sh");
+        #[cfg(windows)]
+        let script = dir.path().join("ffmpeg-stand-in.bat");
+        let counter = dir.path().join("invocations.txt");
+        write_counting_stand_in(&script, &counter, 0.3);
+
+        let toolchain = FfmpegToolchain::for_test(script.clone(), script.clone());
+        let extractor = VideoExtractor::new(VideoSimilarityConfig::default(), toolchain);
+        let cancel = AtomicBool::new(false);
+        let start_times = [0.0_f64, 1.0, 2.0, 3.0, 4.0];
+
+        let report = std::thread::scope(|scope| {
+            let handle = scope.spawn(|| {
+                extractor.extract_audio_segments_direct_report(
+                    Path::new("irrelevant.mp4"),
+                    &start_times,
+                    1.0,
+                    16_000,
+                    Some(&cancel),
+                )
+            });
+            std::thread::sleep(Duration::from_millis(80));
+            cancel.store(true, Ordering::Release);
+            handle.join().unwrap()
+        });
+
+        assert!(report.segments.is_empty());
+        assert_eq!(
+            invocation_count(&counter),
+            1,
+            "expected exactly one stand-in invocation - the one already running when \
+             cancellation landed - not one per remaining start time"
+        );
     }
 }

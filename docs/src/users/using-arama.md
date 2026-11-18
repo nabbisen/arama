@@ -65,9 +65,10 @@ selection and cancels the previous one — both the thumbnail phase and
 the embedding phase, not only embedding. A small batch of image files
 already dispatched may finish in the background after the switch (its
 results are simply cached for later use, and it does not block or
-interfere with the new directory), but no further batches start; a video
-file being read when the switch happens is stopped at once instead of
-finishing first, and is indexed again rather than counted as failed.
+interfere with the new directory), but no further batches start; ffmpeg
+reading a video file when the switch happens is stopped at once. If
+arama is already analysing that video, the analysis finishes first.
+Either way the video is indexed again rather than counted as failed.
 
 ## Browsing the gallery
 

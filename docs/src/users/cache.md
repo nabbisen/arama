@@ -81,10 +81,11 @@ While the run is active:
   directory had no cache yet).
 - Pressing **◉ Stop** aborts the run — both the thumbnail phase and the
   AI embedding phase, whichever is active. Thumbnail generation works in
-  small batches; no further batch starts, and a video file being read when
-  Stop is pressed is stopped at once rather than finishing first — it is
-  indexed again, not recorded as failed. Whatever was already cached stays
-  cached.
+  small batches; no further batch starts, and ffmpeg reading a video file
+  when Stop is pressed is stopped at once. If arama is already analysing
+  that video, the analysis finishes first. Either way the video is not
+  recorded as failed; it is indexed again next time. Whatever was already
+  cached stays cached.
 - The add and clear buttons are disabled (one run at a time).
 
 When the run finishes, the table reloads and the row shows final
