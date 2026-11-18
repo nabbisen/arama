@@ -1,6 +1,5 @@
-use arama_env::{diagnostic, local_dir};
+use arama_env::diagnostic;
 use arama_i18n::t;
-use disk_space::DiskSpace;
 use iced::Length::Fill;
 use iced::widget::{Column, button, column, container, progress_bar, row, text};
 use iced::{Element, Length, alignment};
@@ -8,7 +7,7 @@ use iced::{Element, Length, alignment};
 use crate::components::setup::downloader::config::DownloaderConfig;
 
 use super::{
-    Downloader,
+    DiskInfo, Downloader,
     message::Message,
     state::{DownloadBytes, DownloadState},
 };
@@ -101,7 +100,7 @@ impl Downloader {
         ]
         .spacing(5);
 
-        let disk = disk_info_view();
+        let disk = disk_info_view(&self.disk_info);
 
         container(
             container(
@@ -116,44 +115,37 @@ impl Downloader {
     }
 }
 
-fn disk_info_view<'a>() -> Column<'a, Message> {
-    let local_dir = match local_dir() {
-        Ok(local_dir) => local_dir,
-        Err(err) => {
-            return column![
-                text(t("setup.download_into")),
-                text(format!("{}: {}", t("setup.status.error"), err))
-            ]
-            .spacing(5);
-        }
-    };
-
-    let disk_space = match DiskSpace::new(&local_dir) {
-        Ok(disk_space) => disk_space,
-        Err(err) => {
-            return column![
-                text(t("setup.download_into")),
-                text(local_dir.to_string_lossy().to_string()),
-                text(format!("{}: {}", t("setup.status.error"), err))
-            ]
-            .spacing(5);
-        }
-    };
-
-    let disk_space_as_gb = disk_space.as_gb();
-    column![
-        text(t("setup.download_into")),
-        text(local_dir.to_string_lossy().to_string()),
-        text(format!(
-            "({}: {:.1} {} / {:.1} {})",
-            t("setup.disk_space"),
-            disk_space_as_gb.available,
-            t("setup.disk_gb_avail"),
-            disk_space_as_gb.total,
-            t("setup.disk_gb_total"),
-        ))
-    ]
-    .spacing(5)
+fn disk_info_view<'a>(disk_info: &DiskInfo) -> Column<'a, Message> {
+    match disk_info {
+        DiskInfo::LocalDirError { error } => column![
+            text(t("setup.download_into")),
+            text(format!("{}: {}", t("setup.status.error"), error))
+        ]
+        .spacing(5),
+        DiskInfo::DiskSpaceError { local_dir, error } => column![
+            text(t("setup.download_into")),
+            text(local_dir.clone()),
+            text(format!("{}: {}", t("setup.status.error"), error))
+        ]
+        .spacing(5),
+        DiskInfo::Ready {
+            local_dir,
+            available_gb,
+            total_gb,
+        } => column![
+            text(t("setup.download_into")),
+            text(local_dir.clone()),
+            text(format!(
+                "({}: {:.1} {} / {:.1} {})",
+                t("setup.disk_space"),
+                available_gb,
+                t("setup.disk_gb_avail"),
+                total_gb,
+                t("setup.disk_gb_total"),
+            ))
+        ]
+        .spacing(5),
+    }
 }
 
 /// Task 036: a percentage only when a real total is known; otherwise

@@ -8,6 +8,7 @@ use tokio_stream::wrappers::WatchStream;
 use super::{
     Downloader, DownloaderConfig,
     message::Message,
+    refresh_disk_info,
     state::{DownloadBytes, DownloadProgress, DownloadState},
 };
 
@@ -15,6 +16,11 @@ const METADATA_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl Downloader {
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        // T089 (RFC 048 §4): refreshed here, not in `view()` - every
+        // download-progress and completion message passes through this
+        // match, so a redraw with no message in between performs no new
+        // disk query.
+        self.disk_info = refresh_disk_info();
         match message {
             Message::CheckResources => {
                 let tasks = self.states.iter().enumerate().filter_map(|(id, state)| {

@@ -23,7 +23,7 @@ impl Header {
         let similar_pairs_button =
             button(row![icon_group(), text(t("header.similarity_pairs"))].spacing(6))
                 .style(arama_theme::primary_readable_when_disabled)
-                .on_press_maybe(if self.embedding_cached {
+                .on_press_maybe(if self.similar_pairs_available {
                     Some(Message::Event(Event::SimilarPairsDialogOpen))
                 } else {
                     None
@@ -32,7 +32,7 @@ impl Header {
         // Not chosen: a tooltip (hover is the gate T064 removed) or
         // hiding the button until it is ready (the user could then
         // never learn the feature exists, or what unlocks it).
-        let similar_pairs_group: Element<'_, Message> = if self.embedding_cached {
+        let similar_pairs_group: Element<'_, Message> = if self.similar_pairs_available {
             similar_pairs_button.into()
         } else {
             row![

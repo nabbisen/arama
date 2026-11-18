@@ -89,9 +89,9 @@ pub struct App {
     /// aborted task's completion message never reaches (confirmed
     /// against `iced_runtime::task::Handle::abort`'s own
     /// `futures::stream::abortable`-based implementation). Read alongside
-    /// `gallery.embedding_cached()` (file count) to gate the Similarity
-    /// Pairs button: a partially-indexed directory must not present
-    /// itself as fully indexed.
+    /// `gallery.has_a_folder_with_two_files()` (file count; renamed T089)
+    /// to gate the Similarity Pairs button: a partially-indexed directory
+    /// must not present itself as fully indexed.
     embedding_completed: bool,
     /// Shared cancellation/progress state for the in-flight similar-pairs
     /// scan, `cancel()`-ed when its dialog closes. Review 161 #2:

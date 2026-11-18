@@ -21,7 +21,8 @@ use arama_env::{
 };
 use arama_i18n::{t, t_with};
 use arama_ui_main::views::cache_page;
-use iced::{Task, wgpu::naga::FastHashMap};
+use arama_ui_widgets::dialog::settings_dialog;
+use iced::Task;
 use swdir::{DirNode, FilterRule, Recurse, Swdir};
 
 use super::super::{
@@ -137,7 +138,7 @@ impl App {
         // when nothing was already processing and so never had a task
         // to abort.
         self.embedding_completed = false;
-        self.header.set_embedding_cached(false);
+        self.header.set_similar_pairs_available(false);
 
         let node = target.or_else(|| self.dir_node.clone());
         if let Some(dir_node) = node {
@@ -214,7 +215,7 @@ impl App {
                             // that may set this `true` is
                             // `handle_embedding_cache_finished`, once the
                             // embedding phase has actually completed.
-                            self.header.set_embedding_cached(false);
+                            self.header.set_similar_pairs_available(false);
                         }
                         (Err(err), _) => {
                             self.push_error_toast(
@@ -311,8 +312,9 @@ impl App {
         // needed here.
         self.embedding_completed = true;
         self.aside.set_processing(self.processing);
-        self.header
-            .set_embedding_cached(self.embedding_completed && self.gallery.embedding_cached());
+        self.header.set_similar_pairs_available(
+            self.embedding_completed && self.gallery.has_a_folder_with_two_files(),
+        );
 
         self.processing_off();
         self.run_finished_reload()
@@ -422,7 +424,15 @@ impl App {
             ),
             Err(err) => self.push_error_toast(t("toast.cache_delete_failed.title"), err),
         }
-        Task::none()
+        // T089 (RFC 048 §4): the Settings → File system tab's disk-space
+        // figure and "Cache delete" enablement are read from state now,
+        // not recomputed in `view()` on every redraw - this is the other
+        // named refresh point (the tab's own `TabSelect` is the first),
+        // regardless of whether the delete succeeded, since either
+        // outcome can change what is on disk.
+        Task::done(Message::SettingsDialogMessage(
+            settings_dialog::message::Message::RefreshFileSystemInfo,
+        ))
     }
 
     /// Switch to a new directory from the Explorer: update settings, rebuild
@@ -497,7 +507,7 @@ impl App {
             flag.store(true, Ordering::Relaxed);
         }
         self.embedding_completed = false;
-        self.header.set_embedding_cached(false);
+        self.header.set_similar_pairs_available(false);
     }
 
     /// At the end of an indexing run: clear the ⏳ marker and reload
@@ -695,8 +705,8 @@ fn dir_path_thumbnail_path_map(
     dir_node: &DirNode,
     image_cache_reader: &ImageCacheReader,
     video_cache_reader: &VideoCacheReader,
-) -> BTreeMap<PathBuf, FastHashMap<String, String>> {
-    let mut map = FastHashMap::default();
+) -> BTreeMap<PathBuf, BTreeMap<String, String>> {
+    let mut map = BTreeMap::new();
 
     for path in &dir_node.files {
         let thumbnail_path = if VIDEO_EXTENSION_ALLOWLIST.contains(
@@ -904,7 +914,10 @@ mod tests {
     use swdir::DirNode;
 
     use super::super::super::{ARAMA_DATA_HOME_TEST_LOCK, App, message::Message};
-    use super::{THUMBNAIL_CHUNK_SIZE, run_thumbnail_phase, run_thumbnail_phase_with_hook};
+    use super::{
+        THUMBNAIL_CHUNK_SIZE, dir_path_thumbnail_path_map, run_thumbnail_phase,
+        run_thumbnail_phase_with_hook,
+    };
 
     /// A syntactically valid 1x1 JPEG - enough for `image::open` to
     /// decode and `generate_image_thumbnail` to resize successfully.
@@ -1167,6 +1180,90 @@ mod tests {
             "the user must be told the cache could not be opened, not left with silence \
              (toasts: {:?})",
             app.toasts.iter().map(|t| &t.title).collect::<Vec<_>>()
+        );
+
+        unsafe {
+            match &previous {
+                Some(value) => std::env::set_var(DATA_HOME_ENV_VAR, value),
+                None => std::env::remove_var(DATA_HOME_ENV_VAR),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&data_home);
+        let _ = std::fs::remove_dir_all(&source_dir);
+    }
+
+    /// RFC 048 §2 / T089 §7: `dir_path_thumbnail_path_map` is the real
+    /// producer `handle_thumbnail_cache_finished` feeds into
+    /// `Gallery::set_dir_path_thumbnail_path_map` - this proves the
+    /// production path itself orders files by code-point order of their
+    /// (canonicalized) path string, not only `Gallery`'s own map in
+    /// isolation (`crates/ui/main/src/core/views/gallery.rs`'s own test
+    /// covers that half). Files are listed on `DirNode.files` in
+    /// shuffled order; since every file sits in the same directory, their
+    /// canonicalized paths share an identical prefix, so the comparison
+    /// reduces to comparing filenames - same two examples as RFC 048 §2:
+    /// `B.jpg` before `a.jpg`, `IMG_10.jpg` before `IMG_2.jpg`.
+    #[test]
+    fn dir_path_thumbnail_path_map_orders_real_files_by_code_point_order() {
+        use arama_cache::{DbLocation, ImageCacheReader, VideoCacheReader};
+        use arama_env::cache_storage_path;
+
+        let _guard = ARAMA_DATA_HOME_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let previous = std::env::var_os(DATA_HOME_ENV_VAR);
+        let data_home =
+            std::env::temp_dir().join(format!("arama-t089-order-{}-data", std::process::id()));
+        let source_dir =
+            std::env::temp_dir().join(format!("arama-t089-order-{}-source", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data_home);
+        let _ = std::fs::remove_dir_all(&source_dir);
+        std::fs::create_dir_all(&source_dir).unwrap();
+        unsafe {
+            std::env::set_var(DATA_HOME_ENV_VAR, &data_home);
+        }
+
+        // Shuffled, deliberately not in sorted order already.
+        let names = ["a.jpg", "IMG_2.jpg", "B.jpg", "IMG_10.jpg"];
+        let files: Vec<PathBuf> = names
+            .iter()
+            .map(|name| {
+                let path = source_dir.join(name);
+                std::fs::write(&path, b"x").unwrap();
+                path
+            })
+            .collect();
+        let dir_node = DirNode {
+            path: source_dir.clone(),
+            sub_dirs: vec![],
+            files,
+        };
+
+        let cache_path = cache_storage_path().expect("resolves under the isolated data home");
+        let image_cache_reader = ImageCacheReader::onetime(DbLocation::Custom(cache_path.clone()))
+            .expect("fresh reader creates its own schema");
+        let video_cache_reader = VideoCacheReader::onetime(DbLocation::Custom(cache_path))
+            .expect("fresh reader creates its own schema");
+
+        let map = dir_path_thumbnail_path_map(&dir_node, &image_cache_reader, &video_cache_reader);
+        let rendered_order: Vec<String> = map
+            .get(&source_dir)
+            .expect("the source directory is a key")
+            .keys()
+            .map(|key| {
+                std::path::Path::new(key)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+
+        assert_eq!(
+            rendered_order,
+            vec!["B.jpg", "IMG_10.jpg", "IMG_2.jpg", "a.jpg"],
+            "the real producer must order files by code-point order of \
+             their path string, exactly like Gallery's own map"
         );
 
         unsafe {

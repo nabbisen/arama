@@ -17,12 +17,23 @@ impl SettingsDialog {
             | Message::FfmpegSelectRequested
             | Message::FfmpegClearRequested
             | Message::CacheDeleteRequested => Task::none(),
+            Message::RefreshFileSystemInfo => {
+                self.file_system_settings.refresh();
+                Task::none()
+            }
             Message::RefreshAiCapabilities => self
                 .ai_settings
                 .update(super::tab::ai_settings::message::Message::RefreshCapabilities)
                 .map(Message::AiSettingsTabMessage),
             Message::TabSelect(tab) => {
                 let check_ffmpeg = matches!(tab, super::Tab::Ai);
+                // T089 (RFC 048 §4): the File system tab's own disk-space
+                // figure and delete-button enablement, the second named
+                // refresh point ("when the tab opens") besides a cache
+                // delete completing.
+                if matches!(tab, super::Tab::FileSystem) {
+                    self.file_system_settings.refresh();
+                }
                 self.tab = tab;
                 if check_ffmpeg {
                     let refresh = self
@@ -111,5 +122,68 @@ impl SettingsDialog {
                 self.about.update(message).map(Message::AboutTabMessage)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use arama_env::{
+        TextScale, ThemePreset, ffmpeg_location::FfmpegLocationPreference,
+        target_media_type::TargetMediaType,
+    };
+    use arama_i18n::Locale;
+
+    use super::{Message, SettingsDialog};
+    use crate::dialog::settings_dialog::{Tab, tab::file_system_settings::FS_INFO_COMPUTE_COUNT};
+
+    fn dialog() -> SettingsDialog {
+        SettingsDialog::new(
+            &TargetMediaType::default(),
+            0,
+            0.5,
+            Locale::default(),
+            ThemePreset::default(),
+            TextScale::default(),
+            FfmpegLocationPreference::default(),
+        )
+    }
+
+    /// T089 (RFC 048 §4) §6.2: "when the tab opens" is one of the two
+    /// named refresh points for the File system tab's disk-space figure.
+    #[test]
+    fn selecting_the_file_system_tab_refreshes_its_info() {
+        let mut dialog = dialog();
+        FS_INFO_COMPUTE_COUNT.with(|c| c.set(0));
+
+        let _ = dialog.update(Message::TabSelect(Tab::FileSystem));
+
+        assert_eq!(
+            FS_INFO_COMPUTE_COUNT.with(|c| c.get()),
+            1,
+            "opening the File system tab must refresh its info exactly once"
+        );
+    }
+
+    /// Selecting a different tab must not touch it.
+    #[test]
+    fn selecting_a_different_tab_does_not_refresh_file_system_info() {
+        let mut dialog = dialog();
+        FS_INFO_COMPUTE_COUNT.with(|c| c.set(0));
+
+        let _ = dialog.update(Message::TabSelect(Tab::General));
+
+        assert_eq!(FS_INFO_COMPUTE_COUNT.with(|c| c.get()), 0);
+    }
+
+    /// The other named refresh point: the app sends this once a cache
+    /// delete actually completes.
+    #[test]
+    fn refresh_file_system_info_message_refreshes_it() {
+        let mut dialog = dialog();
+        FS_INFO_COMPUTE_COUNT.with(|c| c.set(0));
+
+        let _ = dialog.update(Message::RefreshFileSystemInfo);
+
+        assert_eq!(FS_INFO_COMPUTE_COUNT.with(|c| c.get()), 1);
     }
 }

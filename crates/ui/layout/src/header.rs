@@ -8,19 +8,22 @@ use dir_nav::DirNav;
 #[derive(Clone, Debug)]
 pub struct Header {
     dir_nav: DirNav,
-    embedding_cached: bool,
+    /// T089: renamed from `embedding_cached`, which named how this used
+    /// to be computed, not what it means to this widget - whether the
+    /// *Similar pairs* button is enabled (RFC 047 §3.4/§7.1's gate).
+    similar_pairs_available: bool,
 }
 
 impl Header {
     pub fn new(path: &str) -> Self {
         Self {
             dir_nav: DirNav::new(path),
-            embedding_cached: false,
+            similar_pairs_available: false,
         }
     }
 
-    pub fn set_embedding_cached(&mut self, embedding_cached: bool) {
-        self.embedding_cached = embedding_cached;
+    pub fn set_similar_pairs_available(&mut self, similar_pairs_available: bool) {
+        self.similar_pairs_available = similar_pairs_available;
     }
 
     /// Sync the header path input after an external navigation (e.g. aside tree click).

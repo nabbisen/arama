@@ -12,7 +12,13 @@ pub struct Footer {
     thumbnail_size_slider: ThumbnailSizeSlider,
     files_count: usize,
     dirs_count: usize,
-    image_cell_path: Option<PathBuf>,
+    /// T089 (RFC 048 §4): the canonicalized display string, computed
+    /// once here rather than in `view()` on every frame of mouse
+    /// movement over the gallery. Same chain as before
+    /// (`canonicalize().unwrap_or_default().to_string_lossy()`) - only
+    /// where it runs moves, not what it shows (symlinks can still make
+    /// this differ from the listed path, unchanged).
+    image_cell_path_display: Option<String>,
 }
 
 impl Footer {
@@ -21,7 +27,7 @@ impl Footer {
             thumbnail_size_slider: ThumbnailSizeSlider::new(thumbnail_size),
             files_count,
             dirs_count,
-            image_cell_path: None,
+            image_cell_path_display: None,
         }
     }
 
@@ -35,6 +41,11 @@ impl Footer {
     }
 
     pub fn update_image_cell_path(&mut self, path: Option<PathBuf>) {
-        self.image_cell_path = path;
+        self.image_cell_path_display = path.map(|path| {
+            path.canonicalize()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string()
+        });
     }
 }

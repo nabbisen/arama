@@ -19,6 +19,14 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   analysing that video, the analysis finishes first. Either way the video is
   not marked as failed, and it is indexed again next time. A video that hangs
   ffmpeg is given up on after a limit, instead of holding indexing.
+- **The files in each folder are listed in a fixed order, by name** (capital
+  letters before small, and `10` before `2`). Before, the order could change
+  between runs.
+
+### Fixed
+
+- **The setup screen, the file-system settings and the footer no longer query
+  the disk on every redraw.**
 
 ---
 

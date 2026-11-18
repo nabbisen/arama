@@ -42,7 +42,7 @@ impl SettingsDialog {
                 text_scale,
             ),
             ai_settings: AiSettings::new(ffmpeg_preference),
-            file_system_settings: FileSystemSettings::default(),
+            file_system_settings: FileSystemSettings::new(),
             about: About::default(),
         }
     }

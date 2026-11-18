@@ -5,6 +5,10 @@ mod view;
 
 use std::io::Result;
 
+use arama_env::MIN_SETUP_DISKSPACE_MB;
+use arama_i18n::{t, t_with};
+use disk_space::DiskSpace;
+
 use crate::components::setup::downloader::{Downloader, config::DownloaderConfig};
 use arama_ai::model::model_container::{clip, wav2vec2};
 
@@ -12,6 +16,67 @@ pub struct Setup {
     pub finished: bool,
     ready: bool,
     downloader: Downloader,
+    disk_status: DiskStatus,
+}
+
+/// T089 (RFC 048 §4): owned, not borrowed - `view()` used to call
+/// `DiskSpace::new` (a `statvfs`/`GetDiskFreeSpaceEx` syscall) directly,
+/// on every redraw of the screen that animates download progress. This
+/// is computed once (`refresh_disk_status`) at construction and again on
+/// every message `Setup::update` handles, so a redraw with no new
+/// message between it and the last one performs no new disk query.
+#[derive(Clone, Debug, Default)]
+struct DiskStatus {
+    can_download: bool,
+    message: Option<String>,
+}
+
+// T089 §7: a counting test seam, kept `cfg(test)` - `thread_local`
+// rather than a shared `static`, so that two tests running
+// concurrently on different threads (the normal case for this crate's
+// test binary) can never see each other's increments; only code
+// actually running on the thread executing one particular test can
+// touch that test's own count.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static DISK_STATUS_COMPUTE_COUNT: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
+fn refresh_disk_status() -> DiskStatus {
+    #[cfg(test)]
+    DISK_STATUS_COMPUTE_COUNT.with(|c| c.set(c.get() + 1));
+
+    let local_dir = match arama_env::local_dir() {
+        Ok(local_dir) => local_dir,
+        Err(err) => {
+            return DiskStatus {
+                can_download: false,
+                message: Some(format!("{}: {}", t("setup.status.error"), err)),
+            };
+        }
+    };
+
+    let disk_space = match DiskSpace::new(&local_dir) {
+        Ok(disk_space) => disk_space,
+        Err(err) => {
+            return DiskStatus {
+                can_download: false,
+                message: Some(format!("{}: {}", t("setup.status.error"), err)),
+            };
+        }
+    };
+
+    let disk_space_ok = (MIN_SETUP_DISKSPACE_MB as f64) < disk_space.as_mb().available;
+    DiskStatus {
+        can_download: disk_space_ok,
+        message: (!disk_space_ok).then(|| {
+            t_with(
+                "setup.no_space",
+                &[("{mb}", &MIN_SETUP_DISKSPACE_MB.to_string())],
+            )
+        }),
+    }
 }
 
 impl Setup {
@@ -22,6 +87,7 @@ impl Setup {
             finished: true,
             ready: true,
             downloader: Downloader::new(vec![]),
+            disk_status: refresh_disk_status(),
         }
     }
 
@@ -33,6 +99,7 @@ impl Setup {
             finished: false,
             ready,
             downloader,
+            disk_status: refresh_disk_status(),
         })
     }
 
@@ -78,7 +145,7 @@ mod tests {
         state::{DownloadBytes, DownloadProgress, DownloadState},
     };
 
-    use super::{Setup, message::Message, setup_configs};
+    use super::{DiskStatus, Setup, message::Message, setup_configs};
 
     fn external_ffmpeg_setup(
         clip_state: DownloadState,
@@ -109,6 +176,7 @@ mod tests {
             finished: false,
             ready,
             downloader,
+            disk_status: DiskStatus::default(),
         }
     }
 
@@ -230,5 +298,50 @@ mod tests {
 
         assert!(!setup.ready());
         assert!(setup.finished);
+    }
+
+    /// T089 (RFC 048 §4) §7: "a `view()` call with no message in between
+    /// performs no new disk query" - `super::DISK_STATUS_COMPUTE_COUNT`
+    /// is the counting seam `refresh_disk_status` increments on every
+    /// real call; `view()` must never touch it.
+    #[test]
+    fn repeated_view_calls_perform_no_new_disk_query() {
+        let setup = external_ffmpeg_setup(DownloadState::Idle, DownloadState::Idle, false);
+        super::DISK_STATUS_COMPUTE_COUNT.with(|c| c.set(0));
+
+        for _ in 0..5 {
+            let _ = setup.view();
+        }
+
+        assert_eq!(
+            super::DISK_STATUS_COMPUTE_COUNT.with(|c| c.get()),
+            0,
+            "view() must read self.disk_status, never recompute it"
+        );
+    }
+
+    /// The other half of the same property: `update()` *does* refresh
+    /// it, exactly once per message - the named refresh point (any
+    /// message, including download progress and completion).
+    #[test]
+    fn update_refreshes_disk_status_exactly_once_per_message() {
+        let mut setup = external_ffmpeg_setup(DownloadState::Idle, DownloadState::Idle, false);
+        super::DISK_STATUS_COMPUTE_COUNT.with(|c| c.set(0));
+
+        let _ = setup.update(Message::DownloaderMessage(
+            downloader_message::Message::AiModelProgressUpdated(
+                0,
+                DownloadProgress::Downloading(DownloadBytes {
+                    downloaded: 1,
+                    total: Some(100),
+                }),
+            ),
+        ));
+
+        assert_eq!(
+            super::DISK_STATUS_COMPUTE_COUNT.with(|c| c.get()),
+            1,
+            "a download-progress message must refresh disk_status exactly once"
+        );
     }
 }

@@ -29,16 +29,8 @@ impl Footer {
                 // that narrowing a horizontal truncation instead of a wrap
                 // that would grow into a second line and hit the same
                 // fixed-height clip this task exists to fix.
-                if let Some(x) = &self.image_cell_path {
-                    container(
-                        text(
-                            x.canonicalize()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_string(),
-                        )
-                        .wrapping(Wrapping::None),
-                    )
+                if let Some(x) = &self.image_cell_path_display {
+                    container(text(x.clone()).wrapping(Wrapping::None))
                 } else {
                     container(space())
                 }

@@ -1366,8 +1366,8 @@ fn window_title_and_linux_application_id_match_the_desktop_file() {
 
 /// T077 (RFC 052 §4): through `App::view()`, the same way every other
 /// state in this file is exercised (not a standalone `Header::view()`
-/// unit test) - `embedding_cached` false must render both the name and
-/// the reason; true must render the name and *not* the reason.
+/// unit test) - `similar_pairs_available` false must render both the
+/// name and the reason; true must render the name and *not* the reason.
 #[test]
 fn similarity_pairs_button_names_itself_and_says_why_when_disabled() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
@@ -1395,7 +1395,7 @@ fn similarity_pairs_button_names_itself_and_says_why_when_disabled() {
         })
     };
 
-    app.header.set_embedding_cached(false);
+    app.header.set_similar_pairs_available(false);
     assert!(
         contains(&app, "Similarity pairs"),
         "the button must show its name even while disabled"
@@ -1405,7 +1405,7 @@ fn similarity_pairs_button_names_itself_and_says_why_when_disabled() {
         "while disabled, the reason must be shown in words"
     );
 
-    app.header.set_embedding_cached(true);
+    app.header.set_similar_pairs_available(true);
     assert!(
         contains(&app, "Similarity pairs"),
         "the button must still show its name once enabled"
