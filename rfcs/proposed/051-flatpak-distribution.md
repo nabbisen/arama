@@ -1,9 +1,11 @@
 # RFC 051: Flatpak distribution, and what a sandbox changes
 
 **Status:** **Accepted by the project owner, 2026-10-22** (*"Accepted."*).
-**No implementing task has been written**, and none should be yet — §5 sequences
-this after the AUR channel serves a real package. Acceptance of the RFC is not
-authorization of work, per the project's standing rule.
+**Re-sequenced 2026-11-22:** the owner dropped the AUR (*"I dropped AUR support
+idea. Alternatively, we will publish on Flathub."*), so §5's "after the AUR"
+no longer applies and Flathub is arama's Linux channel. **§0 is a gate that
+comes before any work here.** No implementing task has been written. Acceptance
+of the RFC is not authorization of work, per the project's standing rule.
 **Raised by:** the owner, 2026-10-21 — *"I got interested in publishment on
 FlatPak via GitHub. It will bring the product to a broader range of Linux
 users."*
@@ -21,8 +23,45 @@ accident rather than design, and two more were produced in the last fortnight
 for other reasons.
 
 What is left is **three decisions**, not a procedure. This RFC states them. It
-does not propose a timeline; §5 argues it should follow the AUR channel actually
-going live.
+does not propose a timeline; §5 sets the order, behind the §0 gate.
+
+## 0. Gate — Flathub's generative-AI policy (added 2026-11-22)
+
+> Read by the architect 2026-11-22 from
+> <https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy>
+> (the page carries no date). Quoted in fragments; **the owner should read the
+> section in full before deciding.**
+
+- *"Submitters must disclose any AI-generated code, documentation, packaging,
+  or other material they know or reasonably believe is included in the
+  application or its Flathub packaging."* The disclosure names the affected
+  parts and their approximate extent.
+- *"Flathub manifests must not contain AI-generated or AI-assisted content.
+  Disclosure does not exempt manifests from this restriction."*
+- AI tools must not open or automate the submission pull request, or write its
+  commit messages, description, review comments or replies.
+- Other disclosed material *"is evaluated at reviewer discretion"*. Reviewers may
+  reject a submission for the extent or role of generated material, and
+  disclosure creates no presumption of acceptance. Undisclosed or misrepresented
+  material may lead to rejection, and repeated violations to a permanent ban.
+
+**What this means for arama.** A large share of arama's code, tests,
+documentation and RFCs has been written by AI agents (the
+architect and the dev team) under the owner's direction and review. So:
+
+1. **A Flathub submission must disclose that, accurately**, and it may be
+   rejected for it. That is a risk to weigh before any work starts, not after.
+2. **The manifest, the PR and every reply must be the owner's own work.** No
+   task here may produce them, and the architect may not draft them. The
+   architect may explain requirements and answer questions; the policy allows AI
+   for research and discussion when no generated material is included.
+3. **The cargo sources manifest** is produced by Flathub's own recommended
+   community tool (flatpak-builder-tools), which is not an AI. It is run by the
+   owner.
+
+**The decision before anything else:** proceed on these terms, perhaps after
+asking Flathub's reviewers in advance (by the owner, in the owner's own words),
+or choose another route (§5).
 
 ## 1. What already works, verified rather than assumed
 
@@ -55,7 +94,7 @@ large JSON manifest that is **regenerated for every release**. `aws-lc-sys` and
 `candle` additionally need `cmake`, `nasm` and `perl` present in the SDK.
 
 **This is the real engineering cost and it recurs.** The owner excluded CI
-automation for AUR; Flathub adds a third channel with a per-release mechanical
+automation for packaging; Flathub adds a channel with a per-release mechanical
 step that is unpleasant to do by hand and easy to do stale.
 
 **The decision:** accept a recurring manual step, or revisit the
@@ -134,8 +173,8 @@ only if RFC 046 lands on a much smaller model.
   and screenshots. The screenshots and the description text exist; the file does
   not.
 - **A desktop file and icons named for the app ID.** Ours are `arama.desktop`
-  and `arama.png`; Flatpak wants `io.github.nabbisen.arama.*`. Mechanical, but
-  it means a third naming scheme beside the AUR's and the Store's.
+  and `arama.png`; Flatpak wants `io.github.nabbisen.arama.*`. Mechanical. With
+  the AUR dropped, it becomes the one Linux naming scheme (§5).
 - **The app ID itself.** `io.github.nabbisen.arama` is available to a
   GitHub-hosted project **without owning a domain** — which matters, because a
   domain would mean registration details, and the owner has been explicit about
@@ -145,26 +184,42 @@ only if RFC 046 lands on a much smaller model.
 
 - **CUDA.** The Flatpak is CPU-only. The CUDA variant stays a GitHub asset; this
   is the same reasoning RFC 042 reached for the Store.
-- **Replacing the GitHub release assets or the AUR packages.** A fourth channel,
-  not a substitute.
-- **Automating Flathub submission.** Out of scope here for the same reason AUR
-  automation is — the owner excluded it; §2.1 is where that gets revisited if it
+- **Replacing the GitHub release assets.** Flathub is an additional channel.
+- **Automating Flathub submission.** Out of scope: the owner excluded packaging
+  automation, and §0 forbids AI tools in the submission; §2.1 is where that gets revisited if it
   is going to be.
 - **Bundling the AI models.** §2.3.
 
-## 5. Sequencing — why not now
+## 5. Sequencing (rewritten 2026-11-22)
 
-**Both AUR packages are still placeholders at `0.0.0-1`.** Standing up a third
-channel while the second has never served a real package would leave two
-incomplete channels instead of one working one, and the AUR work is the shorter
-path to the same goal — owner task 003 is written and waiting.
+> The original section sequenced this after the AUR packages went live. The
+> owner dropped the AUR on 2026-11-22, so that reasoning is void. It is kept in
+> git history.
 
-**Recommended order:** finish 0.43.0 (T061 is the only remaining item) → publish
-the AUR packages for real → then this.
+1. **§0 decided by the owner.** If the answer is not to proceed, the
+   alternatives are: a `.flatpak` bundle or a self-hosted Flatpak repository
+   published with arama's own releases (no Flathub review, much less reach), or
+   no Flatpak at all (the GitHub release tarballs remain the Linux channel).
+2. **App-side readiness, shipped in an arama release**, because Flathub builds
+   from a tagged source:
+   - the Linux application id becomes `io.github.nabbisen.arama`
+     (`app/src/core.rs:179`, today `"arama"`), with a desktop file and icons
+     named for it. With the AUR gone this is the only Linux naming scheme, not a
+     third;
+   - the AppStream metainfo;
+   - §2.2's portal decision.
 
-That order also de-risks §2.1: the AUR packages are the first test of whether a
-manual per-release packaging step actually gets done, and the answer should
-inform whether Flathub's heavier one is taken on by hand.
+   This is arama's own code and documentation, and is disclosed like the rest.
+3. **Phase 0 on a real Flatpak build**, run by the owner, with the architect
+   answering questions:
+   - does a folder chosen through the portal survive a restart (§2.2)? This is
+     unconfirmed: the portal spec says documents added by the FileChooser *"stay
+     accessible across sessions"*, but not in what form, and `rfd` 0.17 exposes
+     no persistence option;
+   - how ffmpeg and ffprobe get into the sandbox (§1's *"bundled ffmpeg at
+     `/app/bin`"* is unverified: whether the runtime's ffmpeg extension ships the
+     programs or only the libraries could not be confirmed).
+4. **The submission**, by the owner.
 
 ## 6. Acceptance
 
