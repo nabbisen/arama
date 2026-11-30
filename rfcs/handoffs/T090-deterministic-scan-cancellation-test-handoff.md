@@ -1,3 +1,8 @@
+> **AMENDED 2026-11-30 by the architect, before delivery:** §7 no longer asks for
+> 1,000 runs beside a full `cargo test --workspace`. That was a deliberate CPU
+> stress test, and the owner has asked that local work respect the machine's CPU
+> budget and heat. Run the 20-run check with nothing else running.
+
 > **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-30 by the
 > architect, from review 193.
 >
@@ -58,9 +63,11 @@ was compared*). Remove the spinning thread.
 
 ## 7. Required tests
 
-- The rewritten test passes **1,000 times in a row** under load:
-  `cargo test -p arama-ai --locked --lib cancelling_once` in a loop, while a full
-  `cargo test --workspace` runs beside it. Report the count.
+- The rewritten test passes **20 times in a row**:
+  `cargo test -p arama-ai --locked --lib cancelling_once` in a loop, **with
+  nothing else running**. Determinism comes from the design (no second thread),
+  not from the loop; the loop is only a sanity check. **No load generator, and
+  nothing in parallel** (amended 2026-11-30, see the banner).
 - Gates, all `--locked`, tests isolated.
 
 ## 8. Required documentation updates
@@ -70,7 +77,7 @@ None (the test's own comment, corrected).
 ## 9. Acceptance criteria
 
 - No thread and no timing in the test; the stopping row is fixed.
-- The 1,000-run loop passes.
+- The 20-run loop passes.
 - Gates green.
 
 ## 10. Prohibited shortcuts
@@ -101,7 +108,7 @@ None beyond the hook staying test-only.
 
 | Question | Level | Evidence |
 |---|---|---|
-| Is it deterministic? | machine | the 1,000-run loop under load |
+| Is it deterministic? | source + machine | no thread or timing in the test; the 20-run loop |
 | Anything regressed? | machine | the gates |
 
 ### 15.2 Deliverables
