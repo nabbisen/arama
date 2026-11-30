@@ -1,3 +1,7 @@
+> **ACCEPTED 2026-11-30 — review 193** (published `abf1609`, `5cd1481`; the architect's
+> `2f5796c` makes the two loop tests assert at most one invocation). The pre-existing
+> flaky scan test it reported is T090.
+
 > **REWORK 2026-11-18 — review 190.** Two small items, one commit on
 > `t088-delivery-1` rebased onto `origin/main`: **C1** no subprocess starts after
 > Stop (the runner checks the flag before spawning; the extractor loops stop at

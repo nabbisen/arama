@@ -1,3 +1,5 @@
+> **ACCEPTED 2026-11-30 — review 194** (published `68c16eb`, `6137dc4`).
+
 > **REWORK 2026-11-18 — review 191.** One regression: the File system tab is
 > refreshed only on tab selection or after Cache delete, and Settings is a page
 > whose tab survives navigation, so *Cache delete* stays disabled after indexing

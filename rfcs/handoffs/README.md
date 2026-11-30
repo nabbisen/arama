@@ -125,6 +125,8 @@ it has no handoff.
 | T086 | [Every control is a Tab stop](./T086-every-control-a-tab-stop-handoff.md) | RFC 054 §3.2–§3.4 | 2026-11-19 |
 | T088 | [Every media subprocess is bounded, and Stop stops the one running](./T088-bounded-media-subprocesses-handoff.md) | RFC 047 §4, §7 | 2026-11-18 |
 | T089 | [Files in a stable order, and no file-system calls while drawing](./T089-stable-order-and-pure-views-handoff.md) | RFC 048 §0, §2, §4 | 2026-11-18 |
+| T090 | [The pair-scan cancellation test is deterministic](./T090-deterministic-scan-cancellation-test-handoff.md) | RFC 047 §3.3 | 2026-11-30 |
+| T091 | [Flathub readiness in arama's own repository](./T091-flathub-readiness-in-arama-handoff.md) | RFC 051 §0, §3, §5 | 2026-11-30 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
 the working copy's `.git-exclude/tasks/dev-team/` — numbered `001`–`047`, then
