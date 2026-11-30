@@ -1,10 +1,10 @@
-> **NOT AUTHORIZED.** Written 2026-11-30 by the architect, under
-> [RFC 051](../proposed/051-flatpak-distribution.md) §5 step 2. The owner chose
-> Flathub and accepted its generative-AI policy (*"I know it. I will proceed."*).
-> **Open owner choice, to be recorded here with the authorization:** remove the
-> two AUR `PKGBUILD`s (`packaging/linux/PKGBUILD`, `packaging/linux/arama-bin/`),
-> or keep them as packager references. §6.4 has both branches.
-> Do not start until a banner here says so.
+> **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-30 by the
+> architect, under [RFC 051](../proposed/051-flatpak-distribution.md) §5 step 2.
+> The owner chose Flathub and accepted its generative-AI policy (*"I know it. I
+> will proceed."*).
+> **The `PKGBUILD`s are removed** (owner: *"Drop AUR support."*): take §6.4's
+> *removed* branch. Delete `packaging/linux/PKGBUILD` and
+> `packaging/linux/arama-bin/` entirely.
 >
 > **Flathub's generative-AI policy applies to this task's surroundings, not to
 > its files.** This task changes arama's own repository: an app id, a desktop

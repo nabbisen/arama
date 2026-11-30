@@ -1,5 +1,5 @@
-> **NOT AUTHORIZED.** Written 2026-11-30 by the architect, from review 193. Do not
-> start until a banner here says so.
+> **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-30 by the
+> architect, from review 193.
 >
 > **Independent of every other open task.** Small.
 
