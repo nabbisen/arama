@@ -53,34 +53,53 @@ write default settings before any window exists.
 `rustup toolchain list` for the exact name first. `cargo +1.90.0` installs a
 new 1.3 GB toolchain into the home directory when only `1.90` exists.
 
-**The local machine's CPU and heat are a budget** (from 2026-11-30, owner's
-rule, after work on this machine held the CPU and its temperature near their
-limits). It binds the dev team and the architect alike:
+**The local machine's CPU and heat are a budget** (owner's rule, 2026-11-30,
+after work on this machine held the CPU and its temperature near their limits).
+The authority is the owner's `.git-exclude/rules/project-instructions-rust.md`,
+*Local Machine Resource Rules*; it binds the dev team and the architect alike.
+How arama applies it:
 
-1. **One heavy job at a time** on this machine: a build, a test suite, clippy, a
-   release build, a real-model run or a GUI session. No task worktrees building
-   in parallel, and no task started while another one's build or tests run.
-2. **Every local `cargo` run is capped and low-priority:**
-   `nice -n 19 env CARGO_BUILD_JOBS=8 cargo …`, and test runs add
-   `-- --test-threads=8`. The machine has 32 cores; this leaves three quarters
-   of them free.
-3. **Reuse one build cache.** Worktrees without a plant share one
-   `CARGO_TARGET_DIR`, `.git-exclude/tmp/target-shared`, which stays between
-   tasks. Do not create and delete a fresh 9 GB target per task. A plant still
-   gets its own target, which is deleted after use (the 2026-11-16 rule above).
-4. **Run only what the step needs:** `cargo check` and `cargo test -p <crate>`
-   while working, and the full workspace suite once, before the package.
-5. **Leave to CI what CI runs.** CI runs fmt, clippy, audit, docs, the
-   untranslated-strings check, and the minimum Rust version's `cargo check` and
-   **full `cargo test --workspace`** on every pull request (`msrv.yaml`).
-   **No local `cargo +<baseline>` build** any more: a handoff that still asks
-   for one is superseded by this rule. The architect publishes code through a
-   pull request (dispatching the native smoke on its branch when the change can
-   reach it), so CI is the gate before code reaches `main`. Documentation-only
-   commits still go to `main` directly.
-6. **No stress loops**, no test run "under load", and no repetition beyond what
-   a handoff names. Real model downloads, real inference, release builds and
-   GUI sessions only where a handoff requires them.
+1. **Every heavy local run goes through `scripts/guarded-run.sh`.** That is a
+   build, a test run, clippy, a release build, a real-model run or a GUI
+   session. The script:
+   - waits while the load average is above half the cores, so there is one
+     heavy run on the machine at a time, whichever project it belongs to;
+   - waits if the CPU is already at 85 °C;
+   - runs the command at niceness 19 (set outright) with idle I/O, and
+     `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS` at half the cores (16 here);
+   - pauses the run at 85 °C until it is under 70 °C;
+   - stops a stalled run;
+   - prints the duration and the peak temperature. **Every package reports
+     that line** for each heavy pass.
+
+   For example: `scripts/guarded-run.sh -- cargo test -p arama-ai --locked`.
+2. **Locally, run only what the change touches:**
+   - `cargo fmt --check`;
+   - `cargo clippy -p <changed crates> --all-targets --locked -- -D warnings`;
+   - `cargo test -p <changed crates> --locked`.
+
+   **Not** the whole workspace suite, and **no** `cargo +<baseline>` build.
+   CI runs both on the architect's pull request: `msrv.yaml` runs the minimum
+   Rust version's `cargo check` and full `cargo test --workspace`, and `clippy`,
+   `fmt`, `audit`, `docs` and the untranslated-strings check run beside it. A
+   handoff that still asks for a local full suite or a baseline build is
+   superseded by this rule.
+3. **One `target/` per working copy, reused.** The dev team works in **one
+   long-lived worktree**, `.git-exclude/tmp/dev-worktree`, with its own
+   `target/`, and switches branches in it from task to task. Do not create a new
+   worktree, and a new 9 GB build, per task. A plant or another revision built
+   for a comparison gets its own target, one after another and never at the same
+   time, and that target is removed afterwards (the 2026-11-16 rule above).
+4. **Local-only passes** run only when the code they cover changed: real model
+   downloads, real inference, release builds, GUI sessions, benchmarks.
+5. **No stress loops**, no runs "under load", and no repetition beyond what a
+   handoff names. **Nothing is left running** after a task.
+
+**Tests live in their own files** (the same rules file, *Testing Guidelines*):
+`src/some_mod.rs` with `src/some_mod/tests.rs`, split further under
+`src/some_mod/tests/` when it grows. A `#[test]` module written inside
+`src/some_mod.rs` is not accepted. New and changed tests follow this now; the
+existing inline modules are moved by T092.
 
 **References to `.git-exclude/…`** point at files in the working copy that are
 not part of the repository: the local rules, the architect's schedule, and the
@@ -156,6 +175,7 @@ it has no handoff.
 | T089 | [Files in a stable order, and no file-system calls while drawing](./T089-stable-order-and-pure-views-handoff.md) | RFC 048 §0, §2, §4 | 2026-11-18 |
 | T090 | [The pair-scan cancellation test is deterministic](./T090-deterministic-scan-cancellation-test-handoff.md) | RFC 047 §3.3 | 2026-11-30 |
 | T091 | [Flathub readiness in arama's own repository](./T091-flathub-readiness-in-arama-handoff.md) | RFC 051 §0, §3, §5 | 2026-11-30 |
+| T092 | [Tests in their own files](./T092-tests-in-their-own-files-handoff.md) | owner's rules file, *Testing Guidelines* | 2026-11-30 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
 the working copy's `.git-exclude/tasks/dev-team/` — numbered `001`–`047`, then

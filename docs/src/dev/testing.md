@@ -6,23 +6,36 @@ Test code is kept separate from implementation code:
 
 | Pattern | Where |
 |---|---|
-| Unit tests for a module | `src/<module>/tests.rs` or inline `#[cfg(test)] mod tests` |
+| Unit tests for a module | `src/<module>/tests.rs`, declared as `#[cfg(test)] mod tests;` in `src/<module>.rs` |
 | Integration tests for a crate | `tests/integration_tests.rs` |
-| When `tests.rs` grows large | Split into `tests/<category>.rs` submodules |
+| When `tests.rs` grows large | Split into `src/<module>/tests/<category>.rs` submodules |
 
-The same ELOC limits (300 / 500) apply to test files.
+**A `#[test]` module is never written inline** in the file it tests. Some
+older modules still are; T092 moves them. The same ELOC limits (300 / 500)
+apply to test files.
 
 ## Running tests
 
-```sh
-# All tests
-cargo test --workspace
+On a shared workstation, run anything heavy (a build, a test suite, clippy)
+through `scripts/guarded-run.sh`. It:
 
+- waits while the machine is already busy;
+- runs at the lowest priority on half the cores;
+- pauses the run while the CPU is at 85 °C, until it is under 70 °C;
+- reports the duration and the peak temperature.
+
+Locally, test the crates you changed; CI runs the whole workspace on every pull
+request (`msrv.yaml`).
+
+```sh
 # One crate
-cargo test -p arama-cache
+scripts/guarded-run.sh -- cargo test -p arama-cache --locked
 
 # Specific test by name
-cargo test -p arama-cache image_lookup_invalidated
+scripts/guarded-run.sh -- cargo test -p arama-cache --locked image_lookup_invalidated
+
+# All tests (CI does this; locally only when you need to)
+scripts/guarded-run.sh -- cargo test --workspace --locked
 ```
 
 ## Release gates

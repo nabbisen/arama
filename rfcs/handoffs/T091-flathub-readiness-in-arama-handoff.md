@@ -1,8 +1,12 @@
-> **CPU budget (2026-11-30):** the handoffs README's new rule applies. In
-> particular, **drop the local `cargo +1.94` check** (CI's MSRV job runs the
-> minimum version's check and full test suite on the pull request), run cargo
-> capped and low-priority, reuse `.git-exclude/tmp/target-shared`, and run one
-> heavy job at a time: T086, T090 and T091 one after another, not in parallel.
+> **Local machine resource rules (2026-11-30, revised the same day to the owner's
+> rules file):** the handoffs README's rule supersedes this handoff's test and
+> gate lists. Every heavy run goes through `scripts/guarded-run.sh`. Locally:
+> fmt, clippy and tests **of the changed crates only**: no full workspace suite
+> and no `cargo +1.94` build, since CI runs both on the architect's pull request.
+> Work in the one long-lived `.git-exclude/tmp/dev-worktree`. Report each heavy
+> pass's duration and peak temperature. **New or changed tests go in their own
+> `tests.rs` files**, never an inline `#[test]` module. T086, T090 and T091 run
+> one after another.
 
 > **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-30 by the
 > architect, under [RFC 051](../proposed/051-flatpak-distribution.md) §5 step 2.
