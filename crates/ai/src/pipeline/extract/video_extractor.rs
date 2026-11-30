@@ -476,11 +476,14 @@ mod tests {
         });
 
         assert!(report.frames.is_empty());
-        assert_eq!(
-            invocation_count(&counter),
-            1,
-            "expected exactly one stand-in invocation - the one already running when \
-             cancellation landed - not one per remaining timestamp"
+        // At most one, not exactly one: on a slow runner the cancellation can
+        // kill the first invocation before it records itself. Five would mean
+        // one invocation per remaining timestamp, which is the regression.
+        let invocations = invocation_count(&counter);
+        assert!(
+            invocations <= 1,
+            "expected at most one stand-in invocation - the one already running when \
+             cancellation landed - not one per remaining timestamp; got {invocations}"
         );
     }
 
@@ -515,11 +518,14 @@ mod tests {
         });
 
         assert!(report.segments.is_empty());
-        assert_eq!(
-            invocation_count(&counter),
-            1,
-            "expected exactly one stand-in invocation - the one already running when \
-             cancellation landed - not one per remaining start time"
+        // At most one, not exactly one: on a slow runner the cancellation can
+        // kill the first invocation before it records itself. Five would mean
+        // one invocation per remaining start time, which is the regression.
+        let invocations = invocation_count(&counter);
+        assert!(
+            invocations <= 1,
+            "expected at most one stand-in invocation - the one already running when \
+             cancellation landed - not one per remaining start time; got {invocations}"
         );
     }
 }
