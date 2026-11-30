@@ -1,3 +1,9 @@
+> **CPU budget (2026-11-30):** the handoffs README's new rule applies. In
+> particular, **drop the local `cargo +1.94` check** (CI's MSRV job runs the
+> minimum version's check and full test suite on the pull request), run cargo
+> capped and low-priority, reuse `.git-exclude/tmp/target-shared`, and run one
+> heavy job at a time: T086, T090 and T091 one after another, not in parallel.
+
 > **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-30 by the
 > architect, under [RFC 051](../proposed/051-flatpak-distribution.md) §5 step 2.
 > The owner chose Flathub and accepted its generative-AI policy (*"I know it. I

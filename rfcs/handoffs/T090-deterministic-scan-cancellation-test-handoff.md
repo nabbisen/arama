@@ -1,3 +1,9 @@
+> **CPU budget (2026-11-30):** the handoffs README's new rule applies. In
+> particular, **drop the local `cargo +1.94` check** (CI's MSRV job runs the
+> minimum version's check and full test suite on the pull request), run cargo
+> capped and low-priority, reuse `.git-exclude/tmp/target-shared`, and run one
+> heavy job at a time: T086, T090 and T091 one after another, not in parallel.
+
 > **AMENDED 2026-11-30 by the architect, before delivery:** §7 no longer asks for
 > 1,000 runs beside a full `cargo test --workspace`. That was a deliberate CPU
 > stress test, and the owner has asked that local work respect the machine's CPU

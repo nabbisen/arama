@@ -1,3 +1,9 @@
+> **CPU budget (2026-11-30):** the handoffs README's new rule applies. In
+> particular, **drop the local `cargo +1.94` check** (CI's MSRV job runs the
+> minimum version's check and full test suite on the pull request), run cargo
+> capped and low-priority, reuse `.git-exclude/tmp/target-shared`, and run one
+> heavy job at a time: T086, T090 and T091 one after another, not in parallel.
+
 > **AUTHORIZED 2026-11-30 — owner:** *"Authorized."* Written 2026-11-19 by the architect, as item 3 of the
 > 0.44.0 plan, under [RFC 054](../proposed/054-keyboard-reach.md) (accepted), after
 > T085 and its follow-up F1 (reviews 189, 192).

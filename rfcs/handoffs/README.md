@@ -53,6 +53,35 @@ write default settings before any window exists.
 `rustup toolchain list` for the exact name first. `cargo +1.90.0` installs a
 new 1.3 GB toolchain into the home directory when only `1.90` exists.
 
+**The local machine's CPU and heat are a budget** (from 2026-11-30, owner's
+rule, after work on this machine held the CPU and its temperature near their
+limits). It binds the dev team and the architect alike:
+
+1. **One heavy job at a time** on this machine: a build, a test suite, clippy, a
+   release build, a real-model run or a GUI session. No task worktrees building
+   in parallel, and no task started while another one's build or tests run.
+2. **Every local `cargo` run is capped and low-priority:**
+   `nice -n 19 env CARGO_BUILD_JOBS=8 cargo …`, and test runs add
+   `-- --test-threads=8`. The machine has 32 cores; this leaves three quarters
+   of them free.
+3. **Reuse one build cache.** Worktrees without a plant share one
+   `CARGO_TARGET_DIR`, `.git-exclude/tmp/target-shared`, which stays between
+   tasks. Do not create and delete a fresh 9 GB target per task. A plant still
+   gets its own target, which is deleted after use (the 2026-11-16 rule above).
+4. **Run only what the step needs:** `cargo check` and `cargo test -p <crate>`
+   while working, and the full workspace suite once, before the package.
+5. **Leave to CI what CI runs.** CI runs fmt, clippy, audit, docs, the
+   untranslated-strings check, and the minimum Rust version's `cargo check` and
+   **full `cargo test --workspace`** on every pull request (`msrv.yaml`).
+   **No local `cargo +<baseline>` build** any more: a handoff that still asks
+   for one is superseded by this rule. The architect publishes code through a
+   pull request (dispatching the native smoke on its branch when the change can
+   reach it), so CI is the gate before code reaches `main`. Documentation-only
+   commits still go to `main` directly.
+6. **No stress loops**, no test run "under load", and no repetition beyond what
+   a handoff names. Real model downloads, real inference, release builds and
+   GUI sessions only where a handoff requires them.
+
 **References to `.git-exclude/…`** point at files in the working copy that are
 not part of the repository: the local rules, the architect's schedule, and the
 review records. They are written out so the dev team can find them; a public
