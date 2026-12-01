@@ -15,6 +15,7 @@ impl Setup {
 
         let download_button = snora::design::control(&tokens, text(t("setup.download")))
             .padding(10)
+            .style(arama_theme::primary)
             .on_press_maybe(
                 if self.disk_status.can_download
                     && self.downloader.can_start_downloads()

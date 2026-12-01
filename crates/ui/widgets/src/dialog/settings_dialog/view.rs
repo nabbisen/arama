@@ -11,6 +11,7 @@ impl SettingsDialog {
         let tokens = arama_theme::tokens();
         let tab_menus = Tab::all().iter().fold(row![].spacing(5), |acc, x| {
             let menu = snora::design::control(&tokens, text(x.label()))
+                .style(arama_theme::primary)
                 .on_press(Message::TabSelect(x.to_owned()));
             acc.push(menu)
         });

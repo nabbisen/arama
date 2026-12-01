@@ -71,12 +71,14 @@ impl MediaFocusDialog {
         .align_y(Center);
 
         let history_previous_button = snora::design::control(&tokens, icon_arrow_left())
+            .style(arama_theme::primary)
             .on_press_maybe(if 0 < self.history_index {
                 Some(Message::HistoryPrevious)
             } else {
                 None
             });
         let history_next_button = snora::design::control(&tokens, icon_arrow_right())
+            .style(arama_theme::primary)
             .on_press_maybe(if self.history_index < self.history.len() - 1 {
                 Some(Message::HistoryNext)
             } else {
@@ -84,10 +86,12 @@ impl MediaFocusDialog {
             });
 
         let open_with_default_button = snora::design::control(&tokens, icon_external_link())
+            .style(arama_theme::primary)
             .on_press(Message::OpenWithDefault);
 
-        let explore_button =
-            snora::design::control(&tokens, icon_folder_open()).on_press(Message::FileManagerShow);
+        let explore_button = snora::design::control(&tokens, icon_folder_open())
+            .style(arama_theme::primary)
+            .on_press(Message::FileManagerShow);
 
         let control_buttons = row![
             cache_lookup_strategy_select,
@@ -151,6 +155,7 @@ impl MediaFocusDialog {
         let similar_media = column![status, body, similar_media_items_footer];
 
         let close_button = snora::design::control(&tokens, text(t("focus.close")))
+            .style(arama_theme::primary)
             .id(Self::CLOSE_BUTTON_ID)
             .on_press(Message::CloseClick);
         let footer = container(close_button).center_x(Fill).padding(10);

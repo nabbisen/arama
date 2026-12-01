@@ -136,26 +136,70 @@ fn with_app(state_name: &'static str, build_app: impl FnOnce(&mut App)) -> Vec<S
     stops
 }
 
-fn assert_has_stops(state_name: &str, stops: &[Stop]) {
+/// T086 R2 (review 196): `!stops.is_empty()` alone would still pass if a
+/// later change added one stray non-stop `button` to a screen that
+/// already had stops - it would never catch the regression this test
+/// exists for. Every call site below instead asserts the *exact* count
+/// F1 (review 192) measured or this task changed it to, so a single
+/// added/removed stop fails here immediately.
+fn assert_exact_stop_count(state_name: &str, stops: &[Stop], expected: usize) {
+    assert_eq!(
+        stops.len(),
+        expected,
+        "{state_name} must have exactly {expected} Tab stop(s), found {} - a stray \
+         button/checkbox/slider/pick_list was added or removed",
+        stops.len()
+    );
+}
+
+/// The side rail (T064/T085) is reachable at the start of Tab order on
+/// every *page* this task covers (not a dialog - snora's modal
+/// containment removes the rest of the tree from `operate()` while one
+/// is open, confirmed by `confirm_dialog_opens_with_a_stop_at_cancel`,
+/// `media_focus_dialog_has_stops` and `similar_pairs_dialog_has_stops`
+/// below each having far fewer stops than rail + their own content
+/// would need). The rail's three items have no custom id of their own
+/// (`snora-widgets-0.65.0/src/sidebar.rs` never calls `.id(...)`), so
+/// what is assertable is that iced did register each as a *stop at
+/// all* (`Some`, even if an anonymous auto-assigned one) - not a
+/// specific value, which would be a global, run-order-dependent
+/// counter and not a stable identity to assert against.
+fn assert_rail_is_first_three_stops(state_name: &str, stops: &[Stop]) {
     assert!(
-        !stops.is_empty(),
-        "{state_name} must have at least one Tab stop - a plain button/checkbox/slider/\
-         pick_list added here would be invisible to the keyboard"
+        stops.len() >= 3 && stops[0..3].iter().all(|s| s.id.is_some()),
+        "{state_name}: the side rail's three items (Explorer, Cache, Settings) must be \
+         the first three Tab stops, each with an id"
     );
 }
 
 #[test]
 fn setup_wizard_has_stops() {
     let stops = with_app("setup", |_app| {});
-    assert_has_stops("the setup wizard", &stops);
+    // No rail yet (shown only once setup finishes) and no custom id on
+    // this screen - count is the whole guard.
+    assert_exact_stop_count("the setup wizard", &stops, 4);
 }
 
 #[test]
 fn explorer_aside_closed_has_stops() {
     let stops = with_app("explorer-closed", |app| {
         app.setup.finished = true;
+        // Similar pairs is disabled (hence not a stop at all - snora's
+        // rule) unless explicitly enabled; enabled here so this
+        // screen's own instance of R2's required "Similar pairs" id
+        // check has a scenario to run against.
+        app.header.set_similar_pairs_available(true);
     });
-    assert_has_stops("the explorer (aside closed)", &stops);
+    assert_exact_stop_count("the explorer (aside closed)", &stops, 9);
+    assert_rail_is_first_three_stops("the explorer (aside closed)", &stops);
+    assert!(
+        stops.iter().any(|s| s.id.as_ref()
+            == Some(&Id::from(
+                arama_ui_layout::header::Header::SIMILAR_PAIRS_BUTTON_ID
+            ))),
+        "the explorer (aside closed), with Similar pairs enabled, must have a stop at \
+         the Similar pairs button"
+    );
 }
 
 #[test]
@@ -164,7 +208,11 @@ fn explorer_aside_open_has_stops() {
         app.setup.finished = true;
         app.aside_open = true;
     });
-    assert_has_stops("the explorer (aside open)", &stops);
+    // Same count as aside-closed (8): the folder tree itself is T087's
+    // scope (its rows are a collection, not individual Tab stops yet),
+    // so opening it adds no new Tab stop today.
+    assert_exact_stop_count("the explorer (aside open)", &stops, 8);
+    assert_rail_is_first_three_stops("the explorer (aside open)", &stops);
 }
 
 #[test]
@@ -173,7 +221,13 @@ fn cache_page_has_stops() {
         app.setup.finished = true;
         app.nav_page = NavPage::Cache;
     });
-    assert_has_stops("the cache page", &stops);
+    // Fixed fixture (review 196's own requirement for a data-dependent
+    // count): `self.rows` is empty by construction here (nothing ever
+    // populates it in this test), so the count below is not sensitive
+    // to how many directories happen to be cached - add-form (2) +
+    // prune-row (2) + filter-row (2) + rail (3), no per-row controls.
+    assert_exact_stop_count("the cache page", &stops, 9);
+    assert_rail_is_first_three_stops("the cache page", &stops);
 }
 
 #[test]
@@ -182,14 +236,11 @@ fn settings_general_tab_has_stops() {
         app.setup.finished = true;
         app.nav_page = NavPage::Settings;
     });
-    assert_has_stops("Settings (General tab)", &stops);
+    assert_exact_stop_count("Settings (General tab)", &stops, 15);
     // The side rail's Settings item is itself a stop (T064), with a
     // stable id (T085). At least one stop on this screen must carry it,
     // or Shift+F6/Tab back to the rail from here would land nowhere.
-    assert!(
-        stops.iter().any(|s| s.id.is_some()),
-        "Settings (General tab) must have at least one stop with a stable id"
-    );
+    assert_rail_is_first_three_stops("Settings (General tab)", &stops);
 }
 
 #[test]
@@ -208,7 +259,8 @@ fn settings_ai_tab_has_stops() {
                 settings_dialog::Tab::Ai,
             ));
     });
-    assert_has_stops("Settings (AI tab)", &stops);
+    assert_exact_stop_count("Settings (AI tab)", &stops, 12);
+    assert_rail_is_first_three_stops("Settings (AI tab)", &stops);
 }
 
 #[test]
@@ -224,7 +276,16 @@ fn settings_file_system_tab_has_stops() {
                 settings_dialog::Tab::FileSystem,
             ));
     });
-    assert_has_stops("Settings (File system tab)", &stops);
+    assert_exact_stop_count("Settings (File system tab)", &stops, 9);
+    assert_rail_is_first_three_stops("Settings (File system tab)", &stops);
+    assert_eq!(
+        stops[7].id,
+        Some(Id::from(
+            arama_ui_widgets::dialog::settings_dialog::FileSystemSettings::CACHE_DELETE_BUTTON_ID
+        )),
+        "Settings (File system tab): the 8th Tab stop (0-indexed 7, after the rail \
+         and this tab's own informational rows) must be Cache delete"
+    );
 }
 
 #[test]
@@ -242,7 +303,8 @@ fn settings_about_tab_has_stops() {
     });
     // The About tab's repository link is now `snora::design::button::link`
     // (T086 §6.4), a control, so it must be a stop like every other one.
-    assert_has_stops("Settings (About tab)", &stops);
+    assert_exact_stop_count("Settings (About tab)", &stops, 9);
+    assert_rail_is_first_three_stops("Settings (About tab)", &stops);
 }
 
 #[test]
@@ -257,12 +319,11 @@ fn confirm_dialog_opens_with_a_stop_at_cancel() {
             arama_i18n::t("confirm.cache_delete.confirm"),
         )));
     });
-    assert_has_stops("the Confirm dialog", &stops);
-    assert!(
-        stops
-            .iter()
-            .any(|s| s.id.as_ref() == Some(&Id::from(ConfirmDialog::CANCEL_BUTTON_ID))),
-        "the Confirm dialog must have a stop at its own Cancel button, \
+    assert_exact_stop_count("the Confirm dialog", &stops, 2);
+    assert_eq!(
+        stops[0].id,
+        Some(Id::from(ConfirmDialog::CANCEL_BUTTON_ID)),
+        "the Confirm dialog's first Tab stop must be its own Cancel button, \
          where §6.5 sends initial focus"
     );
 }
@@ -281,12 +342,11 @@ fn media_focus_dialog_has_stops() {
             None,
         )));
     });
-    assert_has_stops("the media focus dialog", &stops);
-    assert!(
-        stops
-            .iter()
-            .any(|s| s.id.as_ref() == Some(&Id::from(MediaFocusDialog::CLOSE_BUTTON_ID))),
-        "the media focus dialog must have a stop at its own Close button, \
+    assert_exact_stop_count("the media focus dialog", &stops, 4);
+    assert_eq!(
+        stops[3].id,
+        Some(Id::from(MediaFocusDialog::CLOSE_BUTTON_ID)),
+        "the media focus dialog's last Tab stop must be its own Close button, \
          where §6.5 sends initial focus"
     );
 }
@@ -319,12 +379,11 @@ fn similar_pairs_dialog_has_stops() {
     // dialog is open, so there was nothing left to focus at all).
     // Treated §6.5 as authoritative over §4's omission, the same call
     // T089 made for `header.rs` (review 191).
-    assert_has_stops("the similar pairs dialog", &stops);
-    assert!(
-        stops
-            .iter()
-            .any(|s| s.id.as_ref() == Some(&Id::from(SimilarPairsDialog::CLOSE_BUTTON_ID))),
-        "the similar pairs dialog must have a stop at its own Close button, \
+    assert_exact_stop_count("the similar pairs dialog", &stops, 1);
+    assert_eq!(
+        stops[0].id,
+        Some(Id::from(SimilarPairsDialog::CLOSE_BUTTON_ID)),
+        "the similar pairs dialog's only Tab stop must be its own Close button, \
          where §6.5 sends initial focus"
     );
 }

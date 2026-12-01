@@ -80,8 +80,10 @@ impl Downloader {
                                         &tokens,
                                         text(t("setup.ffmpeg.recheck"))
                                     )
+                                    .style(arama_theme::primary)
                                     .on_press(Message::RecheckFfmpeg(id)),
                                     snora::design::control(&tokens, text(t("setup.ffmpeg.select")))
+                                        .style(arama_theme::primary)
                                         .on_press(Message::SelectFfmpegDirectory),
                                 ]
                                 .spacing(10),

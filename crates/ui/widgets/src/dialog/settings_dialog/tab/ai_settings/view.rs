@@ -19,6 +19,7 @@ impl AiSettings {
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
                 snora::design::control(&tokens, text(t("settings.ai.clip_load")))
+                    .style(arama_theme::primary)
                     .on_press(Message::LoadStart),
             ]
             .into()
@@ -42,6 +43,7 @@ impl AiSettings {
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
                 snora::design::control(&tokens, text(t("settings.ai.ffmpeg_recheck")))
+                    .style(arama_theme::primary)
                     .on_press(Message::CheckFfmpeg),
             ]
             .into(),
@@ -53,6 +55,7 @@ impl AiSettings {
                 .size(arama_theme::body_size())
                 .line_height(arama_theme::body_line_height()),
                 snora::design::control(&tokens, text(t("settings.ai.ffmpeg_recheck")))
+                    .style(arama_theme::primary)
                     .on_press(Message::CheckFfmpeg),
             ]
             .into(),
@@ -84,7 +87,8 @@ impl AiSettings {
             } else {
                 space().into()
             };
-        let select_button = snora::design::control(&tokens, text(t("settings.ai.ffmpeg_select")));
+        let select_button = snora::design::control(&tokens, text(t("settings.ai.ffmpeg_select")))
+            .style(arama_theme::primary);
         let select_button = if self.ffmpeg_select_enabled {
             select_button.on_press(Message::SelectFfmpegDirectory)
         } else {
@@ -96,6 +100,7 @@ impl AiSettings {
             candidate_failure,
             select_button,
             snora::design::control(&tokens, text(t("settings.ai.ffmpeg_clear")))
+                .style(arama_theme::primary)
                 .on_press(Message::ClearFfmpegSelection),
         ]
         .spacing(6);
@@ -105,6 +110,7 @@ impl AiSettings {
             ModelCapabilityState::Missing => column![
                 text(t("settings.ai.wav2vec2_missing")),
                 snora::design::control(&tokens, text(t("settings.ai.wav2vec2_get")))
+                    .style(arama_theme::primary)
                     .on_press(Message::GetWav2vec2Start),
             ]
             .into(),
@@ -114,6 +120,7 @@ impl AiSettings {
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
                 snora::design::control(&tokens, text(t("settings.ai.wav2vec2_retry")))
+                    .style(arama_theme::primary)
                     .on_press(Message::GetWav2vec2Start),
             ]
             .into(),

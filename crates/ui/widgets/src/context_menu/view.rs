@@ -16,8 +16,10 @@ impl ContextMenu {
                     space().width(self.point.x),
                     column![
                         snora::design::control(&tokens, text(t("context_menu.open_with_default")))
+                            .style(arama_theme::primary)
                             .on_press(Message::OpenWithDefault(path.to_path_buf())),
                         snora::design::control(&tokens, text(t("context_menu.file_manager")))
+                            .style(arama_theme::primary)
                             .on_press(Message::FileManagerShow(path.to_path_buf())),
                     ]
                     .width(self.thumbnail_size as f32)

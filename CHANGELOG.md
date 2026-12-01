@@ -34,9 +34,9 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 - **Every button, checkbox, slider and choice can now be reached with Tab and
   used with Enter, Space or the arrows,** with a visible ring. Language, Theme
   and Text size are now one choice group each, not a row of separate buttons.
-  A confirmation always opens on *Cancel*, never on the action it is
-  confirming; *Similar pairs*, the media viewer and the Confirm dialog all
-  return you to the button that opened them when you close them.
+  *Similar pairs* now has its own *Close* button. A confirmation always opens
+  on *Cancel*, never on the action it is confirming, and returns you to the
+  button that opened it when you close it; so does *Similar pairs*.
 
 ### Fixed
 

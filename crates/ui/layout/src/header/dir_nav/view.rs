@@ -12,6 +12,7 @@ impl DirNav {
             .on_submit(Message::Internal(Internal::Submit));
 
         let rfd = snora::design::control(&arama_theme::tokens(), text(t("header.folder")))
+            .style(arama_theme::primary)
             .on_press(Message::Internal(Internal::RfdOpen));
 
         row![input, rfd].spacing(10).into()

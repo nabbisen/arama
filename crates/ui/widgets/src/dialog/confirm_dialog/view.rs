@@ -22,6 +22,7 @@ impl ConfirmDialog {
                 .line_height(arama_theme::body_line_height()),
             row![
                 snora::design::control(&tokens, text(t("confirm.cancel")))
+                    .style(arama_theme::primary)
                     .id(Self::CANCEL_BUTTON_ID)
                     .on_press(Message::Cancel),
                 snora::design::control(&tokens, text(self.confirm_label.clone()))

@@ -23,13 +23,13 @@ impl CachePage {
             text_input(&t("cache.form.placeholder"), &self.dir_input)
                 .on_input(|s| Message::Internal(Internal::DirInput(s)))
                 .on_submit(Message::Internal(Internal::CachePressed)),
-            snora::design::control(&tokens, text(t("cache.form.button"))).on_press_maybe(
-                if run_active {
+            snora::design::control(&tokens, text(t("cache.form.button")))
+                .style(arama_theme::primary)
+                .on_press_maybe(if run_active {
                     None
                 } else {
                     Some(Message::Internal(Internal::CachePressed))
-                }
-            ),
+                }),
         ]
         .spacing(10);
 
@@ -57,6 +57,7 @@ impl CachePage {
                 &tokens,
                 row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4)
             )
+            .style(arama_theme::primary)
             .on_press_maybe(if run_active || self.prune_busy || !prune_target_valid {
                 None
             } else {
@@ -98,11 +99,13 @@ impl CachePage {
         let filter_row = row![
             text_input(&t("cache.filter.placeholder"), &self.filter)
                 .on_input(|s| Message::Internal(Internal::FilterInput(s))),
-            snora::design::control(&tokens, icon_refresh_cw()).on_press_maybe(if self.busy {
-                None
-            } else {
-                Some(Message::Internal(Internal::RefreshPressed))
-            }),
+            snora::design::control(&tokens, icon_refresh_cw())
+                .style(arama_theme::primary)
+                .on_press_maybe(if self.busy {
+                    None
+                } else {
+                    Some(Message::Internal(Internal::RefreshPressed))
+                }),
         ]
         .spacing(10);
 
@@ -197,6 +200,7 @@ impl CachePage {
 
         let clear = snora::design::control(&tokens, icon_trash_2().size(14))
             .padding(4)
+            .style(arama_theme::primary)
             .on_press_maybe(if run_active {
                 None
             } else {

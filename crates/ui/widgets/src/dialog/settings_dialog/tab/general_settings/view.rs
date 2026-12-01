@@ -71,6 +71,7 @@ impl GeneralSettings {
             text(t("settings.general.sub_dir_depth")),
             snora::design::control(&tokens, icon_arrow_down().size(12))
                 .padding(2)
+                .style(arama_theme::primary)
                 .on_press_maybe(if 0 < self.sub_dir_depth_limit {
                     Some(Message::SubDirDepthLimitChanged(
                         self.sub_dir_depth_limit - 1,
@@ -81,6 +82,7 @@ impl GeneralSettings {
             text(self.sub_dir_depth_limit),
             snora::design::control(&tokens, icon_arrow_up().size(12))
                 .padding(2)
+                .style(arama_theme::primary)
                 .on_press_maybe(if self.sub_dir_depth_limit < 2 {
                     Some(Message::SubDirDepthLimitChanged(
                         self.sub_dir_depth_limit + 1,

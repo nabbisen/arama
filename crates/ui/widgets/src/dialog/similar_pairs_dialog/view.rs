@@ -96,6 +96,7 @@ impl SimilarPairsDialog {
         };
 
         let close_button = snora::design::control(&arama_theme::tokens(), text(t("focus.close")))
+            .style(arama_theme::primary)
             .id(Self::CLOSE_BUTTON_ID)
             .on_press(Message::CloseClick);
         let footer = container(close_button).center_x(Fill).padding(10);

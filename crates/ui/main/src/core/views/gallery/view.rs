@@ -34,6 +34,7 @@ impl Gallery {
             text_input(&t("gallery.filter.placeholder"), &self.filter)
                 .on_input(Message::FilterChanged),
             snora::design::control(&arama_theme::tokens(), text(t("gallery.filter.clear")))
+                .style(arama_theme::primary)
                 .on_press_maybe(filter_active.then_some(Message::FilterClear)),
             text(if filter_active {
                 format!(
