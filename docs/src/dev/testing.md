@@ -572,6 +572,22 @@ It guarantees, every time:
   that kills only the exact pid this script itself launched and confirms it
   is gone — never a kill by process name, which could hit an arama the
   maintainer opened for real, on their own desktop, during the session.
+- **Keyboard input only through `gui_session_key`/`gui_session_type`**
+  (T093) — never plain `xdotool`. On this machine's Wayland setup, plain
+  `xdotool key` goes to the *outer* desktop and whichever outer window
+  happens to have focus, not reliably the nested app under test: a stray
+  Tab, Enter or Space sent that way could land on the maintainer's real
+  desktop, a terminal, or another project's window sharing the machine
+  (review 196's `evidence/walk-retry2-input-not-reaching-app/` is the
+  record of exactly this happening). `gui_session_key`/`gui_session_type`
+  send only into the nested compositor via `wtype`'s Wayland
+  virtual-keyboard protocol, which cannot reach the outer desktop at all,
+  and refuse outright rather than fall back to the outer display if that
+  distinct nested target is ever missing. Run `gui_session_input_selftest`
+  once, right after `gui_session_start`, before trusting any key to a
+  session — it types a marker into a known field and confirms the capture
+  actually changed, catching exactly the silent no-op keys that produced
+  misleading evidence before this existed.
 
 See the script's own header for full usage and environment variables, and the
 project's own GUI test rules (not public) for why each of these exists.

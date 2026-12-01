@@ -58,6 +58,37 @@
 #                            at launch - never rediscovered later by name)
 #   GUI_SESSION_BACKEND      "wayland" or "x11" - which this session's
 #                            WAYLAND_DISPLAY/DISPLAY point arama at
+#   GUI_SESSION_WAYLAND_SOCKET  the nested compositor's own Wayland socket
+#                            name (e.g. "wayland-2") - what `gui_session_key`
+#                            /`gui_session_type` point `WAYLAND_DISPLAY` at
+#                            for one command at a time (T093). Never export
+#                            this into the ambient environment yourself; the
+#                            helpers below do that narrowly, per call.
+#
+# Keyboard input (T093 - before this, every task improvised with plain
+# `xdotool key`, which on this machine's Wayland setup goes to the OUTER
+# desktop and whichever outer window happens to have focus, not reliably
+# the nested app under test; see review 196's
+# `evidence/walk-retry2-input-not-reaching-app/`):
+#   source scripts/gui-session.sh
+#   gui_session_start || exit 1
+#   gui_session_input_selftest || exit 1     # once, right after start; stops
+#                                             # the walk if input is not
+#                                             # reaching the session at all
+#   gui_session_key Tab --capture "01-first-tab" || exit 1
+#   gui_session_key shift+F6 || exit 1
+#   gui_session_type "some text" --capture "02-typed" || exit 1
+#
+# `gui_session_key`/`gui_session_type` send ONLY into the nested compositor
+# (`WAYLAND_DISPLAY=$GUI_SESSION_WAYLAND_SOCKET`, set for that one `wtype`
+# invocation, never exported into the calling shell) via `wtype`'s
+# virtual-keyboard protocol - structurally unable to reach the outer
+# desktop, unlike `xdotool`'s XTest-based injection. Both call
+# `gui_session_focus_check` first and refuse (no input sent) if the nested
+# window does not currently have focus, or if `GUI_SESSION_WAYLAND_SOCKET`
+# is unset or equals the outer `WAYLAND_DISPLAY`. Neither works on the X11
+# backend (`wtype` speaks only Wayland) - they refuse there with a message
+# to use the Wayland backend instead.
 #
 # `gui_session_start` and `gui_session_decoy_start` each install their own
 # `EXIT` trap for emergency cleanup. Each chains to whatever `EXIT` trap the
@@ -415,6 +446,8 @@ EOF
         gui_session_fail "nested niri did not report its Wayland socket name - see $nested_log"
         return 1
     fi
+    GUI_SESSION_WAYLAND_SOCKET="$nested_wayland_socket"
+    export GUI_SESSION_WAYLAND_SOCKET
 
     # Polled, not looked up once (review 168, R3): the nested niri's own
     # toplevel is not always mapped in the outer compositor the instant its
@@ -664,10 +697,241 @@ gui_session_capture() {
         return 1
     fi
     local path="$GUI_SESSION_EVIDENCE_DIR/$name.png"
+    rm -f "$path"
     NIRI_SOCKET="$GUI_SESSION_NIRI_SOCKET" niri msg action screenshot-window \
         --id "$GUI_SESSION_WINDOW_ID" --path "$path" >/dev/null
+
+    # `niri msg`'s own return does not mean the file is on disk yet (T093,
+    # found comparing two captures taken back-to-back: the second
+    # `screenshot-window` command had returned while its file did not yet
+    # exist). Poll for the file to appear, then for its size to stop
+    # changing across two consecutive checks - a plain existence check
+    # alone could still read a partially-written PNG. Same bound as every
+    # other wait in this script (0.1 s steps, 5 s total).
+    local waited=0 last_size=-1 size=""
+    while [ "$waited" -lt 50 ]; do
+        if [ -f "$path" ]; then
+            size="$(stat -c %s "$path" 2>/dev/null || echo "")"
+            if [ -n "$size" ] && [ "$size" = "$last_size" ] && [ "$size" -gt 0 ]; then
+                break
+            fi
+            last_size="$size"
+        fi
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    if [ ! -f "$path" ] || [ -z "$size" ] || [ "$size" = 0 ]; then
+        gui_session_fail "screenshot $path did not appear (or stayed empty) within 5s of the screenshot-window command returning"
+        return 1
+    fi
+
     gui_session_log "captured $path"
     printf '%s\n' "$path"
+}
+
+# ---------------------------------------------------------------------------
+# 6. Keyboard input (T093) - the only sanctioned way to send a key or text
+# into the session under test. See the usage block at the top of this file.
+# ---------------------------------------------------------------------------
+
+# Refuses before sending anything if there is no safe, distinct nested
+# target to send to. This is the one check both `gui_session_key` and
+# `gui_session_type` share, and the one this task exists to make
+# load-bearing: a stray key must never be able to reach the owner's real
+# desktop, a terminal, or another project's window sharing this machine
+# (handoff §13).
+gui_session__assert_safe_wayland_target() {
+    if [ "${GUI_SESSION_BACKEND:-}" = "x11" ]; then
+        gui_session_fail "gui_session_key/gui_session_type need the Wayland backend - wtype speaks only the Wayland virtual-keyboard protocol, and the X11 backend's nested XWayland bridge has no equivalent here. Use GUI_SESSION_BACKEND=wayland (the default)."
+        return 1
+    fi
+    if [ -z "${GUI_SESSION_WAYLAND_SOCKET:-}" ]; then
+        gui_session_fail "no nested Wayland socket recorded - call after gui_session_start"
+        return 1
+    fi
+    if [ "$GUI_SESSION_WAYLAND_SOCKET" = "${WAYLAND_DISPLAY:-}" ]; then
+        gui_session_fail "the nested Wayland socket ($GUI_SESSION_WAYLAND_SOCKET) is the same as the outer WAYLAND_DISPLAY - refusing to send input, since this would reach the outer desktop instead of the session under test"
+        return 1
+    fi
+}
+
+# One modifier name, translated to wtype's own vocabulary ("shift",
+# "capslock", "ctrl", "logo", "win", "alt", "altgr"). A separate function,
+# not inlined, so an unrecognised modifier is a named failure rather than
+# wtype rejecting it with a less specific error.
+gui_session__wtype_modifier() {
+    case "$1" in
+        Shift | shift) printf 'shift' ;;
+        Ctrl | ctrl) printf 'ctrl' ;;
+        Alt | alt) printf 'alt' ;;
+        Logo | logo | Super | super) printf 'logo' ;;
+        *)
+            gui_session_fail "unknown modifier '$1' - wtype knows shift/ctrl/alt/logo"
+            return 1
+            ;;
+    esac
+}
+
+# One key token, e.g. "Tab", "shift+Tab", "shift+F6" - split on "+", every
+# left-hand part a modifier (held for the key, then released, via wtype's
+# own `-M`/`-k`/`-m`), the last part the key itself, resolved by
+# libxkbcommon's own key names (`man wtype`): "Tab", "Return", "space",
+# "F6", "Escape", "BackSpace", "Up"/"Down"/"Left"/"Right", among others -
+# the same names this helper's callers use, so there is no separate
+# mapping table to keep in sync.
+gui_session__send_one_key() {
+    local token="$1"
+    local key="$token"
+    local -a mods=()
+    while [[ "$key" == *+* ]]; do
+        local mod="${key%%+*}"
+        key="${key#*+}"
+        local wmod
+        wmod="$(gui_session__wtype_modifier "$mod")" || {
+            gui_session_fail "gui_session_key: '$token' names an unknown modifier"
+            return 1
+        }
+        mods+=("$wmod")
+    done
+
+    local -a cmd=(wtype)
+    local m
+    for m in "${mods[@]}"; do cmd+=(-M "$m"); done
+    cmd+=(-k "$key")
+    for m in "${mods[@]}"; do cmd+=(-m "$m"); done
+
+    WAYLAND_DISPLAY="$GUI_SESSION_WAYLAND_SOCKET" "${cmd[@]}"
+}
+
+# Sends one or more key tokens, in order, into the nested session only.
+# `--capture NAME` captures once, after every key in this call has been
+# sent (not between them - call this once per key if a per-key capture is
+# needed, as the walk below does). Prints the capture's path, as
+# `gui_session_capture` does, when `--capture` is given.
+gui_session_key() {
+    local capture_name=""
+    local -a keys=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --capture)
+                capture_name="${2:?--capture needs a name}"
+                shift 2
+                ;;
+            *)
+                keys+=("$1")
+                shift
+                ;;
+        esac
+    done
+    if [ "${#keys[@]}" -eq 0 ]; then
+        gui_session_fail "gui_session_key needs at least one key name"
+        return 1
+    fi
+
+    gui_session_focus_check || return 1
+    gui_session__assert_safe_wayland_target || return 1
+
+    local k
+    for k in "${keys[@]}"; do
+        gui_session__send_one_key "$k" || {
+            gui_session_fail "gui_session_key: sending '$k' failed"
+            return 1
+        }
+    done
+
+    if [ -n "$capture_name" ]; then
+        gui_session_capture "$capture_name"
+    fi
+}
+
+# Types literal text (via wtype's plain-text argument) into whatever
+# currently has keyboard focus inside the session under test. Same refusal
+# and focus-check discipline as `gui_session_key`.
+gui_session_type() {
+    local capture_name=""
+    local text=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --capture)
+                capture_name="${2:?--capture needs a name}"
+                shift 2
+                ;;
+            *)
+                text="$1"
+                shift
+                ;;
+        esac
+    done
+    if [ -z "$text" ]; then
+        gui_session_fail "gui_session_type needs text to send"
+        return 1
+    fi
+
+    gui_session_focus_check || return 1
+    gui_session__assert_safe_wayland_target || return 1
+
+    WAYLAND_DISPLAY="$GUI_SESSION_WAYLAND_SOCKET" wtype -- "$text" || {
+        gui_session_fail "gui_session_type: sending '$text' failed"
+        return 1
+    }
+
+    if [ -n "$capture_name" ]; then
+        gui_session_capture "$capture_name"
+    fi
+}
+
+# Proves that `gui_session_key`/`gui_session_type` actually reach the
+# session under test, before a walk trusts a single keystroke to it
+# (handoff §6.2) - this is what would have caught T086's silent no-op keys
+# before they ran at all (review 196,
+# `evidence/walk-retry2-input-not-reaching-app/`).
+#
+# `TAB_COUNT` (default 5): how many Tabs, from a freshly opened window with
+# nothing yet focused, reach an editable text field to type the marker
+# into. 5 is the Explorer screen's own value, confirmed empirically with
+# this helper itself (each Tab's capture compared against the previous
+# one, every one of the first six showing a real, if sometimes subtle,
+# change - see the T093 package): the side rail's three items
+# (T064/T085), then the aside-open/close toggle (`app/src/core/view.rs`,
+# a control in its own right since T086), then the folder field, the
+# first stop in `crates/ui/layout/src/header/dir_nav/view.rs`'s own row.
+# Pass a different count for a screen with a different layout, or when
+# the field to type into is not the fifth one reachable.
+#
+# Marks the field with a short string, captures, confirms the capture
+# changed, then removes exactly what it typed (by Backspace, the same
+# count of characters) so the field is left exactly as found - never
+# presses Enter/Return, so nothing is submitted.
+gui_session_input_selftest() {
+    local tab_count="${1:-5}"
+    local marker="GSS-SELFTEST-OK"
+
+    gui_session_focus_check || return 1
+
+    local before_path after_path typed_path
+    before_path="$(gui_session_capture "input-selftest-00-before")" || return 1
+
+    local i
+    for ((i = 0; i < tab_count; i++)); do
+        gui_session_key "Tab" || return 1
+    done
+    after_path="$(gui_session_capture "input-selftest-01-after-tabs")" || return 1
+
+    gui_session_type "$marker" || return 1
+    typed_path="$(gui_session_capture "input-selftest-02-after-type")" || return 1
+
+    if cmp -s "$after_path" "$typed_path"; then
+        gui_session_fail "input selftest: typing '$marker' produced no visible change - input is not reaching the session under test"
+        return 1
+    fi
+
+    local n=${#marker}
+    for ((i = 0; i < n; i++)); do
+        gui_session_key "BackSpace" || return 1
+    done
+    gui_session_capture "input-selftest-03-cleared" >/dev/null
+
+    gui_session_log "input selftest passed: $tab_count Tab(s) then '$marker' changed the capture, then was removed without submitting"
 }
 
 # ---------------------------------------------------------------------------
