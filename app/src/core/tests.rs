@@ -1325,35 +1325,40 @@ fn window_settings_minimum_and_launch_size_fit_the_smallest_laptop_screen() {
 }
 
 /// RFC 053 §6.2 (review 165, P1)/§7: the window's title and, on Linux,
-/// its application id, both match `packaging/linux/arama.desktop`'s own
-/// name - read from that file directly, so renaming one without the
-/// other fails this test rather than only being noticed by a user.
+/// its application id, both match
+/// `packaging/linux/io.github.nabbisen.arama.desktop`'s own name - read
+/// from that file directly, so renaming one without the other fails
+/// this test rather than only being noticed by a user.
+///
+/// T091: the desktop file itself was renamed from `arama.desktop` to
+/// this reverse-DNS basename; this test's own basename check carries
+/// that rename for free, exactly as it did for the original name.
 #[test]
 fn window_title_and_linux_application_id_match_the_desktop_file() {
     let desktop_file = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../packaging/linux/arama.desktop"
+        "/../packaging/linux/io.github.nabbisen.arama.desktop"
     ))
-    .expect("packaging/linux/arama.desktop must exist and be readable");
+    .expect("packaging/linux/io.github.nabbisen.arama.desktop must exist and be readable");
     let product_name = desktop_file
         .lines()
         .find_map(|line| line.strip_prefix("Name="))
-        .expect("arama.desktop must declare Name=");
+        .expect("io.github.nabbisen.arama.desktop must declare Name=");
 
     assert_eq!(
         WINDOW_TITLE, product_name,
-        "the window title must match arama.desktop's own Name= exactly"
+        "the window title must match the desktop file's own Name= exactly"
     );
 
     #[cfg(target_os = "linux")]
     {
-        let desktop_basename = std::path::Path::new("arama.desktop")
+        let desktop_basename = std::path::Path::new("io.github.nabbisen.arama.desktop")
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .expect("arama.desktop's basename must be valid UTF-8");
+            .expect("the desktop file's basename must be valid UTF-8");
         assert_eq!(
             LINUX_APPLICATION_ID, desktop_basename,
-            "the Linux application id must equal arama.desktop's own basename"
+            "the Linux application id must equal the desktop file's own basename"
         );
         assert_eq!(
             window_settings().platform_specific.application_id,

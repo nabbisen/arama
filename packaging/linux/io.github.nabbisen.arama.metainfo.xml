@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Flathub readiness (T091, RFC 051 §0/§3/§5 step 2): this file lives in
+  arama's own repository and ships inside its own release/Flatpak
+  payload. It is NOT the Flathub manifest, the cargo-sources manifest,
+  or any text sent to Flathub - those are the owner's own, separate
+  work (RFC 051 §0).
+-->
+<component type="desktop-application">
+  <id>io.github.nabbisen.arama</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>arama</name>
+  <summary>Find similar images and videos</summary>
+  <developer id="io.github.nabbisen">
+    <name>nabbisen</name>
+  </developer>
+  <description>
+    <p>
+      arama finds visually or aurally similar images and videos inside a
+      folder you choose, using offline AI running entirely on your own
+      computer.
+    </p>
+    <p>
+      On first run, arama downloads two AI models from Hugging Face so it
+      can analyse your media offline afterwards. No information about your
+      files, folders, or use of the application is sent in that download.
+      After it completes, arama analyses your media with no network
+      connection at all. arama has no account, no telemetry, and never
+      uploads your media anywhere.
+    </p>
+    <p>Images are compared by CLIP visual embeddings. Audio in videos is compared by wav2vec2 embeddings.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nabbisen.arama.desktop</launchable>
+  <url type="homepage">https://github.com/nabbisen/arama</url>
+  <url type="bugtracker">https://github.com/nabbisen/arama/issues</url>
+  <content_rating type="oars-1.1" />
+  <branding>
+    <color type="primary" scheme_preference="light">#D9B090</color>
+    <color type="primary" scheme_preference="dark">#969A88</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The explorer, with a folder indexed</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>探索画面(フォルダーのインデックス作成後)</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-ja.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Similar pairs, with results</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similar-pairs-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>類似ペア(結果表示)</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similar-pairs-ja.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>設定</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-ja.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.43.0" date="2026-11-18">
+      <description>
+        <p>
+          Stop really stops indexing and the similar-pairs scan at once. Text
+          can be made larger, the navigation names its pages, and every
+          security advisory reported against arama's dependencies is fixed or
+          recorded as unreachable.
+        </p>
+      </description>
+    </release>
+  </releases>
+  <supports>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>arama</binary>
+  </provides>
+</component>

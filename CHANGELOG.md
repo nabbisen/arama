@@ -22,6 +22,15 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 - **The files in each folder are listed in a fixed order, by name** (capital
   letters before small, and `10` before `2`). Before, the order could change
   between runs.
+- **On Linux, arama's application id is now `io.github.nabbisen.arama`**
+  (was `arama`), so it can be distributed through Flathub. The desktop
+  launcher entry and icons are renamed to match. **Your settings, cache,
+  and models are untouched** - they are stored under the plain name
+  `arama`, which did not change. If you had pinned the old launcher entry
+  to a dock or taskbar, it will appear unpinned after upgrading; pin the
+  new one in its place.
+- **arama no longer ships AUR package files.** `packaging/linux/PKGBUILD`
+  and `packaging/linux/arama-bin/` are removed.
 
 ### Fixed
 

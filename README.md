@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/nabbisen/arama/main/packaging/icons/hicolor/128x128/arama.png" alt="" width="128" height="128">
+<img src="https://raw.githubusercontent.com/nabbisen/arama/main/packaging/icons/hicolor/128x128/io.github.nabbisen.arama.png" alt="" width="128" height="128">
 
 # arama
 

@@ -164,19 +164,29 @@ const LAUNCH_WINDOW_WIDTH: f32 = 1024.0;
 const LAUNCH_WINDOW_HEIGHT: f32 = MIN_WINDOW_HEIGHT;
 
 /// RFC 053 §6.2 (review 165, P1): the product name, exactly as
-/// `packaging/linux/arama.desktop`'s `Name=` spells it, in every
-/// locale - not the toolkit's own `"{title} - Iced"` default
-/// (`iced_program` 0.14.0, `src/lib.rs:90`), which every platform would
-/// otherwise show in the taskbar, window switcher and title bar.
+/// `packaging/linux/io.github.nabbisen.arama.desktop`'s `Name=` spells
+/// it, in every locale - not the toolkit's own `"{title} - Iced"`
+/// default (`iced_program` 0.14.0, `src/lib.rs:90`), which every
+/// platform would otherwise show in the taskbar, window switcher and
+/// title bar.
 const WINDOW_TITLE: &str = "arama";
-/// RFC 053 §6.2: `packaging/linux/arama.desktop`'s own basename - the
-/// value iced's own documentation for `platform_specific.application_id`
-/// (`iced_core` 0.14.0, `window/settings/linux.rs`) advises matching, so
-/// a Linux desktop environment can group this window with that launcher
-/// entry and show its icon instead of a generic one. On X11, winit sets
-/// `WM_CLASS` from the same value.
+/// RFC 053 §6.2: `packaging/linux/io.github.nabbisen.arama.desktop`'s
+/// own basename - the value iced's own documentation for
+/// `platform_specific.application_id` (`iced_core` 0.14.0,
+/// `window/settings/linux.rs`) advises matching, so a Linux desktop
+/// environment can group this window with that launcher entry and show
+/// its icon instead of a generic one. On X11, winit sets `WM_CLASS` from
+/// the same value.
+///
+/// T091 (RFC 051 §5 step 2): renamed from `"arama"` to a reverse-DNS id
+/// for Flathub, which requires `io.github.<owner>` with at least four
+/// components. This is the *window's* id, matched to the desktop file's
+/// basename below - it does not touch where arama stores data
+/// (`ProjectDirs::from("", "", "arama")`, `env/src/dir.rs`), which keeps
+/// using the plain `"arama"` string it always has, so no user's existing
+/// settings or cache move.
 #[cfg(target_os = "linux")]
-const LINUX_APPLICATION_ID: &str = "arama";
+const LINUX_APPLICATION_ID: &str = "io.github.nabbisen.arama";
 
 /// RFC 053 §6.2/§7: `App::start`'s own window configuration, extracted
 /// so a test can read it directly without launching a real window
