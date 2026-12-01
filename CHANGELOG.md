@@ -32,11 +32,11 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 - **arama no longer ships AUR package files.** `packaging/linux/PKGBUILD`
   and `packaging/linux/arama-bin/` are removed.
 - **Every button, checkbox, slider and choice can now be reached with Tab and
-  used with Enter, Space or the arrows,** with a visible ring. Language, Theme
-  and Text size are now one choice group each, not a row of separate buttons.
-  *Similar pairs* now has its own *Close* button. A confirmation always opens
-  on *Cancel*, never on the action it is confirming, and returns you to the
-  button that opened it when you close it; so does *Similar pairs*.
+  used with Enter, Space or the arrows.** Language, Theme and Text size are now
+  one choice group each, not a row of separate buttons. The *Similarity pairs*
+  dialog now has its own *Close* button. A confirmation always opens on
+  *Cancel*, never on the action it is confirming, and returns you to the button
+  that opened it when you close it; so does *Similarity pairs*.
 
 ### Fixed
 
