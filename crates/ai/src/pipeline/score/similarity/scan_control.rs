@@ -21,16 +21,51 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// call (images, then videos): `total` is set once, before scoring
 /// starts; `compared` advances by one per outer row actually scored,
 /// across however many calls contribute to it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ScanControl {
     cancelled: AtomicBool,
     compared: AtomicUsize,
     total: AtomicUsize,
+    /// T090: a deterministic, test-only self-cancel trigger - `usize::MAX`
+    /// (the default, via `new()`) means "never". Checked and acted on from
+    /// inside `advance()` itself, on whichever row's call makes `compared`
+    /// reach it, so a test needs no second thread racing the scan to
+    /// observe progress before cancelling (review 161 #5's original fix for
+    /// *that* race; this field removes the need for the race at all). Built
+    /// only under `#[cfg(test)]`, so production's `ScanControl` carries no
+    /// field or branch this doesn't already have.
+    #[cfg(test)]
+    cancel_after: AtomicUsize,
+}
+
+impl Default for ScanControl {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ScanControl {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            cancelled: AtomicBool::new(false),
+            compared: AtomicUsize::new(0),
+            total: AtomicUsize::new(0),
+            #[cfg(test)]
+            cancel_after: AtomicUsize::new(usize::MAX),
+        }
+    }
+
+    /// Test-only: self-cancels on the call to `advance()` that makes
+    /// `compared` reach `at`, deterministically - no second thread, no
+    /// timing. `at` must be at least 1: `advance()` is only ever called
+    /// after a row's own comparisons already ran, so cancelling "after 0"
+    /// has no row to attach to.
+    #[cfg(test)]
+    pub fn new_cancelling_after(at: usize) -> Self {
+        assert!(at >= 1, "cancel_after must be at least 1");
+        let control = Self::new();
+        control.cancel_after.store(at, Ordering::Relaxed);
+        control
     }
 
     /// Set once, before scoring starts: the number of outer rows the
@@ -50,8 +85,19 @@ impl ScanControl {
     /// Call once per outer row actually scored - not once per row
     /// skipped after cancellation, so `compared` never overstates how
     /// much real comparison work happened.
+    #[cfg(not(test))]
     pub fn advance(&self) {
         self.compared.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Test build: the same increment, plus the deterministic self-cancel
+    /// check above.
+    #[cfg(test)]
+    pub fn advance(&self) {
+        let now_compared = self.compared.fetch_add(1, Ordering::Relaxed) + 1;
+        if now_compared >= self.cancel_after.load(Ordering::Relaxed) {
+            self.cancel();
+        }
     }
 
     /// `(compared, total)` as of now. A snapshot, not a stream - read it
@@ -66,32 +112,4 @@ impl ScanControl {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::ScanControl;
-
-    #[test]
-    fn starts_at_zero_and_zero_and_not_cancelled() {
-        let control = ScanControl::new();
-        assert_eq!(control.snapshot(), (0, 0));
-        assert!(!control.is_cancelled());
-    }
-
-    #[test]
-    fn advance_and_set_total_are_independent_and_observable() {
-        let control = ScanControl::new();
-        control.set_total(42);
-        control.advance();
-        control.advance();
-        assert_eq!(control.snapshot(), (2, 42));
-    }
-
-    #[test]
-    fn cancel_is_observable_and_does_not_touch_progress() {
-        let control = ScanControl::new();
-        control.set_total(10);
-        control.advance();
-        control.cancel();
-        assert!(control.is_cancelled());
-        assert_eq!(control.snapshot(), (1, 10));
-    }
-}
+mod tests;
