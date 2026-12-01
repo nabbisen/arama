@@ -19,4 +19,6 @@ pub enum Message {
     MediaItemExit,
     ViewSizeToggle,
     CloseClick,
+    /// T086: the cache-lookup-strategy `select`'s own open state.
+    CacheLookupSelectOpenChanged(bool),
 }

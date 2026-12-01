@@ -2,9 +2,7 @@ use std::path::Path;
 
 use arama_i18n::t;
 use iced::Length::Fill;
-use iced::widget::{
-    Responsive, button, column, container, mouse_area, row, scrollable, text, text_input,
-};
+use iced::widget::{Responsive, column, container, mouse_area, row, scrollable, text, text_input};
 use iced::{Element, Size};
 
 use crate::components::gallery::image_cell::ImageCell;
@@ -35,7 +33,7 @@ impl Gallery {
         let filter_row = row![
             text_input(&t("gallery.filter.placeholder"), &self.filter)
                 .on_input(Message::FilterChanged),
-            button(text(t("gallery.filter.clear")))
+            snora::design::control(&arama_theme::tokens(), text(t("gallery.filter.clear")))
                 .on_press_maybe(filter_active.then_some(Message::FilterClear)),
             text(if filter_active {
                 format!(

@@ -308,11 +308,18 @@ pub fn display_line_height() -> LineHeight {
 }
 
 #[cfg(test)]
-mod tests {
+#[path = "ring_contrast_tests.rs"]
+mod ring_contrast_tests;
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    static THEME_TEST_LOCK: Mutex<()> = Mutex::new(());
+    // T086 §6.7: shared with the new `ring_contrast_tests` sibling
+    // module, which also calls `set_theme` and must not race these
+    // tests over the same global `THEME_ID`.
+    pub(crate) static THEME_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn iced_theme_uses_snora_palette_for_each_preset() {

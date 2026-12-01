@@ -15,6 +15,10 @@ pub struct Header {
 }
 
 impl Header {
+    /// T086 (RFC 054 §3.3): a stable id so the Similar pairs dialog can
+    /// return focus here when it closes.
+    pub const SIMILAR_PAIRS_BUTTON_ID: &'static str = "similar-pairs-button";
+
     pub fn new(path: &str) -> Self {
         Self {
             dir_nav: DirNav::new(path),

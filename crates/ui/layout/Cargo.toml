@@ -18,6 +18,7 @@ arama-theme = { workspace = true }
 iced-swdir-tree = { workspace = true }
 
 iced = { workspace = true }
+snora = { workspace = true }
 
 lucide-icons = { workspace = true }
 rfd = { workspace = true }

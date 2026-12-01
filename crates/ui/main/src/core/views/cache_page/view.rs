@@ -3,7 +3,7 @@ use chrono::{Local, TimeZone};
 use iced::{
     Element,
     Length::{Fill, FillPortion, Fixed},
-    widget::{button, column, container, row, scrollable, text, text_input},
+    widget::{column, container, row, scrollable, text, text_input},
 };
 use lucide_icons::iced::{icon_circle_stop, icon_refresh_cw, icon_scissors, icon_trash_2};
 
@@ -16,17 +16,20 @@ use super::{
 impl CachePage {
     pub fn view(&self) -> Element<'_, Message> {
         let run_active = self.active_run.is_some();
+        let tokens = arama_theme::tokens();
 
         // ── Add-directory form ────────────────────────────────────────
         let add_form = row![
             text_input(&t("cache.form.placeholder"), &self.dir_input)
                 .on_input(|s| Message::Internal(Internal::DirInput(s)))
                 .on_submit(Message::Internal(Internal::CachePressed)),
-            button(text(t("cache.form.button"))).on_press_maybe(if run_active {
-                None
-            } else {
-                Some(Message::Internal(Internal::CachePressed))
-            }),
+            snora::design::control(&tokens, text(t("cache.form.button"))).on_press_maybe(
+                if run_active {
+                    None
+                } else {
+                    Some(Message::Internal(Internal::CachePressed))
+                }
+            ),
         ]
         .spacing(10);
 
@@ -50,12 +53,15 @@ impl CachePage {
                 .on_input(|s| Message::Internal(Internal::PruneTargetInput(s)))
                 .width(Fixed(120.0)),
             text(t("cache.prune.unit_mib")).style(text::secondary),
-            button(row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4))
-                .on_press_maybe(if run_active || self.prune_busy || !prune_target_valid {
-                    None
-                } else {
-                    Some(Message::Internal(Internal::PrunePressed))
-                }),
+            snora::design::control(
+                &tokens,
+                row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4)
+            )
+            .on_press_maybe(if run_active || self.prune_busy || !prune_target_valid {
+                None
+            } else {
+                Some(Message::Internal(Internal::PrunePressed))
+            }),
         ]
         .spacing(10)
         .wrap();
@@ -92,7 +98,7 @@ impl CachePage {
         let filter_row = row![
             text_input(&t("cache.filter.placeholder"), &self.filter)
                 .on_input(|s| Message::Internal(Internal::FilterInput(s))),
-            button(icon_refresh_cw()).on_press_maybe(if self.busy {
+            snora::design::control(&tokens, icon_refresh_cw()).on_press_maybe(if self.busy {
                 None
             } else {
                 Some(Message::Internal(Internal::RefreshPressed))
@@ -167,6 +173,7 @@ impl CachePage {
     }
 
     fn table_row<'a>(&self, r: &'a DirRow, run_active: bool) -> Element<'a, Message> {
+        let tokens = arama_theme::tokens();
         let is_running = self
             .active_run
             .as_deref()
@@ -177,7 +184,7 @@ impl CachePage {
             // ⏳ caching… + stop button
             row![
                 text(t("cache.row.caching")),
-                button(icon_circle_stop().size(14))
+                snora::design::control(&tokens, icon_circle_stop().size(14))
                     .padding(4)
                     .style(arama_theme::danger)
                     .on_press(Message::Event(Event::StopRequest)),
@@ -188,7 +195,7 @@ impl CachePage {
             text(format_relative_timestamp(r.latest_cached_at)).into()
         };
 
-        let clear = button(icon_trash_2().size(14))
+        let clear = snora::design::control(&tokens, icon_trash_2().size(14))
             .padding(4)
             .on_press_maybe(if run_active {
                 None

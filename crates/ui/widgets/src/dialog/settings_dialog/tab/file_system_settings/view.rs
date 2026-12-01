@@ -1,6 +1,6 @@
 use arama_i18n::t;
 use iced::Element;
-use iced::widget::{button, column, row, text};
+use iced::widget::{column, row, text};
 
 use super::{FileSystemSettings, FsInfo, message::Message};
 
@@ -18,13 +18,15 @@ impl FileSystemSettings {
             FsInfo::Unavailable { error } => row![text(error.clone())],
         };
 
-        let button = button(text(t("settings.fs.cache_delete")))
-            .style(arama_theme::danger)
-            .on_press_maybe(if self.cache_exists {
-                Some(Message::CacheDeleteRequested)
-            } else {
-                None
-            });
+        let button =
+            snora::design::control(&arama_theme::tokens(), text(t("settings.fs.cache_delete")))
+                .id(Self::CACHE_DELETE_BUTTON_ID)
+                .style(arama_theme::danger)
+                .on_press_maybe(if self.cache_exists {
+                    Some(Message::CacheDeleteRequested)
+                } else {
+                    None
+                });
 
         column![fs_info, button].into()
     }

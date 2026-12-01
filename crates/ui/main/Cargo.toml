@@ -19,6 +19,7 @@ arama-theme                 = { workspace = true }
 arama-env                   = { workspace = true }
 
 iced                        = { workspace = true }
+snora                       = { workspace = true }
 
 lucide-icons                = { workspace = true }
 chrono                      = { workspace = true }

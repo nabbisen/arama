@@ -33,9 +33,16 @@ pub struct MediaFocusDialog {
     /// ffmpeg/ffprobe pair was found, so video comparison did not run.
     ffmpeg_missing_with_videos: bool,
     ffmpeg_toolchain: Option<FfmpegToolchain>,
+    /// T086 (RFC 054 §3.2): the cache-lookup-strategy `select`'s own open
+    /// state, closed through the engine's single `on_close_menus` message
+    /// (snora's form module docs) rather than a second channel.
+    cache_lookup_select_open: bool,
 }
 
 impl MediaFocusDialog {
+    /// T086 (RFC 054 §3.3): Close is this dialog's own focus-on-open target.
+    pub const CLOSE_BUTTON_ID: &'static str = "media-focus-dialog-close-button";
+
     pub fn new<T: Into<PathBuf>>(
         path: T,
         cache_lookup_strategy: CacheLookupStrategy,
@@ -54,7 +61,14 @@ impl MediaFocusDialog {
             nothing_indexed: false,
             ffmpeg_missing_with_videos: false,
             ffmpeg_toolchain,
+            cache_lookup_select_open: false,
         }
+    }
+
+    /// T086: closes whichever of this dialog's own menus is open, on the
+    /// engine's single `on_close_menus` channel.
+    pub fn close_menus(&mut self) {
+        self.cache_lookup_select_open = false;
     }
 
     pub fn default_task(&self) -> Task<Message> {

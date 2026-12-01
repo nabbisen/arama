@@ -1,15 +1,17 @@
 use iced::{
     Element,
     Length::Fill,
-    widget::{button, column, container, row, scrollable, text},
+    widget::{column, container, row, scrollable, text},
 };
 
 use super::{SettingsDialog, Tab, message::Message};
 
 impl SettingsDialog {
     pub fn view(&self) -> Element<'_, Message> {
+        let tokens = arama_theme::tokens();
         let tab_menus = Tab::all().iter().fold(row![].spacing(5), |acc, x| {
-            let menu = button(text(x.label())).on_press(Message::TabSelect(x.to_owned()));
+            let menu = snora::design::control(&tokens, text(x.label()))
+                .on_press(Message::TabSelect(x.to_owned()));
             acc.push(menu)
         });
 

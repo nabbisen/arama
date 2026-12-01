@@ -3,8 +3,8 @@ use arama_env::MIN_THUMBNAIL_SIZE;
 use arama_i18n::t;
 use iced::Element;
 use iced::widget::row;
-use iced::widget::slider;
 use iced::widget::text;
+use snora::LayoutDirection;
 
 use super::SLIDER_STEP;
 
@@ -21,12 +21,17 @@ impl ThumbnailSizeSlider {
             // child has no content size to contribute, so the slider would
             // resolve to ~0 width instead of actually reserving room for
             // itself.
-            slider(
-                MIN_THUMBNAIL_SIZE..=MAX_THUMBNAIL_SIZE,
-                self.value,
-                Message::ValueChanged,
+            // T086: snora's `slider` is `f32`-only, unlike iced's own
+            // generic one - this crosses to/from `u16` at the boundary,
+            // the value itself (a thumbnail size in px) unchanged.
+            snora::design::slider(
+                &arama_theme::tokens(),
+                MIN_THUMBNAIL_SIZE as f32..=MAX_THUMBNAIL_SIZE as f32,
+                self.value as f32,
+                |v| Message::ValueChanged(v.round() as u16),
+                LayoutDirection::Ltr,
             )
-            .step(SLIDER_STEP)
+            .step(SLIDER_STEP as f32)
             .width(120.0)
         ]
         .spacing(10)

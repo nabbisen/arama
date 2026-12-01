@@ -243,6 +243,7 @@ dependencies = [
  "iced-swdir-tree",
  "lucide-icons",
  "rfd",
+ "snora",
  "swdir",
 ]
 
@@ -260,6 +261,7 @@ dependencies = [
  "iced",
  "lucide-icons",
  "reqwest",
+ "snora",
  "tokio-stream",
 ]
 
@@ -278,6 +280,7 @@ dependencies = [
  "iced",
  "lucide-icons",
  "rayon",
+ "snora",
  "swdir",
  "tempfile",
  "tokio",

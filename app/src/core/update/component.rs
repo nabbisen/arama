@@ -5,6 +5,7 @@ use arama_ui_widgets::dialog::{
     confirm_dialog, media_focus_dialog, settings_dialog, similar_pairs_dialog,
 };
 use iced::Task;
+use iced::widget::operation;
 
 use super::super::{
     App, Dialog,
@@ -95,6 +96,13 @@ impl App {
                         return Task::batch([
                             task,
                             default_task.map(Message::MediaFocusDialogMessage),
+                            // T086 (RFC 054 §3.3): opens focused on
+                            // Close. The opener here is a gallery cell,
+                            // which has no stable id yet (handoff §2) -
+                            // so unlike Confirm/Similar pairs, closing
+                            // this dialog has nowhere of its own to
+                            // return focus to.
+                            operation::focus(media_focus_dialog::MediaFocusDialog::CLOSE_BUTTON_ID),
                         ]);
                     }
                 }
@@ -159,7 +167,11 @@ impl App {
                     let (scan_task, control) =
                         dialog.default_task(self.similar_pairs_scan_generation);
                     self.similar_pairs_scan = Some(control);
-                    return scan_task.map(Message::SimilarPairsDialogMessage);
+                    return Task::batch([
+                        scan_task.map(Message::SimilarPairsDialogMessage),
+                        // T086 (RFC 054 §3.3): opens focused on Close.
+                        operation::focus(similar_pairs_dialog::SimilarPairsDialog::CLOSE_BUTTON_ID),
+                    ]);
                 }
             },
             header::message::Message::Internal(_) => (),
@@ -248,6 +260,13 @@ impl App {
         &mut self,
         message: similar_pairs_dialog::message::Message,
     ) -> Task<Message> {
+        // T086: this dialog's own Close button (§3.3) closes it exactly
+        // like Escape or a backdrop click would - same cancellation and
+        // refocus, reused rather than duplicated.
+        if let similar_pairs_dialog::message::Message::CloseClick = &message {
+            return self.handle_dialog_close();
+        }
+
         // Review 162 (T061's second rework): a result from a scan that is
         // no longer current - closed and reopened, so a new scan and a
         // new generation are now running - is dropped here, before it
@@ -289,7 +308,11 @@ impl App {
 
                 self.dialog = Some(dialog);
 
-                return Task::batch([task, default_task.map(Message::MediaFocusDialogMessage)]);
+                return Task::batch([
+                    task,
+                    default_task.map(Message::MediaFocusDialogMessage),
+                    operation::focus(media_focus_dialog::MediaFocusDialog::CLOSE_BUTTON_ID),
+                ]);
             }
 
             return task;
@@ -317,7 +340,10 @@ impl App {
                     t("confirm.cache_delete.body"),
                     t("confirm.cache_delete.confirm"),
                 )));
-                return Task::none();
+                // T086 (RFC 054 §3.3, §13): opens focused on Cancel, never
+                // on the destructive action - no key pressed before the
+                // dialog appeared can confirm it.
+                return operation::focus(confirm_dialog::ConfirmDialog::CANCEL_BUTTON_ID);
             }
             _ => {}
         }
@@ -388,10 +414,15 @@ impl App {
         message: confirm_dialog::message::Message,
     ) -> Task<Message> {
         self.dialog = None;
-        match message {
+        // T086 (RFC 054 §3.3): focus returns to the control that opened
+        // it - today Confirm is only ever opened from *Cache delete*
+        // (handoff §2's note).
+        let refocus = operation::focus(settings_dialog::FileSystemSettings::CACHE_DELETE_BUTTON_ID);
+        let action = match message {
             confirm_dialog::message::Message::Cancel => Task::none(),
             confirm_dialog::message::Message::Confirm => super::cache::delete_cache_task(),
-        }
+        };
+        Task::batch([refocus, action])
     }
 }
 

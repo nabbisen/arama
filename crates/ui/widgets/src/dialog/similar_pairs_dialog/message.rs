@@ -23,4 +23,11 @@ pub enum Message {
     MediaItemEnter(String),
     MediaItemDoubleClicked(String),
     MediaExit,
+    /// T086 (RFC 054 §3.3): until now this dialog closed only through
+    /// Escape or a backdrop click (`app`'s own `on_close_modals`), with
+    /// nothing in its own view for the keyboard to reach - the inventory
+    /// test (§6.6) found it had no Tab stop at all. A real Close control
+    /// needed one, so this names a dialog-local reason to close, same as
+    /// `media_focus_dialog`'s own `CloseClick`.
+    CloseClick,
 }

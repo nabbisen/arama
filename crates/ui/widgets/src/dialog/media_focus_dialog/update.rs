@@ -63,6 +63,7 @@ impl MediaFocusDialog {
             Message::MediaItemExit => self.hovered_media_item_path_str = None,
             Message::ViewSizeToggle => self.actual_size = !self.actual_size,
             Message::CloseClick => (),
+            Message::CacheLookupSelectOpenChanged(open) => self.cache_lookup_select_open = open,
         }
         Task::none()
     }

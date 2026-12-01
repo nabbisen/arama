@@ -7,10 +7,15 @@ mod tab;
 use arama_env::target_media_type::TargetMediaType;
 use arama_env::{TextScale, ThemePreset, ffmpeg_location::FfmpegLocationPreference};
 use arama_i18n::Locale;
-use tab::{
-    Tab, about::About, ai_settings::AiSettings, file_system_settings::FileSystemSettings,
-    general_settings::GeneralSettings,
-};
+use tab::{about::About, ai_settings::AiSettings, general_settings::GeneralSettings};
+// T086 (handoff §4, from F1's finding in review 192): `Tab` was only
+// `use`d into this module, never re-exported, so no test outside this
+// crate could select a specific settings tab. A `pub use` keeps `tab`
+// itself private (nothing else in it needs to leave the crate).
+pub use tab::Tab;
+// T086 (RFC 054 §3.3): `app` needs `FileSystemSettings::CACHE_DELETE_BUTTON_ID`
+// to return focus there when the Confirm dialog it opens closes.
+pub use tab::file_system_settings::FileSystemSettings;
 
 #[derive(Clone, Debug)]
 pub struct SettingsDialog {

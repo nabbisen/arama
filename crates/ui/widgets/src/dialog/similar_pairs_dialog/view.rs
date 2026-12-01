@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use arama_env::MAX_THUMBNAIL_SIZE;
 use arama_i18n::{t, t_with};
 use iced::widget::{column, container, image, mouse_area, row, space, text};
-use iced::{Element, widget::scrollable};
+use iced::{Element, Length::Fill, widget::scrollable};
 
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
 
@@ -95,7 +95,12 @@ impl SimilarPairsDialog {
                 .into()
         };
 
-        column![status, truncation_notice, header, body]
+        let close_button = snora::design::control(&arama_theme::tokens(), text(t("focus.close")))
+            .id(Self::CLOSE_BUTTON_ID)
+            .on_press(Message::CloseClick);
+        let footer = container(close_button).center_x(Fill).padding(10);
+
+        column![status, truncation_notice, header, body, footer]
             .spacing(10)
             .padding([10, 0])
             .into()

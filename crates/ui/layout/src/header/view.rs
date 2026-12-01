@@ -1,7 +1,7 @@
 use arama_i18n::t;
 use iced::{
     Element,
-    widget::{button, container, row, text},
+    widget::{container, row, text},
 };
 use lucide_icons::iced::icon_group;
 
@@ -20,14 +20,17 @@ impl Header {
         // non-`Disabled` arms delegate to `arama_theme::primary`
         // unchanged, so which one iced actually applies follows
         // `on_press_maybe` the same way `primary` alone always did.
-        let similar_pairs_button =
-            button(row![icon_group(), text(t("header.similarity_pairs"))].spacing(6))
-                .style(arama_theme::primary_readable_when_disabled)
-                .on_press_maybe(if self.similar_pairs_available {
-                    Some(Message::Event(Event::SimilarPairsDialogOpen))
-                } else {
-                    None
-                });
+        let similar_pairs_button = snora::design::control(
+            &arama_theme::tokens(),
+            row![icon_group(), text(t("header.similarity_pairs"))].spacing(6),
+        )
+        .id(Self::SIMILAR_PAIRS_BUTTON_ID)
+        .style(arama_theme::primary_readable_when_disabled)
+        .on_press_maybe(if self.similar_pairs_available {
+            Some(Message::Event(Event::SimilarPairsDialogOpen))
+        } else {
+            None
+        });
 
         // Not chosen: a tooltip (hover is the gate T064 removed) or
         // hiding the button until it is ready (the user could then

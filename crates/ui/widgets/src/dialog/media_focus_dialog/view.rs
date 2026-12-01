@@ -7,13 +7,14 @@ use iced::{
     widget::{
         Row,
         image::Handle,
-        mouse_area, pick_list, row,
+        mouse_area, row,
         scrollable::{Direction, Scrollbar},
         space, text,
     },
-    widget::{button, column, container, image, scrollable},
+    widget::{column, container, image, scrollable},
 };
 use lucide_icons::iced::{icon_arrow_left, icon_arrow_right, icon_external_link, icon_folder_open};
+use snora::LayoutDirection;
 
 use super::{MediaFocusDialog, message::Message};
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
@@ -21,6 +22,7 @@ use crate::similarity_badge;
 
 impl MediaFocusDialog {
     pub fn view(&self) -> Element<'_, Message> {
+        let tokens = arama_theme::tokens();
         let path = self.history[self.history_index].clone();
 
         let path_text = container(text(path.to_string_lossy().to_string())).center_x(Fill);
@@ -52,39 +54,43 @@ impl MediaFocusDialog {
 
         let main_media = column![path_text, content].spacing(10);
 
-        let cache_lookup_strategy_pick_list = row![
+        let cache_lookup_strategy_select = row![
             text(t("focus.strategy")),
-            pick_list(
+            snora::design::select(
+                &tokens,
                 &super::CacheLookupStrategy::ALL[..],
-                Some(self.cache_lookup_strategy),
+                Some(&self.cache_lookup_strategy),
                 Message::CacheLookupStrategyChanged,
+                LayoutDirection::Ltr,
             )
+            .opened(self.cache_lookup_select_open)
+            .on_open_change(Message::CacheLookupSelectOpenChanged)
         ]
         .spacing(10)
         .padding([0, 20])
         .align_y(Center);
 
-        let history_previous_button =
-            button(icon_arrow_left()).on_press_maybe(if 0 < self.history_index {
+        let history_previous_button = snora::design::control(&tokens, icon_arrow_left())
+            .on_press_maybe(if 0 < self.history_index {
                 Some(Message::HistoryPrevious)
             } else {
                 None
             });
-        let history_next_button = button(icon_arrow_right()).on_press_maybe(
-            if self.history_index < self.history.len() - 1 {
+        let history_next_button = snora::design::control(&tokens, icon_arrow_right())
+            .on_press_maybe(if self.history_index < self.history.len() - 1 {
                 Some(Message::HistoryNext)
             } else {
                 None
-            },
-        );
+            });
 
-        let open_with_default_button =
-            button(icon_external_link()).on_press(Message::OpenWithDefault);
+        let open_with_default_button = snora::design::control(&tokens, icon_external_link())
+            .on_press(Message::OpenWithDefault);
 
-        let explore_button = button(icon_folder_open()).on_press(Message::FileManagerShow);
+        let explore_button =
+            snora::design::control(&tokens, icon_folder_open()).on_press(Message::FileManagerShow);
 
         let control_buttons = row![
-            cache_lookup_strategy_pick_list,
+            cache_lookup_strategy_select,
             history_previous_button,
             history_next_button,
             open_with_default_button,
@@ -144,7 +150,9 @@ impl MediaFocusDialog {
         };
         let similar_media = column![status, body, similar_media_items_footer];
 
-        let close_button = button(text(t("focus.close"))).on_press(Message::CloseClick);
+        let close_button = snora::design::control(&tokens, text(t("focus.close")))
+            .id(Self::CLOSE_BUTTON_ID)
+            .on_press(Message::CloseClick);
         let footer = container(close_button).center_x(Fill).padding(10);
 
         column![main_media, view_control, similar_media, footer]

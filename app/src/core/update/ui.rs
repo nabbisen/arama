@@ -1,8 +1,10 @@
+use arama_ui_layout::header;
 use arama_ui_widgets::context_menu::ContextMenuState;
 use arama_ui_widgets::dialog::settings_dialog;
 use iced::Task;
+use iced::widget::operation;
 
-use super::super::{App, NavPage, message::Message};
+use super::super::{App, Dialog, NavPage, message::Message};
 
 impl App {
     pub(super) fn handle_toggle_aside(&mut self) -> Task<Message> {
@@ -48,6 +50,21 @@ impl App {
     }
 
     pub(super) fn handle_dialog_close(&mut self) -> Task<Message> {
+        // T086 (RFC 054 §3.3): focus returns to the control that opened
+        // the dialog that is about to close - checked before `self.dialog`
+        // is cleared, since only this call still knows which one that was.
+        // The media focus dialog has no opener id yet (handoff §2: it is
+        // opened from a gallery cell, not a control), so it has nowhere
+        // to send focus and is left out, per snora's own rule.
+        let refocus = match &self.dialog {
+            Some(Dialog::SimilarPairsDialog(_)) => {
+                operation::focus(header::Header::SIMILAR_PAIRS_BUTTON_ID)
+            }
+            Some(Dialog::Confirm(_)) => {
+                operation::focus(settings_dialog::FileSystemSettings::CACHE_DELETE_BUTTON_ID)
+            }
+            _ => Task::none(),
+        };
         self.dialog = None;
         // Review 161 #2: the similar-pairs scan must actually be
         // interruptible, and closing its dialog is the only control
@@ -60,11 +77,17 @@ impl App {
         if let Some(control) = self.similar_pairs_scan.take() {
             control.cancel();
         }
-        Task::none()
+        refocus
     }
 
     pub(super) fn handle_close_menus(&mut self) -> Task<Message> {
         self.context_menu.state = ContextMenuState::None;
+        // T086 (RFC 054 §3.2): the media focus dialog's cache-lookup
+        // `select` has no channel of its own - it closes through this one
+        // engine-wide `on_close_menus` message, same as the context menu.
+        if let Some(Dialog::MediaFocusDialog(dialog)) = &mut self.dialog {
+            dialog.close_menus();
+        }
         Task::none()
     }
 

@@ -31,6 +31,12 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   new one in its place.
 - **arama no longer ships AUR package files.** `packaging/linux/PKGBUILD`
   and `packaging/linux/arama-bin/` are removed.
+- **Every button, checkbox, slider and choice can now be reached with Tab and
+  used with Enter, Space or the arrows,** with a visible ring. Language, Theme
+  and Text size are now one choice group each, not a row of separate buttons.
+  A confirmation always opens on *Cancel*, never on the action it is
+  confirming; *Similar pairs*, the media viewer and the Confirm dialog all
+  return you to the button that opened them when you close them.
 
 ### Fixed
 

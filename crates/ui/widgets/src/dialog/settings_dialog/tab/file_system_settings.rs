@@ -60,6 +60,10 @@ impl Default for FileSystemSettings {
 }
 
 impl FileSystemSettings {
+    /// T086 (RFC 054 §3.3): the Confirm dialog this opens returns focus
+    /// here when it closes.
+    pub const CACHE_DELETE_BUTTON_ID: &'static str = "file-system-settings-cache-delete-button";
+
     pub fn new() -> Self {
         let (fs_info, cache_exists) = refresh_fs_info();
         Self {

@@ -3,38 +3,73 @@ use arama_env::{TextScale, ThemePreset};
 use arama_i18n::{Locale, t};
 use iced::{
     Element,
-    widget::{button, checkbox, column, container, row, slider, text},
+    widget::{column, container, row, text},
 };
 use lucide_icons::iced::{icon_arrow_down, icon_arrow_up};
+use snora::LayoutDirection;
 
 use super::{GeneralSettings, message::Message};
 
+/// T086 (RFC 054 §3.2): `snora::design::radio_group` takes any
+/// `ToString + PartialEq + Clone` option type - this pairs one of
+/// arama's own setting enums with the already-translated label its
+/// button row used to draw, so the group's own-drawn label text is
+/// unchanged. `PartialEq`/`Clone` compare and copy the wrapped value only
+/// (the label is derived from it, never compared) - correct here since
+/// every option distinct by this type's own `Eq` always carries a
+/// distinct label of its own; it is not a general-purpose `Labeled` for
+/// values that could share a label with different meaning.
+#[derive(Clone)]
+struct Labeled<T>(T, String);
+
+impl<T: PartialEq> PartialEq for Labeled<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<T> std::fmt::Display for Labeled<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+
 impl GeneralSettings {
     pub fn view(&self) -> Element<'_, Message> {
+        let tokens = arama_theme::tokens();
+
         let target_media_types = row![
-            checkbox(self.target_media_type.include_image)
-                .label(t("settings.general.include_image"))
-                .on_toggle(|x| {
-                    Message::TargetMediaTypeChanged(TargetMediaType {
-                        include_image: x,
-                        include_video: self.target_media_type.include_video,
-                    })
-                }),
-            checkbox(self.target_media_type.include_video)
-                .label(t("settings.general.include_video"))
-                .on_toggle(|x| {
-                    Message::TargetMediaTypeChanged(TargetMediaType {
-                        include_image: self.target_media_type.include_image,
-                        include_video: x,
-                    })
+            snora::design::checkbox(
+                &tokens,
+                self.target_media_type.include_image,
+                LayoutDirection::Ltr
+            )
+            .label(t("settings.general.include_image"))
+            .on_toggle(|x| {
+                Message::TargetMediaTypeChanged(TargetMediaType {
+                    include_image: x,
+                    include_video: self.target_media_type.include_video,
                 })
+            }),
+            snora::design::checkbox(
+                &tokens,
+                self.target_media_type.include_video,
+                LayoutDirection::Ltr
+            )
+            .label(t("settings.general.include_video"))
+            .on_toggle(|x| {
+                Message::TargetMediaTypeChanged(TargetMediaType {
+                    include_image: self.target_media_type.include_image,
+                    include_video: x,
+                })
+            })
         ]
         .spacing(10)
         .wrap();
 
         let sub_dir_depth_limit = row![
             text(t("settings.general.sub_dir_depth")),
-            button(icon_arrow_down().size(12))
+            snora::design::control(&tokens, icon_arrow_down().size(12))
                 .padding(2)
                 .on_press_maybe(if 0 < self.sub_dir_depth_limit {
                     Some(Message::SubDirDepthLimitChanged(
@@ -44,75 +79,83 @@ impl GeneralSettings {
                     None
                 }),
             text(self.sub_dir_depth_limit),
-            button(icon_arrow_up().size(12)).padding(2).on_press_maybe(
-                if self.sub_dir_depth_limit < 2 {
+            snora::design::control(&tokens, icon_arrow_up().size(12))
+                .padding(2)
+                .on_press_maybe(if self.sub_dir_depth_limit < 2 {
                     Some(Message::SubDirDepthLimitChanged(
                         self.sub_dir_depth_limit + 1,
                     ))
                 } else {
                     None
-                }
-            ),
+                }),
         ]
         .spacing(5);
 
         let threshold_slider = row![
             text(t("settings.general.similarity")),
             text("0.50").style(text::secondary),
-            slider(0.50_f32..=1.00_f32, self.similarity_threshold, |v| {
-                Message::SimilarityThresholdChanged((v * 100.0).round() / 100.0)
-            })
+            snora::design::slider(
+                &tokens,
+                0.50_f32..=1.00_f32,
+                self.similarity_threshold,
+                |v| { Message::SimilarityThresholdChanged((v * 100.0).round() / 100.0) },
+                LayoutDirection::Ltr,
+            )
             .step(0.01_f32),
             text("1.00").style(text::secondary),
             text(format!("{:.2}", self.similarity_threshold)),
         ]
         .spacing(8);
 
-        // T063: `.wrap()` (iced 0.14's native wrapping row) rather than a
-        // plain `row!`, found necessary once Larger text made these
-        // overflow the 600px-wide settings dialog box horizontally at
-        // 760x520 - a real plant (`ja.rs`) showed
-        // "ハイコントラスト（暗）" pushed past x=600 with the row's own
-        // alignment otherwise unchanged.
-        let locale_buttons = Locale::all()
+        let locale_options: Vec<Labeled<Locale>> = Locale::all()
             .iter()
-            .fold(
-                row![text(t("settings.general.language"))].spacing(8),
-                |row, locale| {
-                    let btn = button(locale.display_name())
-                        .style(if &self.locale == locale {
-                            arama_theme::primary
-                        } else {
-                            arama_theme::ghost
-                        })
-                        .on_press(Message::LocaleChanged(*locale));
-                    row.push(btn)
-                },
+            .map(|locale| Labeled(*locale, locale.display_name().to_string()))
+            .collect();
+        let locale_radio_group = row![
+            text(t("settings.general.language")),
+            snora::design::radio_group(
+                &tokens,
+                locale_options,
+                Some(&Labeled(
+                    self.locale,
+                    self.locale.display_name().to_string()
+                )),
+                |option| Message::LocaleChanged(option.0),
+                LayoutDirection::Ltr,
             )
-            .wrap();
+        ]
+        .spacing(8)
+        .wrap();
 
-        let theme_buttons = ThemePreset::all()
+        let theme_options: Vec<Labeled<ThemePreset>> = ThemePreset::all()
             .iter()
-            .fold(
-                row![text(t("settings.general.theme"))].spacing(8),
-                |row, preset| {
-                    let label = match preset {
-                        ThemePreset::Light => t("settings.general.theme.light"),
-                        ThemePreset::Dark => t("settings.general.theme.dark"),
-                        ThemePreset::HighContrastLight => t("settings.general.theme.hc_light"),
-                        ThemePreset::HighContrastDark => t("settings.general.theme.hc_dark"),
-                    };
-                    let btn = button(text(label))
-                        .style(if &self.theme == preset {
-                            arama_theme::primary
-                        } else {
-                            arama_theme::ghost
-                        })
-                        .on_press(Message::ThemeChanged(*preset));
-                    row.push(btn)
-                },
+            .map(|preset| {
+                let label = match preset {
+                    ThemePreset::Light => t("settings.general.theme.light"),
+                    ThemePreset::Dark => t("settings.general.theme.dark"),
+                    ThemePreset::HighContrastLight => t("settings.general.theme.hc_light"),
+                    ThemePreset::HighContrastDark => t("settings.general.theme.hc_dark"),
+                };
+                Labeled(*preset, label)
+            })
+            .collect();
+        let selected_theme_label = theme_options
+            .iter()
+            .find(|o| o.0 == self.theme)
+            .map(|o| o.1.clone())
+            .unwrap_or_default();
+        let theme_radio_group = row![
+            text(t("settings.general.theme")),
+            snora::design::radio_group(
+                &tokens,
+                theme_options,
+                Some(&Labeled(self.theme, selected_theme_label)),
+                |option| Message::ThemeChanged(option.0),
+                LayoutDirection::Ltr,
             )
-            .wrap();
+        ]
+        .spacing(8)
+        .wrap();
 
         // RFC 043 §2: this note explains the high-contrast themes, so
         // rendering it at 12px with reduced contrast worked against the
@@ -123,27 +166,34 @@ impl GeneralSettings {
             .size(arama_theme::body_small_size())
             .line_height(arama_theme::body_small_line_height());
 
-        let text_scale_buttons = TextScale::all()
+        let text_scale_options: Vec<Labeled<TextScale>> = TextScale::all()
             .iter()
-            .fold(
-                row![text(t("settings.general.text_size"))].spacing(8),
-                |row, scale| {
-                    let label = match scale {
-                        TextScale::Default => t("settings.general.text_size.default"),
-                        TextScale::Large => t("settings.general.text_size.large"),
-                        TextScale::Larger => t("settings.general.text_size.larger"),
-                    };
-                    let btn = button(text(label))
-                        .style(if &self.text_scale == scale {
-                            arama_theme::primary
-                        } else {
-                            arama_theme::ghost
-                        })
-                        .on_press(Message::TextScaleChanged(*scale));
-                    row.push(btn)
-                },
+            .map(|scale| {
+                let label = match scale {
+                    TextScale::Default => t("settings.general.text_size.default"),
+                    TextScale::Large => t("settings.general.text_size.large"),
+                    TextScale::Larger => t("settings.general.text_size.larger"),
+                };
+                Labeled(*scale, label)
+            })
+            .collect();
+        let selected_text_scale_label = text_scale_options
+            .iter()
+            .find(|o| o.0 == self.text_scale)
+            .map(|o| o.1.clone())
+            .unwrap_or_default();
+        let text_scale_radio_group = row![
+            text(t("settings.general.text_size")),
+            snora::design::radio_group(
+                &tokens,
+                text_scale_options,
+                Some(&Labeled(self.text_scale, selected_text_scale_label)),
+                |option| Message::TextScaleChanged(option.0),
+                LayoutDirection::Ltr,
             )
-            .wrap();
+        ]
+        .spacing(8)
+        .wrap();
 
         // RFC 052 §2.2: text size is read once at startup
         // (`App::settings()`'s `default_text_size`), unlike theme and
@@ -160,10 +210,10 @@ impl GeneralSettings {
                 target_media_types,
                 sub_dir_depth_limit,
                 threshold_slider,
-                locale_buttons,
-                theme_buttons,
+                locale_radio_group,
+                theme_radio_group,
                 theme_note,
-                text_scale_buttons,
+                text_scale_radio_group,
                 text_scale_note
             ]
             .spacing(10),

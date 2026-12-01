@@ -1,7 +1,7 @@
 use arama_env::diagnostic;
 use arama_i18n::t;
 use iced::Length::Fill;
-use iced::widget::{Column, button, column, container, progress_bar, row, text};
+use iced::widget::{Column, column, container, progress_bar, row, text};
 use iced::{Element, Length, alignment};
 
 use crate::components::setup::downloader::config::DownloaderConfig;
@@ -14,6 +14,7 @@ use super::{
 
 impl Downloader {
     pub fn view(&self) -> Element<'_, Message> {
+        let tokens = arama_theme::tokens();
         let download_requires = self
             .states
             .iter()
@@ -75,9 +76,12 @@ impl Downloader {
                             )
                             .push(
                                 row![
-                                    button(text(t("setup.ffmpeg.recheck")))
-                                        .on_press(Message::RecheckFfmpeg(id)),
-                                    button(text(t("setup.ffmpeg.select")))
+                                    snora::design::control(
+                                        &tokens,
+                                        text(t("setup.ffmpeg.recheck"))
+                                    )
+                                    .on_press(Message::RecheckFfmpeg(id)),
+                                    snora::design::control(&tokens, text(t("setup.ffmpeg.select")))
                                         .on_press(Message::SelectFfmpegDirectory),
                                 ]
                                 .spacing(10),

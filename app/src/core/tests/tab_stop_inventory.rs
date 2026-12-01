@@ -1,0 +1,330 @@
+//! T086 §6.6: the committed regression guard for RFC 054's keyboard
+//! reach. Every screen and overlay this task covers must have at least
+//! one Tab stop; a plain `button`/`checkbox`/`slider`/`pick_list` added
+//! later, which iced cannot focus, shows up here as a screen with zero
+//! stops. Adapted from T085 F1's own probe (review 192's
+//! `tab_order_probe.rs`), which first proved this technique against the
+//! real `App::view()` - that probe used `iced_test`'s *public*
+//! re-exports of `iced_core`/`iced_runtime` to call the one operation
+//! (`Operation::focusable`) `Simulator` itself relies on but does not
+//! expose a way to invoke directly.
+
+use super::*;
+use iced_test::core::renderer::Headless;
+use iced_test::core::widget::Id;
+use iced_test::core::widget::operation::{self, Focusable, Operation, Outcome};
+use iced_test::core::{Font, Rectangle, Size};
+use iced_test::runtime::{UserInterface, user_interface};
+
+type Renderer = iced_test::renderer::Renderer;
+
+/// Mirrors `Simulator::with_size`'s own construction
+/// (`iced_test-0.14.0/src/simulator.rs:60-93`), including its font
+/// loading - `App::settings()` names one (`LUCIDE_FONT_BYTES`), needed
+/// for any screen with an icon-only control.
+fn build<'a>(
+    element: impl Into<iced::Element<'a, Message, iced::Theme, Renderer>>,
+    size: Size,
+) -> (Renderer, UserInterface<'a, Message, iced::Theme, Renderer>) {
+    let settings = App::settings();
+    let default_font = match settings.default_font {
+        Font::DEFAULT => Font::with_name("Fira Sans"),
+        other => other,
+    };
+
+    for font in settings.fonts {
+        iced_test::renderer::graphics::text::font_system()
+            .write()
+            .expect("write to font system")
+            .load_font(font);
+    }
+
+    let mut renderer = iced_test::futures::futures::executor::block_on(Renderer::new(
+        default_font,
+        settings.default_text_size,
+        std::env::var("ICED_TEST_BACKEND").ok().as_deref(),
+    ))
+    .expect("create new headless renderer");
+
+    let raw = UserInterface::build(
+        element,
+        size,
+        user_interface::Cache::default(),
+        &mut renderer,
+    );
+
+    (renderer, raw)
+}
+
+/// One focus target, in the order `Operation::focusable` visits it -
+/// the same order Tab moves through (snora's `sequential_focus` is a
+/// plain traversal with no reordering after).
+#[derive(Debug, Clone)]
+struct Stop {
+    id: Option<Id>,
+    #[allow(dead_code)]
+    bounds: Rectangle,
+}
+
+struct Inventory {
+    stops: Vec<Stop>,
+}
+
+impl<T> Operation<T> for Inventory {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, _state: &mut dyn Focusable) {
+        self.stops.push(Stop {
+            id: id.cloned(),
+            bounds,
+        });
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        Outcome::None
+    }
+}
+
+/// Every focus target in Tab order, for whatever `app.view()` renders
+/// right now, at the GUI default window size.
+fn tab_order(app: &App) -> Vec<Stop> {
+    let size = Size::new(1280.0, 720.0);
+    let element = app.view();
+    let (mut renderer, mut raw) = build(element, size);
+
+    // One redraw pass first - layout must run before `operate()` sees
+    // real bounds (an un-drawn tree reports the zero rectangle for
+    // anything measured during draw, e.g. a wrapped text row).
+    let _ = raw.update(
+        &[iced_test::core::Event::Window(
+            iced_test::core::window::Event::RedrawRequested(iced_test::core::time::Instant::now()),
+        )],
+        iced_test::core::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut iced_test::core::clipboard::Null,
+        &mut Vec::new(),
+    );
+
+    let mut op = Inventory { stops: Vec::new() };
+    raw.operate(&renderer, &mut operation::black_box::<Message, _>(&mut op));
+    op.stops
+}
+
+fn with_app(state_name: &'static str, build_app: impl FnOnce(&mut App)) -> Vec<Stop> {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous_env = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home(&format!("t086-tab-stops-{state_name}"));
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    let mut app = App::new().0;
+    build_app(&mut app);
+    let stops = tab_order(&app);
+
+    unsafe {
+        match &previous_env {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+    stops
+}
+
+fn assert_has_stops(state_name: &str, stops: &[Stop]) {
+    assert!(
+        !stops.is_empty(),
+        "{state_name} must have at least one Tab stop - a plain button/checkbox/slider/\
+         pick_list added here would be invisible to the keyboard"
+    );
+}
+
+#[test]
+fn setup_wizard_has_stops() {
+    let stops = with_app("setup", |_app| {});
+    assert_has_stops("the setup wizard", &stops);
+}
+
+#[test]
+fn explorer_aside_closed_has_stops() {
+    let stops = with_app("explorer-closed", |app| {
+        app.setup.finished = true;
+    });
+    assert_has_stops("the explorer (aside closed)", &stops);
+}
+
+#[test]
+fn explorer_aside_open_has_stops() {
+    let stops = with_app("explorer-open", |app| {
+        app.setup.finished = true;
+        app.aside_open = true;
+    });
+    assert_has_stops("the explorer (aside open)", &stops);
+}
+
+#[test]
+fn cache_page_has_stops() {
+    let stops = with_app("cache", |app| {
+        app.setup.finished = true;
+        app.nav_page = NavPage::Cache;
+    });
+    assert_has_stops("the cache page", &stops);
+}
+
+#[test]
+fn settings_general_tab_has_stops() {
+    let stops = with_app("settings-general", |app| {
+        app.setup.finished = true;
+        app.nav_page = NavPage::Settings;
+    });
+    assert_has_stops("Settings (General tab)", &stops);
+    // The side rail's Settings item is itself a stop (T064), with a
+    // stable id (T085). At least one stop on this screen must carry it,
+    // or Shift+F6/Tab back to the rail from here would land nowhere.
+    assert!(
+        stops.iter().any(|s| s.id.is_some()),
+        "Settings (General tab) must have at least one stop with a stable id"
+    );
+}
+
+#[test]
+fn settings_ai_tab_has_stops() {
+    // T086 (handoff §4, F1's finding): `Tab` is now `pub use`-exported
+    // from `arama-ui-widgets`, so this tab can finally be selected from
+    // outside that crate - F1 could not drive this test at all.
+    use arama_ui_widgets::dialog::settings_dialog;
+
+    let stops = with_app("settings-ai", |app| {
+        app.setup.finished = true;
+        app.nav_page = NavPage::Settings;
+        let _ = app
+            .settings_page
+            .update(settings_dialog::message::Message::TabSelect(
+                settings_dialog::Tab::Ai,
+            ));
+    });
+    assert_has_stops("Settings (AI tab)", &stops);
+}
+
+#[test]
+fn settings_file_system_tab_has_stops() {
+    use arama_ui_widgets::dialog::settings_dialog;
+
+    let stops = with_app("settings-fs", |app| {
+        app.setup.finished = true;
+        app.nav_page = NavPage::Settings;
+        let _ = app
+            .settings_page
+            .update(settings_dialog::message::Message::TabSelect(
+                settings_dialog::Tab::FileSystem,
+            ));
+    });
+    assert_has_stops("Settings (File system tab)", &stops);
+}
+
+#[test]
+fn settings_about_tab_has_stops() {
+    use arama_ui_widgets::dialog::settings_dialog;
+
+    let stops = with_app("settings-about", |app| {
+        app.setup.finished = true;
+        app.nav_page = NavPage::Settings;
+        let _ = app
+            .settings_page
+            .update(settings_dialog::message::Message::TabSelect(
+                settings_dialog::Tab::About,
+            ));
+    });
+    // The About tab's repository link is now `snora::design::button::link`
+    // (T086 §6.4), a control, so it must be a stop like every other one.
+    assert_has_stops("Settings (About tab)", &stops);
+}
+
+#[test]
+fn confirm_dialog_opens_with_a_stop_at_cancel() {
+    use arama_ui_widgets::dialog::confirm_dialog::ConfirmDialog;
+
+    let stops = with_app("confirm", |app| {
+        app.setup.finished = true;
+        app.dialog = Some(Dialog::Confirm(ConfirmDialog::new(
+            arama_i18n::t("confirm.cache_delete.title"),
+            arama_i18n::t("confirm.cache_delete.body"),
+            arama_i18n::t("confirm.cache_delete.confirm"),
+        )));
+    });
+    assert_has_stops("the Confirm dialog", &stops);
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id.as_ref() == Some(&Id::from(ConfirmDialog::CANCEL_BUTTON_ID))),
+        "the Confirm dialog must have a stop at its own Cancel button, \
+         where §6.5 sends initial focus"
+    );
+}
+
+#[test]
+fn media_focus_dialog_has_stops() {
+    use arama_env::cache_lookup_strategy::CacheLookupStrategy;
+    use arama_ui_widgets::dialog::media_focus_dialog::MediaFocusDialog;
+
+    let stops = with_app("media-focus", |app| {
+        app.setup.finished = true;
+        app.dialog = Some(Dialog::MediaFocusDialog(MediaFocusDialog::new(
+            missing_test_path(),
+            CacheLookupStrategy::default(),
+            0.0,
+            None,
+        )));
+    });
+    assert_has_stops("the media focus dialog", &stops);
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id.as_ref() == Some(&Id::from(MediaFocusDialog::CLOSE_BUTTON_ID))),
+        "the media focus dialog must have a stop at its own Close button, \
+         where §6.5 sends initial focus"
+    );
+}
+
+#[test]
+fn similar_pairs_dialog_has_stops() {
+    use arama_ui_widgets::dialog::similar_pairs_dialog::SimilarPairsDialog;
+    use swdir::DirNode;
+
+    let stops = with_app("similar-pairs", |app| {
+        app.setup.finished = true;
+        let dir_node = DirNode {
+            path: missing_test_path(),
+            sub_dirs: vec![],
+            files: vec![],
+        };
+        app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
+            dir_node,
+            Some(vec![]),
+            0.0,
+            None,
+        )));
+    });
+    // This dialog had no Close control at all until this task added
+    // one (discrepancy, disclosed: §4's change-scope list does not name
+    // `similar_pairs_dialog`'s files, but §6.5's own table names "Close"
+    // as its focus-on-open target, and this test's first run proved the
+    // dialog had genuinely zero Tab stops without it - snora's modal
+    // containment removes the rest of the tree from `operate()` while a
+    // dialog is open, so there was nothing left to focus at all).
+    // Treated §6.5 as authoritative over §4's omission, the same call
+    // T089 made for `header.rs` (review 191).
+    assert_has_stops("the similar pairs dialog", &stops);
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id.as_ref() == Some(&Id::from(SimilarPairsDialog::CLOSE_BUTTON_ID))),
+        "the similar pairs dialog must have a stop at its own Close button, \
+         where §6.5 sends initial focus"
+    );
+}

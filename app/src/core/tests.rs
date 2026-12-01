@@ -1499,3 +1499,5 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
 mod layout_probe;
+#[path = "tests/tab_stop_inventory.rs"]
+mod tab_stop_inventory;

@@ -2,13 +2,13 @@ use arama_i18n::t;
 use iced::{
     Element,
     Length::Fill,
-    widget::{button, column, container, mouse_area, row, text, tooltip},
+    widget::{column, container, mouse_area, row, text, tooltip},
 };
 use lucide_icons::iced::{icon_panel_left_close, icon_panel_left_open};
 use snora::{
     AppLayout, Dialog as SnoraDialog, Icon, LayoutDirection, SideBar, SideBarItem, ToastPosition,
     design::{
-        render,
+        self, render,
         widget::{SideBarLabels, app_side_bar_with},
     },
 };
@@ -95,7 +95,7 @@ impl App {
                     t("aside.toggle.open")
                 };
                 let toggle = tooltip(
-                    button(toggle_icon)
+                    design::control(&arama_theme::tokens(), toggle_icon)
                         .style(if self.aside_open {
                             arama_theme::primary
                         } else {

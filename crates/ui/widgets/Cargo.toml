@@ -20,6 +20,7 @@ arama-env = { workspace = true }
 arama-sidecar = { workspace = true }
 
 iced = { workspace = true }
+snora = { workspace = true }
 
 disk-space = { workspace = true }
 file-handle = { workspace = true }

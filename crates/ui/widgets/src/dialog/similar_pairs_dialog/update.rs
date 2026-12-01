@@ -20,6 +20,11 @@ impl SimilarPairsDialog {
             Message::MediaItemEnter(path) => self.hovered_media_item_path_str = Some(path),
             Message::MediaItemDoubleClicked(_) => (),
             Message::MediaExit => self.hovered_media_item_path_str = None,
+            // Handled entirely by the caller (`App::handle_similar_pairs_
+            // dialog_message`, which intercepts it before this `update`
+            // ever runs) - closing the dialog is `App`'s own state, not
+            // this struct's.
+            Message::CloseClick => (),
         }
         Task::none()
     }

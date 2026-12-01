@@ -2,7 +2,7 @@ use arama_i18n::t;
 use iced::{
     Element,
     widget::container,
-    widget::{mouse_area, row, text},
+    widget::{row, text},
 };
 
 use super::{About, message::Message};
@@ -12,11 +12,11 @@ impl About {
         container(
             row![
                 text(t("settings.about.repository")),
-                mouse_area(text(super::REPOSITORY_URL))
-                    .on_press(Message::RepositoryLinkClicked(
-                        super::REPOSITORY_URL.to_owned(),
-                    ))
-                    .interaction(iced::mouse::Interaction::Pointer)
+                snora::design::button::link(
+                    &arama_theme::tokens(),
+                    super::REPOSITORY_URL,
+                    Message::RepositoryLinkClicked(super::REPOSITORY_URL.to_owned()),
+                )
             ]
             .spacing(10),
         )

@@ -81,6 +81,9 @@ struct VideoEmbedding {
 }
 
 impl SimilarPairsDialog {
+    /// T086 (RFC 054 §3.3): Close is this dialog's own focus-on-open target.
+    pub const CLOSE_BUTTON_ID: &'static str = "similar-pairs-dialog-close-button";
+
     pub fn new<T: Into<DirNode>>(
         dir_node: T,
         pairs: Option<Vec<SimilarPair>>,
