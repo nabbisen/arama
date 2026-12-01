@@ -176,6 +176,7 @@ it has no handoff.
 | T090 | [The pair-scan cancellation test is deterministic](./T090-deterministic-scan-cancellation-test-handoff.md) | RFC 047 §3.3 | 2026-11-30 |
 | T091 | [Flathub readiness in arama's own repository](./T091-flathub-readiness-in-arama-handoff.md) | RFC 051 §0, §3, §5 | 2026-11-30 |
 | T092 | [Tests in their own files](./T092-tests-in-their-own-files-handoff.md) | owner's rules file, *Testing Guidelines* | 2026-11-30 |
+| T093 | [Keyboard input that reaches the app under test, and T086's walk](./T093-keyboard-input-into-the-gui-session-handoff.md) | RFC 054 §6; review 196 | 2026-12-01 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
 the working copy's `.git-exclude/tasks/dev-team/` — numbered `001`–`047`, then
