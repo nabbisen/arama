@@ -1,10 +1,19 @@
-> **NOT AUTHORIZED.** Written 2026-11-30 by the architect, from the owner's
-> updated `.git-exclude/rules/project-instructions-rust.md` (*Testing
-> Guidelines*). Do not start until a banner here says so.
+> **AUTHORIZED 2026-12-01** (owner: *"Authorized."*). Written 2026-11-30 by the
+> architect, from the owner's updated
+> `.git-exclude/rules/project-instructions-rust.md` (*Testing Guidelines*).
 >
-> **Runs last in 0.44.0, after T086, T090 and T091**, which touch several of the
-> same files. T090 moves `crates/ai/src/pipeline/score/similarity/image.rs`'s
-> module itself, since it changes that test; skip it here if it has moved.
+> **When to start:** once the T086 and T091 reworks (reviews 196, 197) have
+> landed on `origin/main`, and before T087. Those reworks touch several of the
+> same files. Start from `origin/main` at that point.
+>
+> **Already moved by other tasks; skip them here:**
+> - T090 (review 195) moved
+>   `crates/ai/src/pipeline/score/similarity/image.rs` and
+>   `crates/ai/src/pipeline/score/similarity/scan_control.rs`;
+> - T086's rework (review 196, R5) moves `crates/theme/src/lib.rs`.
+>
+> §2's re-count at your start is the list that counts.
+>
 > The local machine resource rules apply (handoffs README).
 
 # T092 Handoff — tests in their own files
