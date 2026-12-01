@@ -36,33 +36,27 @@
   <url type="bugtracker">https://github.com/nabbisen/arama/issues</url>
   <content_rating type="oars-1.1" />
   <branding>
-    <color type="primary" scheme_preference="light">#D9B090</color>
-    <color type="primary" scheme_preference="dark">#969A88</color>
+    <color type="primary" scheme_preference="light">#E0BFAE</color>
+    <color type="primary" scheme_preference="dark">#683E27</color>
   </branding>
   <screenshots>
     <screenshot type="default">
-      <caption>The explorer, with a folder indexed</caption>
+      <caption>Explorer, with a folder indexed</caption>
+      <caption xml:lang="ja">エクスプローラー（フォルダーのインデックス作成後）</caption>
       <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-en.png</image>
+      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-ja.png</image>
     </screenshot>
     <screenshot>
-      <caption>探索画面(フォルダーのインデックス作成後)</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-ja.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Similar pairs, with results</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similar-pairs-en.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>類似ペア(結果表示)</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similar-pairs-ja.png</image>
+      <caption>Similarity pairs, with results</caption>
+      <caption xml:lang="ja">類似ペア（結果表示）</caption>
+      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similarity-pairs-en.png</image>
+      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similarity-pairs-ja.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings</caption>
+      <caption xml:lang="ja">設定</caption>
       <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-en.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>設定</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-ja.png</image>
+      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-ja.png</image>
     </screenshot>
   </screenshots>
   <releases>
