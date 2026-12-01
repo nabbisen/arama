@@ -1,6 +1,7 @@
-> **NOT AUTHORIZED.** Written 2026-12-01 by the architect, from review 196's
-> follow-up (T086's real-window walk was blocked twice). Do not start until a
-> banner here says so.
+> **AUTHORIZED 2026-12-01** (owner: *"T093 is accepted."*). Written the same
+> day by the architect, from review 196's follow-up (T086's real-window walk was
+> blocked twice). Start from `origin/main` (T086 has landed, `ebea35a`). **Runs
+> before T092**: one task at a time on the machine.
 >
 > The local machine resource rules apply (handoffs README). Only one GUI
 > session at a time.
