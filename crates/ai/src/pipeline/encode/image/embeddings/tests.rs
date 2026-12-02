@@ -1,0 +1,309 @@
+use super::*;
+
+#[test]
+fn report_counts_cache_write_failure_as_processed_warning() {
+    let mut report = EmbeddingRunReport::default();
+
+    record_video_outcome(
+        &mut report,
+        PathBuf::from("video.mp4"),
+        VideoPreloadOutcome::CacheWriteFailed("disk full".to_owned()),
+    );
+
+    assert_eq!(report.processed, 1);
+    assert!(report.skipped.is_empty());
+    assert_eq!(report.cache_write_failures.len(), 1);
+    assert!(report.has_warnings());
+}
+
+#[test]
+fn report_counts_skipped_file_without_aborting_later_processed_files() {
+    let mut report = EmbeddingRunReport::default();
+
+    record_video_outcome(
+        &mut report,
+        PathBuf::from("bad.mp4"),
+        VideoPreloadOutcome::Skipped("decode failed".to_owned()),
+    );
+    record_video_outcome(
+        &mut report,
+        PathBuf::from("good.mp4"),
+        VideoPreloadOutcome::Processed,
+    );
+
+    assert_eq!(report.processed, 1);
+    assert_eq!(report.skipped.len(), 1);
+    assert!(report.cache_write_failures.is_empty());
+    assert!(report.has_warnings());
+}
+
+#[test]
+fn mixed_selection_without_toolchain_processes_images_and_skips_video() {
+    let paths = vec![PathBuf::from("image.jpg"), PathBuf::from("video.mp4")];
+    let availability = EmbeddingAvailability {
+        image_calculator: true,
+        video_pipeline: false,
+        video_modality: false,
+    };
+
+    assert_eq!(availability.initialization_error(&paths), None);
+    assert_eq!(
+        availability.action_for(&paths[0]),
+        EmbeddingPathAction::ProcessImage
+    );
+    assert_eq!(
+        availability.action_for(&paths[1]),
+        EmbeddingPathAction::SkipVideo
+    );
+}
+
+#[test]
+fn empty_paths_is_vacuous_success_not_initialization_error() {
+    let availability = EmbeddingAvailability {
+        image_calculator: false,
+        video_pipeline: false,
+        video_modality: false,
+    };
+
+    assert_eq!(availability.initialization_error(&[]), None);
+}
+
+#[test]
+fn video_only_without_toolchain_fails_with_visible_initialization_error() {
+    let paths = vec![PathBuf::from("video.mp4")];
+    let availability = EmbeddingAvailability {
+        image_calculator: false,
+        video_pipeline: false,
+        video_modality: false,
+    };
+
+    assert_eq!(
+        availability.initialization_error(&paths),
+        Some(NO_USABLE_MODALITY)
+    );
+    assert_eq!(
+        availability.action_for(&paths[0]),
+        EmbeddingPathAction::SkipVideo
+    );
+}
+
+// --- Task 088: one real-ffmpeg, real-system check -------------------
+//
+// Every property above (timeout, output bound, grandchild reaping,
+// cancellation-within-one-poll) is proven generically against stand-in
+// commands in `arama-sidecar`'s own runner tests - never a real ffmpeg
+// in a unit test, per the handoff's own rule. This one check is
+// different on purpose: it is the "real system" row the handoff's
+// evidence plan asks for, run against a real, validated ffmpeg/ffprobe
+// pair and a real synthetic fixture video, through this crate's own
+// `image_embedding` - the same function `app/src/core/update/cache.rs`
+// calls from the real Stop button's code path (`StopRequest` ->
+// `abort_indexing` -> the same `cancel_flag`). It does not drive the
+// full `App`/UI: locating the Stop button via blind AT-SPI coordinates
+// in a nested compositor risked unreliable evidence for comparatively
+// little extra fidelity over calling the same cancellation flag
+// directly, which is what a real click ultimately does too.
+#[cfg(unix)]
+#[test]
+#[ignore = "owner-run real-ffmpeg smoke (Task 088): needs ffmpeg/ffprobe \
+            discoverable (ARAMA_T088_FFMPEG_DIR, or /usr/bin) and \
+            ARAMA_T088_FIXTURE_VIDEO pointing at a real video file"]
+fn stop_cancels_a_running_extraction_and_the_file_is_reindexed_next_time() {
+    use std::time::{Duration, Instant};
+
+    use arama_env::ffmpeg_location::FfmpegLocationPreference;
+    use arama_sidecar::media::video::video_engine::discovery::{
+        FfmpegDiscoveryEvent, FfmpegDiscoveryOutcome, FfmpegDiscoveryRuntime, FfmpegLocatorPolicy,
+    };
+
+    let video = PathBuf::from(
+        std::env::var("ARAMA_T088_FIXTURE_VIDEO")
+            .expect("set ARAMA_T088_FIXTURE_VIDEO to a real video file"),
+    );
+    assert!(video.is_file(), "{} is not a file", video.display());
+
+    let ffmpeg_dir =
+        std::env::var("ARAMA_T088_FFMPEG_DIR").unwrap_or_else(|_| "/usr/bin".to_owned());
+
+    // `rt-multi-thread` is not enabled anywhere in this workspace's
+    // dependency graph (this is a desktop app with its own async
+    // runtime, not a tokio-multi-thread service) - a current-thread
+    // runtime is entered explicitly below, once per call, from
+    // whichever OS thread needs it, rather than trying to run a
+    // background task on it while the main thread also uses it.
+    let new_runtime = || {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+    };
+    let toolchain = new_runtime().block_on(async {
+        let discovery = FfmpegDiscoveryRuntime::new(FfmpegLocatorPolicy::default());
+        let ticket = discovery.request(FfmpegLocationPreference::SelectedDirectory(PathBuf::from(
+            &ffmpeg_dir,
+        )));
+        loop {
+            match ticket.next().await {
+                // A selected directory's success terminates as
+                // `SelectedReady`, not `Published` - `Published`
+                // carries every *other* outcome, success or failure,
+                // for this preference kind (confirmed by reading
+                // `runtime.rs`'s own event-construction match, not
+                // assumed from `process_tree_reaping.rs`'s own
+                // probe-timeout-only usage).
+                Some(FfmpegDiscoveryEvent::SelectedReady { validated, .. }) => {
+                    let FfmpegDiscoveryOutcome::Ready { toolchain, .. } = validated.outcome()
+                    else {
+                        unreachable!("ValidatedSelection::outcome() is always Ready");
+                    };
+                    return Some(toolchain);
+                }
+                Some(FfmpegDiscoveryEvent::Published(publication)) => {
+                    panic!(
+                        "expected SelectedReady for a selected directory, got a terminal \
+                         Published({:?}) instead at {ffmpeg_dir} - this environment has no \
+                         usable real ffmpeg/ffprobe pair there",
+                        publication.outcome
+                    );
+                }
+                Some(_) => continue,
+                None => return None,
+            }
+        }
+    });
+    let toolchain = toolchain.expect("discovery ticket closed without publishing");
+
+    // Isolated cache: a scratch `ARAMA_DATA_HOME`, restored afterwards.
+    // This test is `#[ignore]`d and meant to be run alone
+    // (`--ignored --exact`), the same convention every other
+    // real-subprocess test in this workspace uses, so a bare env
+    // mutation (no cross-test lock) matches that convention rather
+    // than inventing a new one for this one test.
+    let data_home = std::env::temp_dir().join(format!(
+        "arama-t088-embedding-stop-smoke-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&data_home);
+
+    // Real CLIP + wav2vec2 models are required for `image_embedding`
+    // to consider either modality available at all - without them it
+    // errors out before ever reaching a subprocess, which is a
+    // different thing from what this test checks. Copied from the
+    // project's own pre-verified models fixture (T073), pointed at
+    // via an env var because this worktree has no `.git-exclude/` of
+    // its own to find it by a relative guess.
+    let models_fixture = PathBuf::from(
+        std::env::var("ARAMA_T088_MODELS_FIXTURE")
+            .expect("set ARAMA_T088_MODELS_FIXTURE to .git-exclude/fixtures/models"),
+    );
+    let fixture_arama_local = models_fixture.join(".arama-local");
+    assert!(
+        fixture_arama_local.is_dir(),
+        "{} is not the models fixture directory (expected a .arama-local/ child)",
+        models_fixture.display()
+    );
+    copy_dir_all(&fixture_arama_local, &data_home.join(".arama-local"))
+        .expect("copy the models fixture into the scratch data home");
+
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &data_home);
+    }
+
+    // First pass: cancel almost immediately (RFC 047 S7 / Task 088 -
+    // this must kill whichever ffmpeg/ffprobe call is currently
+    // running, not wait for the whole file's extraction chain to
+    // finish on its own). The embedding call runs on its own thread,
+    // with its own current-thread runtime, so it keeps making
+    // progress while this (the main) thread sleeps and then sets the
+    // flag - a plain `block_on` on one shared runtime would not
+    // advance at all while this thread was merely sleeping.
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    let (elapsed, report) = std::thread::scope(|scope| {
+        let flag_for_task = cancel_flag.clone();
+        let toolchain_for_task = toolchain.clone();
+        let video_for_task = video.clone();
+        let handle = scope.spawn(move || {
+            new_runtime().block_on(image_embedding(
+                vec![video_for_task],
+                Some(toolchain_for_task),
+                flag_for_task,
+            ))
+        });
+        // Configurable rather than fixed: swept from 20ms to 1000ms
+        // during this task's own evidence gathering, landing the
+        // cancellation at different points along the per-file chain
+        // (duration probe, a frame-seek subprocess, CLIP/wav2vec2
+        // model loading, or their own CPU inference, which this task
+        // does not bound - only the subprocess calls around it).
+        // Every point tested returned in well under the ~6-14s an
+        // uncancelled run of this same file took.
+        let cancel_delay_ms: u64 = std::env::var("ARAMA_T088_CANCEL_DELAY_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(300);
+        std::thread::sleep(Duration::from_millis(cancel_delay_ms));
+        let stop_pressed_at = Instant::now();
+        cancel_flag.store(true, std::sync::atomic::Ordering::Release);
+        let report = handle.join().expect("embedding thread panicked");
+        (stop_pressed_at.elapsed(), report)
+    });
+    eprintln!("=== T088 evidence: cancelled, returned after {elapsed:?} ===");
+    let report = report.expect("image_embedding itself must not error here");
+    assert_eq!(
+        report.processed, 0,
+        "a cancelled file must not be counted as processed: {report:?}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "cancellation took {elapsed:?} to return - expected well under the file's own \
+         extraction time"
+    );
+
+    // Second pass, not cancelled: the file above was never cached (no
+    // `upsert` ever ran for it), so it must be processed fully now -
+    // proving "the next run indexes it again", not left permanently
+    // unindexed. Timed too, so the first pass's elapsed time above can
+    // be read against how long the whole, uncancelled run takes.
+    let uncancelled_started = Instant::now();
+    let second_report = new_runtime()
+        .block_on(image_embedding(
+            vec![video.clone()],
+            Some(toolchain.clone()),
+            Arc::new(AtomicBool::new(false)),
+        ))
+        .expect("uncancelled run must succeed");
+    eprintln!(
+        "=== T088 evidence: next, uncancelled run took {:?}, report: {second_report:?} ===",
+        uncancelled_started.elapsed()
+    );
+    assert_eq!(
+        second_report.processed, 1,
+        "the file skipped by cancellation must be fully indexed on the next, \
+         uncancelled run: {second_report:?}"
+    );
+    assert!(second_report.skipped.is_empty());
+    assert!(second_report.cache_write_failures.is_empty());
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&data_home);
+}
+
+#[cfg(unix)]
+fn copy_dir_all(src: &Path, dest: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dest)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let dest_path = dest.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(&entry.path(), &dest_path)?;
+        } else {
+            std::fs::copy(entry.path(), dest_path)?;
+        }
+    }
+    Ok(())
+}

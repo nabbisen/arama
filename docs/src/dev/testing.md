@@ -10,9 +10,12 @@ Test code is kept separate from implementation code:
 | Integration tests for a crate | `tests/integration_tests.rs` |
 | When `tests.rs` grows large | Split into `src/<module>/tests/<category>.rs` submodules |
 
-**A `#[test]` module is never written inline** in the file it tests. Some
-older modules still are; T092 moves them. The same ELOC limits (300 / 500)
-apply to test files.
+**A `#[test]` module is never written inline** in the file it tests,
+regardless of size - this is a blanket rule, not a size threshold. (An
+earlier version of this rule, applied by Task 035, moved only modules over
+roughly 150 lines; T092 moved everything the size threshold had left
+behind, and the rule is unconditional from here on.) The same ELOC limits
+(300 / 500) apply to test files.
 
 ## Running tests
 
