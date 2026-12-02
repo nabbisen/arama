@@ -4,6 +4,9 @@
 authorized writing it and making it the theme of 0.45.0 (*"Yes. Authorized."*),
 which is not acceptance of this RFC. Each task in §7 needs its own banner.
 
+**Revised the same day**, after the owner asked for a careful review against
+the two fundamental principles. §9 lists what the review changed, and why. The owner answers Q1–Q5.
+
 **Raised by:** the owner, 2026-12-02: *"As long as I saw, the view layouts were
 ugly. Elements were not arranged neatly in the space."*
 
@@ -47,6 +50,8 @@ The result, seen in the 2026-12-01 real-window captures (Light, English,
 | 13 | every page | a toast covers the footer's text | the toast and the footer share the corner, with no inset |
 | 14 | side rail | "Explorer" and "Settings" touch the edges of the active item's fill | label width against the item's fill (to measure: arama's or snora's) |
 | 15 | every page | the vertical gaps between rows differ from row to row | see the 12 values above |
+| 16 | Settings, Cache | the cache is managed in two places; *Cache delete* does not say what it deletes | the controls grew where they were first needed |
+| 17 | Settings, Cache | "Sub dir depth", "Cache this dir" | abbreviations in the labels |
 
 None of this is a single bug. Fixing #1 alone, or #6 alone, leaves the next
 page as it was. This RFC sets the rules once (§1), describes each page by them
@@ -76,15 +81,26 @@ page as it was. This RFC sets the rules once (§1), describes each page by them
    x, not under their label.
 5. **State is visible.** Whatever is selected looks selected: the open tab,
    like the active page on the rail.
-6. **Nothing is cut silently.**
-   - A text that cannot fit ends in "…" and is available in full, by a tooltip
-     or the place it comes from.
+6. **Nothing is cut silently, and the important part survives.**
+   - A **path** that cannot fit is shortened **in the middle**:
+     `/home/…/gallery/red-square.png`. The file name, the part the user
+     needs, stays.
+   - Other text that cannot fit ends in "…".
+   - **The full text is reachable by keyboard**, in the place it comes from
+     (for a file, the media focus dialog), not only by a tooltip. A tooltip
+     needs a pointer, and RFC 054's first principle is that the keyboard can do
+     what the pointer does.
    - A value is never clipped.
 7. **Say it once.** One piece of information has one place on a page.
 8. **Show only what applies.** A control appears where it has an effect:
    *Thumbnail size* on the Explorer, not on Cache or Settings.
 9. **Every number has a name.** A value carries its label and unit, and a count
    has its plural form, in both languages.
+10. **A control stays where it is.** It does not move when the state around it
+    changes. A user who found it once finds it again in the same place.
+11. **Choosing does not surprise.** Moving through options must not change the
+    meaning of what the user is reading. So the language changes when it is
+    chosen (Enter, or a click), not as the arrows pass over it (§3.1, Q4).
 
 ## 2. The frame
 
@@ -103,12 +119,13 @@ is what changes.
 ```
 
 - **Page margin:** `xl` (24) on the start and end, and `lg` (16) at the top.
-- **The aside toggle** (Explorer only) belongs to the aside's edge, not to the
-  page's toolbar row, so it never moves the margin (#6). §6 Q3 decides where
-  exactly.
+- **The aside toggle** (Explorer only) is the toolbar row's first item, **at the
+  margin**, in the same place whether the aside is open or closed (principle
+  10). The rows below start at the same margin, so it no longer pushes one row
+  off the shared edge (#6). See Q3.
 - **The footer** shows each page's own status (#10):
-  - Explorer: the file count, the selected path ending in "…" (#9), and
-    *Thumbnail size*;
+  - Explorer: the file count, the selected path shortened in the middle (#9),
+    and *Thumbnail size*;
   - Cache: the cache totals;
   - Settings: nothing beyond the F6 hint.
 - **Toasts** sit above the footer, inset by `lg`, never over it (#13).
@@ -123,14 +140,15 @@ is what changes.
   Media           [x] Images   [ ] Videos
   Sub-folders     [−]  0  [+]
   Similarity      0.50 ━━━━━━━●━━━━ 1.00   0.86
-  Language        (•) English
-                  ( ) 日本語
+  Language        [ English            ▾]       ← chosen, then applied (Q4)
   Theme           (•) Light
                   ( ) Dark
                   ( ) High contrast light
                   ( ) High contrast dark
                   High-contrast maps core colours …   ← a note sits under its control
-  Text size       (•) Default  ( ) Large  ( ) Larger
+  Text size       (•) Default
+                  ( ) Large
+                  ( ) Larger                    ← every choice group stacks the same way
   ↑ label column (longest label + md)      ↑ controls start here
 ```
 
@@ -138,25 +156,50 @@ is what changes.
   arama does not imitate it with styled buttons.
 - **The 600 × 400 box is removed.** The tab content is the page body: one
   scroll area, as wide as the window allows, up to the reading width (§6 Q1).
-- **File system:** each figure gets a label ("Disk: 1,816.3 GB free of
-  3,722.0 GB"). *Cache delete* sits in a section with a sentence saying what it
-  deletes.
+- **Language is a `select`, not a radio group** (Q4). Arrowing through a radio
+  group applies each option as it is reached. For Language, that switches the
+  whole interface, including the labels the user is reading. A user who arrows
+  past 日本語 then has to find their way back in a language they may not read.
+  Theme and Text size stay radio groups: passing over them is a harmless
+  preview.
+- **Every choice group stacks vertically**, so all groups share one shape.
+- **File system: the cache controls move to the Cache page** (Q5, principle 7).
+  Today the cache is managed in two places: *Cache delete* and the disk figure
+  are here, and footprint, prune and refresh are on Cache. A user looking for
+  one finds half.
+  - On the Cache page, *Cache delete* becomes **"Delete all cached data…"**,
+    in its own section. A sentence says what it removes (the index and
+    thumbnails arama made) and what it never touches (the user's pictures and
+    videos). The Confirm dialog repeats both.
+  - The disk figure gets a label ("Disk: 1,816.3 GB free of 3,722.0 GB") and
+    sits by the cache footprint, where the two are compared.
+  - If nothing is left on the File system tab, the tab goes. Settings then has
+    General, AI and About.
+- **Every label is plain words**, in both languages: "Sub-folders", not "Sub
+  dir depth"; "Cache this folder", not "Cache this dir". A user reads words,
+  not abbreviations.
 
 ### 3.2 Explorer (#6–#9)
 
 ```text
-  [▸]  [ /path/to/folder ……………………………………………… ] [Folder]   [Similarity pairs]
-       [ Filter by filename … ]  [×]  12 of 240
-       ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐
-       │    │ │    │ │    │ │    │ │    │ │    │ │    │ │    │   ← fills the width (§6 Q2)
-       └────┘ └────┘ └────┘ └────┘ └────┘ └────┘ └────┘ └────┘
+  [▸] [ /path/to/folder …………………………………………… ] [Folder]   [Similarity pairs]
+  [ Filter by filename … ]  [×]  12 of 240
+  ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐
+  │     │ │     │ │     │ │     │ │     │ │     │ │     │   ← columns fill the width (§6 Q2)
+  └─────┘ └─────┘ └─────┘ └─────┘ └─────┘ └─────┘ └─────┘
+  ↑ one margin: the toggle, the filter and the grid all start here
 ```
 
-- One toolbar row: the folder field, *Folder*, and *Similarity pairs* (with its
+- One toolbar row: the aside toggle at the margin (Q3), the folder field,
+  *Folder*, and *Similarity pairs* (with its
   "available when …" note under it while it is off).
 - The filter row starts at the same x.
 - The duplicate path line goes; the field already shows the path (#7).
 - The gallery fills the width (§6 Q2).
+- **The grid's geometry has one source.** The number of columns, and each
+  cell's place, come from one function. The view draws with it, and T087's
+  arrow keys use it (Up and Down move by one row). Two calculations would
+  drift, and Down would then land somewhere the eye does not expect.
 
 ### 3.3 Cache (#12)
 
@@ -195,6 +238,13 @@ is what changes.
   `group_gap()`). A view never writes a number.
   - The names say *why*; the tokens say *how much*.
   - A preset with different density then changes everything at once.
+- **Why arama's own, not snora's:** snora 0.65 has form *controls* (checkbox,
+  radio group, select, slider) but no page, form or field *layout*. Checked in
+  `snora-widgets` and `snora`. So arama builds these, shaped as a design system
+  would: they take `Tokens` and a `LayoutDirection`, and know nothing of
+  arama's pages. The architect offers them to snora as a proposal (owner's
+  decision). If snora adopts them, arama switches, and there is never a second
+  design system to keep in step.
 - **`arama_ui_widgets::layout`:** three helpers the views share:
   - `page(content)`: the frame's margin, and the one scroll area;
   - `form_row(label, control)` and `form(rows)`: the label column. Its width
@@ -220,10 +270,16 @@ theme × window size headlessly on every CI run:
    next fixed box.
 4. **The label column.** In a form, every control's x is the same. This
    catches #3.
-5. **No literal spacing.** A guard script, beside
-   `scripts/check-untranslated-strings.sh`, fails on `.spacing(<number>)` or
-   `.padding(<number>)` in `app/src` and `crates/ui/*/src`, outside
-   `arama_theme::space`. It runs in CI.
+5. **No literal spacing, and no unexplained fixed size.** A guard script, beside
+   `scripts/check-untranslated-strings.sh`, runs in CI. In `app/src` and
+   `crates/ui/*/src`, outside `arama_theme::space`, it fails on:
+   - a number, or a named constant, in `.spacing(…)`, `.padding(…)` or
+     `space().width/height(…)`. The gallery's `SPACING` constant counts;
+   - a fixed `.width(…)` or `.height(…)`, unless it is in the script's short
+     allow-list with a reason. For example, a thumbnail is as large as the
+     slider says.
+
+   The matrix's §5.3 catches a fixed box the script misses.
 6. **Eyes, once:** every page, in English and Japanese, Light and Dark, at the
    launch size and at the minimum size, before and after.
    - The owner reviews these before 0.45.0. Layout is partly taste, and the
@@ -234,36 +290,75 @@ theme × window size headlessly on every CI run:
 ## 6. Questions for the owner
 
 - **Q1. The reading width for forms (Settings).**
-  - Recommended: **720 logical px**: wide enough for the label column, the
-    controls and the notes at Larger text; narrow enough that a line of a note
-    stays readable. It starts at the margin, not centred.
+  - Recommended: **a width that scales with the text size**, about 45 times the
+    body text size: 720 logical px at Default, and wider at Large and Larger.
+    It starts at the margin, not centred.
+  - A fixed 720 px would make Larger text wrap sooner. A user who chose larger
+    text would get worse line lengths: the opposite of what they asked for.
   - Alternative: no maximum, so forms fill the width.
 - **Q2. The gallery's grid.**
-  - Recommended: **as many columns as fit, with the leftover width shared
-    equally between the gaps**, so the grid reaches both margins at any size.
-    The thumbnails keep the size the slider sets.
-  - Alternatives: (b) the leftover stays at the end (today, and as most file
-    managers do); (c) the thumbnails grow to fill the width.
+  - Recommended: **as many columns as fit at the slider's size; then the cells
+    widen to share the leftover**, so the grid reaches both margins.
+    - Gaps stay one token.
+    - A cell grows by less than one column's worth, so the thumbnails stay
+      close to the size the slider sets. That slider value becomes the smallest
+      size; say so in its label or tooltip.
+  - **Not recommended**, though the first draft proposed it: sharing the
+    leftover *between the gaps*. With three pictures in a folder, they would be
+    pushed to the far edges with wide gaps. Gaps would also jump as the window
+    is resized.
+  - Alternative: (b) the leftover stays at the end, as today. Plainest, but it
+    leaves the ragged band the owner noticed.
 - **Q3. The aside toggle.**
-  - Recommended: **at the top of the aside's own edge**, by the folder tree it
-    opens. When the aside is closed, it sits in the rail's column, under the
-    rail items.
-  - Alternative: keep it in the toolbar row, but as the row's first item at
-    the margin, so it no longer pushes the row (#6).
+  - Recommended: **the toolbar row's first item, at the margin, in the same
+    place open or closed** (§2, principle 10).
+  - **Not recommended**, though the first draft proposed it: at the aside's
+    edge when it is open, and in the rail's column when it is closed. A control
+    that moves when it is used makes the user search for it again.
+- **Q4. Language: a `select` instead of a radio group** (§3.1, principle 11).
+  - Recommended: **yes.** This changes the control T086 just introduced. Its
+    behaviour on the arrow keys is exactly what confuses, so the RFC changes it
+    rather than keeping it out of loyalty to the last task.
+  - Alternative: keep the radio group.
+- **Q5. The cache in one place** (§3.1).
+  - Recommended: **move *Cache delete* and the disk figure to the Cache page**,
+    rename it "Delete all cached data…", and remove the File system tab if it
+    is left empty.
+  - Alternative: keep them in Settings, but label them.
 
 ## 7. Tasks (0.45.0; each needs its own banner)
 
 | Task | Content | Depends on |
 |---|---|---|
 | T095 | `arama_theme::space`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures | RFC accepted |
-| T096 | Settings (§3.1): the tab bar, the form, File system's labels | T095 |
+| T096 | Settings (§3.1): the tab bar, the form, Language as a select, the cache controls moved out (Q5), plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the toolbar, the aside toggle, the gallery grid, the path with "…" | T095 |
 | T098 | Cache, Setup and the dialogs (§3.3, §3.4); the rail measurement (§3.5); plurals (#11) | T095 |
 | T099 | The 0.45.0 release candidate: §5.6's captures, the store screenshots, and the metainfo URLs pinned to the tag | T096–T098 |
 
 T095's matrix assertions start with each of today's failures recorded by name.
-Each later task removes its own entries. At the end the list is empty, and from
-then on a new failure turns CI red.
+Each later task removes its own entries.
+
+- **The list only shrinks.** A test checks it against a committed count that
+  may only go down, so nothing is added to it quietly.
+- **It must be empty before `0.45.0` is tagged.** That is a release-gate item,
+  not a hope.
+
+From then on, a new failure turns CI red.
+
+**T097 runs after T087** (0.44.0). Both touch the gallery: T087 adds the
+arrow-key moves, and T097 the grid they move through. The shared geometry
+function (§3.2) is written once, in whichever task lands first, and reused.
+
+**Privacy in the captures (T099).** Today's captures show the developer's home
+path and user name in the folder field and the footer. Anything published must
+not:
+
+- the store screenshots, and any capture attached to a public pull request,
+  use a neutral fixture location (for example `/tmp/arama-demo/Pictures`);
+- they show no user name, home path or e-mail address;
+- the review checks each published image for this before it leaves the
+  machine.
 
 ## 8. Non-goals
 
@@ -272,3 +367,25 @@ then on a new failure turns CI red.
 - **No right-to-left layout.** arama ships English and Japanese; the helpers
   take a `LayoutDirection` so it stays possible.
 - **No change to what any control does.**
+
+## 9. What the review changed (2026-12-02)
+
+The owner asked for this scope to be reviewed against the two fundamental
+principles. Each change, with the principle it answers:
+
+| Change | Was | Now | Principle |
+|---|---|---|---|
+| Gallery grid (Q2) | leftover shared between the gaps | cells widen by less than one column | users not confused: a few pictures are not scattered, and gaps do not jump |
+| Aside toggle (Q3) | moves between the aside's edge and the rail | stays at the toolbar's first place | users not confused (principle 10) |
+| Language (Q4) | radio group, applied while arrowing | `select`, applied when chosen | users not confused (principle 11) |
+| Reading width (Q1) | fixed 720 px | scales with text size | finally clean: the setting means what it says at every text size |
+| Truncation (principle 6) | "…" at the end, full text in a tooltip | paths shortened in the middle; full text reachable by keyboard | users not confused (the file name survives); RFC 054's first principle |
+| Choice groups (§3.1) | Text size laid out across, the others stacked | all stacked | one shape for one kind of control |
+| Layout helpers (§4) | arama's own | arama's own, shaped for snora and offered to it | finally clean: no second design system |
+| Literal guard (§5.5) | numbers in `spacing`/`padding` | also named constants, `space()`, and unexplained fixed sizes | robust: the guard covers what the 81 values actually are |
+| Known failures (§7) | removed task by task | may only shrink; empty before the tag | robust: a list that cannot grow quietly |
+| Gallery geometry (§3.2, §7) | not mentioned | one function for drawing and arrow keys; T097 after T087 | robust: no two calculations to drift |
+| Cache controls (Q5) | *Cache delete* labelled where it is | moved to the Cache page, named for what it deletes | users not confused: one place for one job, and a destructive action that says what it removes |
+| Labels (#17) | not covered | plain words, no abbreviations | users not confused |
+| Captures (§7) | before and after, for the store | neutral fixture path; no name, home path or e-mail in anything published | safe and secure: the owner's privacy rule |
+
