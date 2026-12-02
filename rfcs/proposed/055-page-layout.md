@@ -411,7 +411,7 @@ code; **"Found"** marks what that check changed.
 | T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
 | T098 | Cache, Setup and the dialogs (§3.3, §3.4); **the whole cache move in one change** (Q5: out of Settings, into Cache, the File system tab removed, the cache's own disk figure); the rail measurement (§3.5); plurals (#11) | T095, T100 |
-| T100 | **Not layout; proposed for 0.44.0:** *Cache delete* disabled while indexing runs, with the reason shown, as *Prune* already is (Q5, #19). Where the button is today | — |
+| T100 | **Not layout; in 0.44.0 (owner, 2026-12-02: "Yes.")**: one cache activity at a time. *Cache delete* and *Prune* are guarded against every kind of indexing, including runs started from Settings, which *Prune* misses today (Q5, #19). Where the buttons are today. Handoff: `rfcs/handoffs/T100-one-cache-activity-at-a-time-handoff.md` | T092 |
 | T099 | The 0.45.0 release candidate: §5.6's captures, the store screenshots, and the metainfo URLs pinned to the tag | T096–T098 |
 
 T095's matrix assertions start with each of today's failures recorded by name.
