@@ -795,11 +795,13 @@ fn stop_signals_the_cancel_flag_clears_the_task_handle_and_un_completes_embeddin
     let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     app.cancel_flag = Some(cancel_flag.clone());
     app.embedding_completed = true;
-    // Review 161 #1: a real run in flight is always `processing`; the
-    // bug was that `abort_indexing` alone never cleared it, which left
-    // the aside blocking expand/selection (it checks `processing`) for
-    // the rest of the session after one Stop.
-    app.processing = true;
+    // Review 161 #1: a real run in flight is always `Indexing`; the bug
+    // was that `abort_indexing` alone never returned it to `Idle`, which
+    // left the aside blocking expand/selection (it checks
+    // `cache_activity`) for the rest of the session after one Stop.
+    app.cache_activity = CacheActivity::Indexing {
+        path: scratch.clone(),
+    };
 
     let _ = app.update(Message::CachePageMessage(
         arama_ui_main::views::cache_page::message::Message::Event(
@@ -826,7 +828,7 @@ fn stop_signals_the_cancel_flag_clears_the_task_handle_and_un_completes_embeddin
         "a directory stopped midway must not present itself as fully indexed (RFC 047 S7.1)"
     );
     assert!(
-        !app.processing,
+        app.cache_activity.is_idle(),
         "review 161 #1: Stop must return the app to idle, or the aside stays blocked and \
          settings-triggered runs never start again until restart"
     );
@@ -923,7 +925,7 @@ fn settings_triggered_run_start_clears_a_stale_embedding_completed() {
     let mut app = App::new().0;
     // A previous directory's run completed in full.
     app.embedding_completed = true;
-    app.processing = false;
+    app.cache_activity = CacheActivity::Idle;
 
     // The settings handler itself only returns a `Task::done(CacheRequire(None))`
     // - it does not call `handle_cache_require` directly. `iced::Task`
@@ -1460,7 +1462,8 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
     // reflected correctly.
     let _ = app.update(Message::NavTo(NavPage::Settings));
     assert!(
-        app.settings_page.file_system_cache_delete_enabled(),
+        app.settings_page
+            .file_system_cache_delete_enabled(app.cache_activity_blocker()),
         "Cache delete must be enabled: App::new() already created the cache directory"
     );
 
@@ -1481,7 +1484,8 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
     // longer existing on disk - exactly review 191's regression.
     let _ = app.update(Message::NavTo(NavPage::Settings));
     assert!(
-        !app.settings_page.file_system_cache_delete_enabled(),
+        !app.settings_page
+            .file_system_cache_delete_enabled(app.cache_activity_blocker()),
         "arriving at Settings must refresh the File system tab's state, \
          so Cache delete reflects the cache directory that is now gone"
     );
@@ -1495,9 +1499,17 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
+#[path = "tests/cache_activity.rs"]
+mod cache_activity;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
 mod layout_probe;
+#[path = "tests/t100_confirm_recheck.rs"]
+mod t100_confirm_recheck;
+#[path = "tests/t100_deferred_indexing.rs"]
+mod t100_deferred_indexing;
+#[path = "tests/t100_settings_triggered_indexing.rs"]
+mod t100_settings_triggered_indexing;
 #[path = "tests/tab_stop_inventory.rs"]
 mod tab_stop_inventory;

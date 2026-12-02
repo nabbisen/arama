@@ -16,6 +16,10 @@ pub use tab::Tab;
 // T086 (RFC 054 §3.3): `app` needs `FileSystemSettings::CACHE_DELETE_BUTTON_ID`
 // to return focus there when the Confirm dialog it opens closes.
 pub use tab::file_system_settings::FileSystemSettings;
+// T100 (RFC 055 §6 Q5): `app` derives this from its own `CacheActivity`
+// every frame and hands it down through `SettingsDialog::view`/
+// `file_system_cache_delete_enabled`.
+pub use tab::file_system_settings::CacheActivityBlocker;
 
 #[derive(Clone, Debug)]
 pub struct SettingsDialog {
@@ -55,8 +59,11 @@ impl SettingsDialog {
     /// Review 191: lets a caller (the `app` crate's own tests) confirm
     /// the File system tab's "Cache delete" button really follows a
     /// refresh, without reaching past this crate's own privacy.
-    pub fn file_system_cache_delete_enabled(&self) -> bool {
-        self.file_system_settings.cache_delete_enabled()
+    ///
+    /// T100: `blocker` is the caller's own `CacheActivity`, derived the
+    /// same way `view()` receives it - `None` means `Idle`.
+    pub fn file_system_cache_delete_enabled(&self, blocker: Option<CacheActivityBlocker>) -> bool {
+        self.file_system_settings.cache_delete_enabled(blocker)
     }
 
     pub fn set_ffmpeg_checking(&mut self, preference: FfmpegLocationPreference) {

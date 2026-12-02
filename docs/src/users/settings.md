@@ -51,7 +51,8 @@ This tab is useful after a clean install or if arama's models directory (see
 | **Cache delete** | Remove arama's entire cache directory (thumbnails + embeddings). The next directory selection will re-index from scratch. |
 
 The Cache delete button is disabled when the cache directory does not
-exist.
+exist, or while indexing or pruning is running (it says which); a folder
+chosen while the delete is in progress starts indexing once it finishes.
 
 ## About
 

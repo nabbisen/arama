@@ -23,6 +23,23 @@ enum FsInfo {
     Unavailable { error: String },
 }
 
+/// T100 (RFC 055 §6 Q5): whichever cache activity is blocking *Cache
+/// delete* right now, if any - supplied by the caller (`App`) every
+/// frame, derived from its one `CacheActivity` state (handoff §11);
+/// this tab never stores it. Drives both the button's own enablement
+/// and the reason line shown under it while disabled (handoff §6.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheActivityBlocker {
+    Indexing,
+    Pruning,
+    /// *Cache delete* is always disabled while a delete is already in
+    /// progress too, but that case needs no reason line of its own
+    /// (handoff §6.5 gives wording only for `Indexing`/`Pruning`) - the
+    /// button being mid-click in the only screen that could show this
+    /// makes the reason self-evident.
+    Deleting,
+}
+
 // T089 §7: counting test seam, kept `cfg(test)` - see
 // `views::setup::DISK_STATUS_COMPUTE_COUNT` for why this is a
 // `thread_local`, not a shared `static`.
@@ -83,10 +100,33 @@ impl FileSystemSettings {
     /// A read-only accessor so a caller can confirm the button's real
     /// state follows a refresh, without reaching into a private field
     /// across the crate boundary.
-    pub fn cache_delete_enabled(&self) -> bool {
-        self.cache_exists
+    ///
+    /// T100 (handoff §6.2): enabled only when the cache exists *and*
+    /// nothing else is running - `blocker` is `None` exactly when
+    /// `App::CacheActivity::Idle`.
+    pub fn cache_delete_enabled(&self, blocker: Option<CacheActivityBlocker>) -> bool {
+        self.cache_exists && blocker.is_none()
     }
 }
+
+/// T100 (handoff §6.5): the reason shown under the disabled *Cache
+/// delete* button - `None` when it is disabled only because the cache
+/// does not exist (unchanged from before this task), or while a delete
+/// is already in progress (`CacheActivityBlocker::Deleting`'s own
+/// comment).
+pub fn cache_delete_disabled_reason(blocker: Option<CacheActivityBlocker>) -> Option<String> {
+    match blocker {
+        Some(CacheActivityBlocker::Indexing) => {
+            Some(t("settings.fs.cache_delete_disabled.indexing"))
+        }
+        Some(CacheActivityBlocker::Pruning) => Some(t("settings.fs.cache_delete_disabled.pruning")),
+        Some(CacheActivityBlocker::Deleting) | None => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "file_system_settings/t100_cache_activity_tests.rs"]
+mod t100_cache_activity_tests;
 
 #[cfg(test)]
 mod tests;

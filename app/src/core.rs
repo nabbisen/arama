@@ -33,6 +33,131 @@ pub(crate) enum NavPage {
     Settings,
 }
 
+/// T100 (RFC 055 §6 Q5, handoff T100): the one state for "what is
+/// currently writing to `arama_env::cache_dir()`" - replaces
+/// `App.processing`, `CachePage.active_run` and `CachePage.prune_busy`,
+/// which used to be set in three separate places that had already
+/// fallen out of step (the Settings-triggered start set the first but
+/// never the second - see `App::begin_or_defer_indexing`'s own
+/// comment). Every reader (the aside's processing indicator, the Cache
+/// page's ⏳ row, the Settings page's Cache-delete/Prune buttons) gets a
+/// value derived from this every frame, never a stored copy of its own
+/// (module boundaries, handoff §11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CacheActivity {
+    Idle,
+    Indexing { path: PathBuf },
+    Pruning,
+    Deleting,
+}
+
+/// T100 (handoff §6.3): a deferred indexing request - what to index,
+/// and how to dispatch it once `cache_activity` returns to `Idle`.
+/// `update::cache` is the only module that constructs or resolves one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PendingIndexing {
+    /// Explorer folder selection or a Settings change: both already
+    /// updated whatever they needed to before deferring (the Explorer
+    /// selection rebuilds `dir_node` at once; a Settings change saves at
+    /// once) - starting later is exactly `CacheRequire(None)`, the same
+    /// dispatch the immediate (non-deferred) path uses, so the
+    /// directory is never walked twice for one selection.
+    ReuseDirNode,
+    /// A Cache-page request for an explicit directory, independent of
+    /// the Explorer's own selection - rebuilt from `path` when it
+    /// starts, the same as the immediate (non-deferred) path does.
+    ExplicitPath(PathBuf),
+}
+
+/// A transition the current state refuses. `#[must_use]` so a refusal
+/// can never be silently dropped (handoff §6.1): every call site must
+/// decide what the refusal means - refuse the user's request outright
+/// (Confirm's and Prune's re-check, §6.4) or defer it (§6.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct ActivityRefused;
+
+impl CacheActivity {
+    pub(crate) fn is_idle(&self) -> bool {
+        matches!(self, CacheActivity::Idle)
+    }
+
+    /// The directory the in-flight indexing run targets, when indexing
+    /// is what is currently running - used for the Cache page's own
+    /// per-row ⏳ indicator (handoff §14's first known risk).
+    pub(crate) fn indexing_path(&self) -> Option<&Path> {
+        match self {
+            CacheActivity::Indexing { path } => Some(path),
+            CacheActivity::Idle | CacheActivity::Pruning | CacheActivity::Deleting => None,
+        }
+    }
+
+    /// The localized name of whichever activity is running right now -
+    /// used to build the delete/prune refusal toast ("The cache was not
+    /// deleted: indexing started first.", handoff §6.5).
+    pub(crate) fn activity_label(&self) -> String {
+        match self {
+            CacheActivity::Idle => t("activity.idle"),
+            CacheActivity::Indexing { .. } => t("activity.indexing"),
+            CacheActivity::Pruning => t("activity.pruning"),
+            CacheActivity::Deleting => t("activity.deleting"),
+        }
+    }
+
+    /// `Idle` may start indexing; an `Indexing` run may be replaced by a
+    /// new one for a different path (RFC 047's single-task rule - the
+    /// one allowed same-state transition). `Pruning`/`Deleting` refuse -
+    /// every other same-state transition is refused too (see the 16-pair
+    /// table in `tests/cache_activity.rs`).
+    ///
+    /// Returns `Result`, itself already `#[must_use]` in `std` - an
+    /// explicit `#[must_use]` here would be clippy's own
+    /// `double_must_use` (every call site ignoring this must still be
+    /// a deliberate `let _ =`, exactly as every call site in this crate
+    /// already does).
+    pub(crate) fn begin_indexing(&mut self, path: PathBuf) -> Result<(), ActivityRefused> {
+        match self {
+            CacheActivity::Idle | CacheActivity::Indexing { .. } => {
+                *self = CacheActivity::Indexing { path };
+                Ok(())
+            }
+            CacheActivity::Pruning | CacheActivity::Deleting => Err(ActivityRefused),
+        }
+    }
+
+    /// Only `Idle` may start pruning.
+    pub(crate) fn begin_pruning(&mut self) -> Result<(), ActivityRefused> {
+        self.begin_from_idle(CacheActivity::Pruning)
+    }
+
+    /// Only `Idle` may start deleting.
+    pub(crate) fn begin_deleting(&mut self) -> Result<(), ActivityRefused> {
+        self.begin_from_idle(CacheActivity::Deleting)
+    }
+
+    fn begin_from_idle(&mut self, next: CacheActivity) -> Result<(), ActivityRefused> {
+        if self.is_idle() {
+            *self = next;
+            Ok(())
+        } else {
+            Err(ActivityRefused)
+        }
+    }
+
+    /// Returns to `Idle` - allowed from any of the three busy states;
+    /// refused from `Idle` itself (not a real transition, and the one
+    /// other same-state case besides `Indexing -> Indexing` that the
+    /// table keeps refused).
+    pub(crate) fn finish(&mut self) -> Result<(), ActivityRefused> {
+        if self.is_idle() {
+            Err(ActivityRefused)
+        } else {
+            *self = CacheActivity::Idle;
+            Ok(())
+        }
+    }
+}
+
 pub struct App {
     /// RFC 041, RFC 017 Fatal-startup tier: set when arama could not
     /// resolve or create even one of its three data locations (settings,
@@ -65,7 +190,16 @@ pub struct App {
     ffmpeg_authority: update::ffmpeg::state::FfmpegAuthority<FfmpegToolchain>,
     dir_node: Option<DirNode>,
     image_cell_path: Option<PathBuf>,
-    processing: bool,
+    /// T100: the one cache-activity state - see `CacheActivity`'s own
+    /// comment.
+    cache_activity: CacheActivity,
+    /// T100 (handoff §6.3): at most one deferred indexing request - the
+    /// latest folder choice or Settings change made while `Pruning` or
+    /// `Deleting` is in progress. Starts automatically once
+    /// `cache_activity` returns to `Idle` (success or failure); a later
+    /// request simply replaces an earlier one, by construction (§10:
+    /// never a queue of more than one).
+    pending_indexing: Option<PendingIndexing>,
     /// Handle for the active thumbnail-cache or embedding task, used to
     /// abort it when the user switches to a different directory.
     task_handle: Option<iced::task::Handle>,
@@ -346,7 +480,12 @@ impl App {
         startup_notices.extend(startup_root.notices);
         let start_cache_on_startup =
             setup_complete(setup.finished, setup.ready()) && startup_root.dir_node.is_some();
-        let processing = start_cache_on_startup;
+        // T100: `Idle -> Indexing` always succeeds - nothing else can be
+        // running this early in startup, so there is nothing to defer.
+        let mut cache_activity = CacheActivity::Idle;
+        if start_cache_on_startup {
+            let _ = cache_activity.begin_indexing(PathBuf::from(&root_dir_path));
+        }
 
         let settings = Settings {
             root_dir_path,
@@ -362,7 +501,7 @@ impl App {
         };
 
         let header = Header::new(&settings.root_dir_path);
-        let aside = Aside::new(processing);
+        let aside = Aside::new(matches!(cache_activity, CacheActivity::Indexing { .. }));
         let dir_node_count = startup_root
             .dir_node
             .as_ref()
@@ -425,7 +564,8 @@ impl App {
                 ffmpeg_authority,
                 dir_node: startup_root.dir_node,
                 image_cell_path: None,
-                processing,
+                cache_activity,
+                pending_indexing: None,
                 task_handle: None,
                 cancel_flag: None,
                 embedding_completed: false,
@@ -467,14 +607,15 @@ impl App {
         }
     }
 
-    fn processing_on(&mut self) {
-        self.processing = true;
-        self.aside.set_processing(self.processing);
-    }
-
-    fn processing_off(&mut self) {
-        self.processing = false;
-        self.aside.set_processing(self.processing);
+    /// Sync the aside's own processing flag (RFC 047's single-task rule;
+    /// the tree blocks user navigation while actively indexing) from the
+    /// one state. Call after every `cache_activity` mutation that could
+    /// change whether indexing is what's running.
+    fn sync_aside_processing(&mut self) {
+        self.aside.set_processing(matches!(
+            self.cache_activity,
+            CacheActivity::Indexing { .. }
+        ));
     }
 
     fn thumbnail_size_update(&mut self, thumbnail_size: u16) {
@@ -499,6 +640,18 @@ impl App {
 
     fn push_warning_toast(&mut self, title: impl Into<String>, body: impl Into<String>) {
         self.push_toast(ToastIntent::Warning, title, body);
+    }
+
+    /// T100 (handoff §6.4/§6.5): the state refused a delete/prune
+    /// request that arrived while it was not `Idle` - the exact wording
+    /// ("The cache was not deleted: indexing started first.") names
+    /// whichever activity is actually blocking it, substituted via the
+    /// same `{activity}` placeholder both `title_key`/`body_key` share.
+    pub(crate) fn push_cache_activity_refused_toast(&mut self, title_key: &str, body_key: &str) {
+        let activity = self.cache_activity.activity_label();
+        let title = t(title_key);
+        let body = t_with(body_key, &[("{activity}", &activity)]);
+        self.push_error_toast(title, body);
     }
 
     fn push_toast(

@@ -15,7 +15,7 @@ fn repeated_view_calls_perform_no_new_disk_query() {
     FS_INFO_COMPUTE_COUNT.with(|c| c.set(0));
 
     for _ in 0..5 {
-        let _ = settings.view();
+        let _ = settings.view(None);
     }
 
     assert_eq!(

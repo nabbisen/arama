@@ -110,12 +110,19 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "settings.fs.disk_unavailable" => {
             "\u{30c7}\u{30a3}\u{30b9}\u{30af}\u{5bb9}\u{91cf}\u{3092}\u{53d6}\u{5f97}\u{3067}\u{304d}\u{307e}\u{305b}\u{3093}"
         } // ディスク容量を取得できません
+        // T100 (RFC 055 §6 Q5)
+        "settings.fs.cache_delete_disabled.indexing" => {
+            "\u{30a4}\u{30f3}\u{30c7}\u{30c3}\u{30af}\u{30b9}\u{4f5c}\u{6210}\u{3092}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}\u{30ad}\u{30e3}\u{30c3}\u{30b7}\u{30e5}\u{3092}\u{524a}\u{9664}\u{3059}\u{308b}\u{306b}\u{306f}\u{3001}\u{505c}\u{6b62}\u{3059}\u{308b}\u{304b}\u{5b8c}\u{4e86}\u{3092}\u{5f85}\u{3063}\u{3066}\u{304f}\u{3060}\u{3055}\u{3044}\u{3002}"
+        } // インデックス作成を実行中です。キャッシュを削除するには、停止するか完了を待ってください。
+        "settings.fs.cache_delete_disabled.pruning" => {
+            "\u{6574}\u{7406}\u{3092}\u{5b9f}\u{884c}\u{4e2d}\u{3067}\u{3059}\u{3002}"
+        } // 整理を実行中です。
 
         // Confirm dialog (Task 039)
         "confirm.cancel" => "キャンセル",
         "confirm.cache_delete.title" => "キャッシュを削除しますか?",
         "confirm.cache_delete.body" => {
-            "キャッシュされたすべてのサムネイルとインデックスデータが完全に削除されます。元のファイルには影響しません。この操作は元に戻せません。"
+            "キャッシュされたすべてのサムネイルとインデックスデータが完全に削除されます。元のファイルには影響しません。AIモデルは保持されます。この操作は元に戻せません。"
         }
         "confirm.cache_delete.confirm" => "削除",
 
@@ -172,6 +179,9 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "cache.time.months" => "\u{304b}\u{6708}",                   // か月
         "cache.time.year" => "\u{5e74}",                             // 年
         "cache.time.years" => "\u{5e74}",                            // 年
+        // T100 (RFC 055 §6 Q5)
+        "cache.waiting_for_indexing.after_delete" => "キャッシュの削除が完了するのを待っています。",
+        "cache.waiting_for_indexing.after_prune" => "キャッシュの整理が完了するのを待っています。",
 
         // Aside tree toggle
         "aside.toggle.open" => "フォルダーツリーを開く", // フォルダーツリーを開く
@@ -376,6 +386,19 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
             "キャッシュされたすべてのサムネイルとインデックスデータが削除されました。"
         }
         "toast.cache_delete_failed.title" => "キャッシュの削除に失敗しました",
+        // T100 (RFC 055 §6 Q5, handoff §6.4)
+        "toast.cache_delete_refused.title" => "キャッシュは削除されませんでした",
+        "toast.cache_delete_refused.body" => {
+            "キャッシュは削除されませんでした（{activity}が先に開始されたため）。"
+        }
+        "toast.cache_prune_refused.title" => "キャッシュは整理されませんでした",
+        "toast.cache_prune_refused.body" => {
+            "キャッシュは整理されませんでした（{activity}が先に開始されたため）。"
+        }
+        "activity.idle" => "待機中",
+        "activity.indexing" => "インデックス作成",
+        "activity.pruning" => "整理",
+        "activity.deleting" => "削除",
         "toast.invalid_directory.title" => "無効なディレクトリ",
         "toast.invalid_directory.body" => "存在しないディレクトリです",
 

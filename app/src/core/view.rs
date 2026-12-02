@@ -15,9 +15,39 @@ use snora::{
 
 #[cfg(test)]
 use super::ARAMA_DATA_HOME_TEST_LOCK;
-use super::{App, Dialog, NavPage, message::Message, setup_complete};
+use super::{App, CacheActivity, Dialog, NavPage, message::Message, setup_complete};
 
 impl App {
+    /// T100 (handoff §11): the value `FileSystemSettings`/`SettingsDialog`
+    /// receive every frame instead of storing their own copy of "what is
+    /// blocking Cache delete" - `None` means `CacheActivity::Idle`.
+    pub(super) fn cache_activity_blocker(
+        &self,
+    ) -> Option<arama_ui_widgets::dialog::settings_dialog::CacheActivityBlocker> {
+        use arama_ui_widgets::dialog::settings_dialog::CacheActivityBlocker;
+        match self.cache_activity {
+            CacheActivity::Idle => None,
+            CacheActivity::Indexing { .. } => Some(CacheActivityBlocker::Indexing),
+            CacheActivity::Pruning => Some(CacheActivityBlocker::Pruning),
+            CacheActivity::Deleting => Some(CacheActivityBlocker::Deleting),
+        }
+    }
+
+    /// T100 (handoff §6.3): which activity a deferred indexing request
+    /// (if any) is waiting on - `None` whenever there is no deferred
+    /// request, regardless of the current activity.
+    pub(super) fn pending_indexing_reason(
+        &self,
+    ) -> Option<arama_ui_main::views::cache_page::PendingIndexingReason> {
+        use arama_ui_main::views::cache_page::PendingIndexingReason;
+        self.pending_indexing.as_ref()?;
+        match self.cache_activity {
+            CacheActivity::Deleting => Some(PendingIndexingReason::Deleting),
+            CacheActivity::Pruning => Some(PendingIndexingReason::Pruning),
+            CacheActivity::Idle | CacheActivity::Indexing { .. } => None,
+        }
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         // RFC 041, RFC 017 Fatal-startup tier: no toast layer, no
         // AppLayout skeleton, nothing dismissible - arama has nowhere to
@@ -129,10 +159,17 @@ impl App {
 
                 column![header_row, tiling].into()
             }
-            NavPage::Cache => self.cache_page.view().map(Message::CachePageMessage),
+            NavPage::Cache => self
+                .cache_page
+                .view(
+                    matches!(self.cache_activity, CacheActivity::Idle),
+                    self.cache_activity.indexing_path(),
+                    self.pending_indexing_reason(),
+                )
+                .map(Message::CachePageMessage),
             NavPage::Settings => container(
                 self.settings_page
-                    .view()
+                    .view(self.cache_activity_blocker())
                     .map(Message::SettingsDialogMessage),
             )
             .padding(20)

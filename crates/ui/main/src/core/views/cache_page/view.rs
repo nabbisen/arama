@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use arama_i18n::{Locale, current_locale, t};
 use chrono::{Local, TimeZone};
 use iced::{
@@ -10,12 +12,43 @@ use lucide_icons::iced::{icon_circle_stop, icon_refresh_cw, icon_scissors, icon_
 use super::{
     CachePage, DirRow,
     message::{Event, Internal, Message},
-    parse_mib_target,
 };
 
+/// T100 (handoff §6.3): which activity a deferred indexing request is
+/// waiting on, for the one-line reason shown while it waits ("Waiting
+/// for the cache to finish being deleted."/"…pruned."). A value derived
+/// from `App::CacheActivity` each frame - this page never stores its
+/// own copy of what's blocking it (handoff §11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PendingIndexingReason {
+    Deleting,
+    Pruning,
+}
+
 impl CachePage {
-    pub fn view(&self) -> Element<'_, Message> {
-        let run_active = self.active_run.is_some();
+    /// `idle`/`indexing_path` are supplied by the caller (`App`) every
+    /// frame, derived from the one `CacheActivity` state - this page
+    /// never stores its own copy of "what is running" (T100, handoff
+    /// §11; replaces this page's own `active_run`/`prune_busy` fields).
+    /// `pending_reason` is `Some` only while a deferred indexing request
+    /// (§6.3) is waiting for `Pruning`/`Deleting` to finish.
+    pub fn view(
+        &self,
+        idle: bool,
+        indexing_path: Option<&Path>,
+        pending_reason: Option<PendingIndexingReason>,
+    ) -> Element<'_, Message> {
+        // T100: "Cache this dir" (and each row's own re-index, which
+        // today is the same control) replaces a run already in flight
+        // rather than being blocked by it (handoff §6.2) - only
+        // `Pruning`/`Deleting` disable it.
+        let cache_this_dir_enabled = CachePage::cache_this_dir_enabled(idle, indexing_path);
+        // The per-row clear button's own long-standing guard (RFC 004):
+        // unaffected by this task - blocked only while some directory is
+        // actively indexing, same as before, just derived from the
+        // state passed in instead of this page's own former
+        // `active_run` field.
+        let indexing_active = indexing_path.is_some();
         let tokens = arama_theme::tokens();
 
         // ── Add-directory form ────────────────────────────────────────
@@ -25,10 +58,10 @@ impl CachePage {
                 .on_submit(Message::Internal(Internal::CachePressed)),
             snora::design::control(&tokens, text(t("cache.form.button")))
                 .style(arama_theme::primary)
-                .on_press_maybe(if run_active {
-                    None
-                } else {
+                .on_press_maybe(if cache_this_dir_enabled {
                     Some(Message::Internal(Internal::CachePressed))
+                } else {
+                    None
                 }),
         ]
         .spacing(10);
@@ -38,7 +71,6 @@ impl CachePage {
             .footprint
             .map(|f| human_size(f.total_bytes))
             .unwrap_or_else(|| t("cache.footprint.unavailable"));
-        let prune_target_valid = parse_mib_target(&self.prune_target_input).is_some();
         // T064: the side-bar rail now shows names beneath its icons
         // (snora's own, replacing three hand-built icon-only buttons),
         // which is wider than before - at `ja`/Larger/760x520 this row
@@ -58,10 +90,15 @@ impl CachePage {
                 row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4)
             )
             .style(arama_theme::primary)
-            .on_press_maybe(if run_active || self.prune_busy || !prune_target_valid {
-                None
-            } else {
+            // T100 (handoff §6.2): Prune is enabled only when `Idle` and
+            // its target is valid - no longer "no run active", which
+            // left it wrongly enabled while pruning/deleting was itself
+            // the thing in progress (and, before this task, while a
+            // Settings-triggered run was indexing too - handoff §2).
+            .on_press_maybe(if self.prune_enabled(idle) {
                 Some(Message::Internal(Internal::PrunePressed))
+            } else {
+                None
             }),
         ]
         .spacing(10)
@@ -76,6 +113,24 @@ impl CachePage {
                     .into()
             })
             .unwrap_or_else(|| text("").into());
+
+        // ── Deferred-indexing reason (T100, handoff §6.3) ──────────────
+        // Reuses the same empty-`text("")` placeholder pattern as
+        // `prune_result`/`load_error` just above and below - no layout
+        // change (handoff §5).
+        let pending_indexing_line: Element<'_, Message> = match pending_reason {
+            Some(PendingIndexingReason::Deleting) => {
+                text(t("cache.waiting_for_indexing.after_delete"))
+                    .style(text::secondary)
+                    .into()
+            }
+            Some(PendingIndexingReason::Pruning) => {
+                text(t("cache.waiting_for_indexing.after_prune"))
+                    .style(text::secondary)
+                    .into()
+            }
+            None => text("").into(),
+        };
 
         let load_error: Element<'_, Message> = self
             .load_error
@@ -128,7 +183,7 @@ impl CachePage {
         } else {
             let header = table_header();
             let body = visible.iter().fold(column![].spacing(2), |acc, r| {
-                acc.push(self.table_row(r, run_active))
+                acc.push(self.table_row(r, indexing_active, indexing_path))
             });
             column![header, scrollable(body).height(Fill)]
                 .spacing(4)
@@ -163,6 +218,7 @@ impl CachePage {
                 add_form,
                 prune_row,
                 prune_result,
+                pending_indexing_line,
                 load_error,
                 filter_row,
                 table,
@@ -175,11 +231,14 @@ impl CachePage {
         .into()
     }
 
-    fn table_row<'a>(&self, r: &'a DirRow, run_active: bool) -> Element<'a, Message> {
+    fn table_row<'a>(
+        &self,
+        r: &'a DirRow,
+        indexing_active: bool,
+        indexing_path: Option<&Path>,
+    ) -> Element<'a, Message> {
         let tokens = arama_theme::tokens();
-        let is_running = self
-            .active_run
-            .as_deref()
+        let is_running = indexing_path
             .map(|p| p.to_string_lossy() == r.dir_path)
             .unwrap_or(false);
 
@@ -201,7 +260,7 @@ impl CachePage {
         let clear = snora::design::control(&tokens, icon_trash_2().size(14))
             .padding(4)
             .style(arama_theme::primary)
-            .on_press_maybe(if run_active {
+            .on_press_maybe(if indexing_active {
                 None
             } else {
                 Some(Message::Event(Event::ClearRequest(

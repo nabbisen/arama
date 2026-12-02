@@ -26,7 +26,7 @@ use iced::Task;
 use swdir::{DirNode, FilterRule, Recurse, Swdir};
 
 use super::super::{
-    App,
+    ActivityRefused, App, CacheActivity, PendingIndexing,
     message::{Message, ThumbnailPhaseResult},
 };
 
@@ -152,8 +152,9 @@ impl App {
             self.task_handle = Some(handle);
             task
         } else {
-            self.processing_off();
-            Task::none()
+            let _ = self.cache_activity.finish();
+            self.sync_aside_processing();
+            self.start_pending_indexing()
         }
     }
 
@@ -279,8 +280,9 @@ impl App {
             task
         } else {
             self.task_handle = None;
-            self.processing_off();
-            self.run_finished_reload()
+            let _ = self.cache_activity.finish();
+            self.sync_aside_processing();
+            Task::batch([self.run_finished_reload(), self.start_pending_indexing()])
         }
     }
 
@@ -311,13 +313,13 @@ impl App {
         // merely started" - no separate cancelled/not-cancelled check is
         // needed here.
         self.embedding_completed = true;
-        self.aside.set_processing(self.processing);
+        let _ = self.cache_activity.finish();
+        self.sync_aside_processing();
         self.header.set_similar_pairs_available(
             self.embedding_completed && self.gallery.has_a_folder_with_two_files(),
         );
 
-        self.processing_off();
-        self.run_finished_reload()
+        Task::batch([self.run_finished_reload(), self.start_pending_indexing()])
     }
 
     pub(super) fn handle_cache_page_message(
@@ -338,24 +340,39 @@ impl App {
                     Task::batch([task, clear_dir_task(dir)])
                 }
                 cache_page::message::Event::PruneRequest(max_bytes) => {
-                    Task::batch([task, prune_task(max_bytes)])
+                    // T100 (handoff §6.4): the state guards the action,
+                    // not only the button - a request that arrives
+                    // anyway (the button is disabled unless `Idle`,
+                    // handoff §6.2) is refused here too, the same as a
+                    // delete's own re-check at Confirm.
+                    match self.cache_activity.begin_pruning() {
+                        Ok(()) => Task::batch([task, prune_task(max_bytes)]),
+                        Err(ActivityRefused) => {
+                            self.push_cache_activity_refused_toast(
+                                "toast.cache_prune_refused.title",
+                                "toast.cache_prune_refused.body",
+                            );
+                            task
+                        }
+                    }
                 }
                 cache_page::message::Event::StopRequest => {
-                    // Review 161 #1: `abort_indexing` alone leaves
-                    // `processing` stuck `true` forever, because an
+                    // Review 161 #1: `abort_indexing` alone leaves the
+                    // activity stuck `Indexing` forever, because an
                     // aborted task's completion message never arrives
-                    // to call `processing_off` for us (confirmed via
+                    // to finish it for us (confirmed via
                     // `iced_runtime`'s `Abortable` semantics, same
                     // reasoning as `embedding_completed`). Its other
                     // two callers (`on_dir_changed`,
                     // `on_cache_page_request`) immediately start a new
-                    // run and call `processing_on` right after, so
-                    // `processing_off` belongs here, not inside the
-                    // shared helper.
+                    // run right after, so returning to `Idle` belongs
+                    // here, not inside the shared helper.
                     self.abort_indexing();
-                    self.processing_off();
+                    let _ = self.cache_activity.finish();
+                    self.sync_aside_processing();
                     let reload = self.run_finished_reload();
-                    Task::batch([task, reload])
+                    let pending = self.start_pending_indexing();
+                    Task::batch([task, reload, pending])
                 }
             },
             cache_page::message::Message::Internal(_) => task,
@@ -403,7 +420,14 @@ impl App {
                 self.push_error_toast(t("toast.cache_prune_failed.title"), err);
             }
         }
-        self.cache_page.load_task().map(Message::CachePageMessage)
+        // T100 (handoff §6.3): a failed prune also returns to `Idle` and
+        // starts whatever indexing request was deferred while it ran -
+        // both endings of the prune reach this handler, so one place
+        // covers both (§7's deferral tests cover the delete side of the
+        // same pair; this is its prune counterpart).
+        let _ = self.cache_activity.finish();
+        let reload = self.cache_page.load_task().map(Message::CachePageMessage);
+        Task::batch([reload, self.start_pending_indexing()])
     }
 
     /// Task 039: the confirm dialog is already closed by the time this
@@ -421,6 +445,10 @@ impl App {
             ),
             Err(err) => self.push_error_toast(t("toast.cache_delete_failed.title"), err),
         }
+        // T100 (handoff §6.3/§14): a failed delete also returns to
+        // `Idle` and starts whatever indexing request was deferred
+        // while it ran (§7's deferral tests cover both endings).
+        let _ = self.cache_activity.finish();
         // T089 (RFC 048 §4): the Settings → File system tab's disk-space
         // figure and "Cache delete" enablement are read from state now,
         // not recomputed in `view()` on every redraw - this is one of
@@ -428,9 +456,10 @@ impl App {
         // at the Settings page via `handle_nav_to`, review 191, are the
         // other two), regardless of whether the delete succeeded, since
         // either outcome can change what is on disk.
-        Task::done(Message::SettingsDialogMessage(
+        let refresh = Task::done(Message::SettingsDialogMessage(
             settings_dialog::message::Message::RefreshFileSystemInfo,
-        ))
+        ));
+        Task::batch([refresh, self.start_pending_indexing()])
     }
 
     /// Switch to a new directory from the Explorer: update settings, rebuild
@@ -461,15 +490,21 @@ impl App {
         // so the old result is no longer wanted (RFC 047 S1: both the
         // thumbnail and embedding phases must stop, not only embedding).
         self.abort_indexing();
-        // Mark the run on the Cache page (RFC 004 ⏳ indicator).
-        self.cache_page.run_started(path);
-        self.processing_on();
-        Task::batch([Task::done(Message::CacheRequire(None)), task])
+        // T100 (handoff §6.2/§10): Explorer navigation is never refused -
+        // everything above already happened unconditionally. Only
+        // *indexing* the new folder can wait, while `Pruning`/`Deleting`
+        // is in progress.
+        let indexing_task = self.begin_or_defer_indexing_reuse(path);
+        Task::batch([indexing_task, task])
     }
 
-    /// Handle a Cache-page request to index `path`: validate, mark the
-    /// run, abort any in-flight task, and start the pipeline with an
-    /// explicit target — without touching the Explorer's selection.
+    /// Handle a Cache-page request to index `path`: validate, abort any
+    /// in-flight task, and start the pipeline with an explicit target -
+    /// without touching the Explorer's selection. Disabled on the Cache
+    /// page itself while `Pruning`/`Deleting` (handoff §6.2), but the
+    /// state guards the action too (handoff §6.4/§10) in case the
+    /// message arrives anyway: it defers like every other indexing
+    /// start, rather than being dropped.
     fn on_cache_page_request(&mut self, path: PathBuf) -> Task<Message> {
         if !path.is_dir() {
             self.push_error_toast(
@@ -479,13 +514,88 @@ impl App {
             return Task::none();
         }
 
-        let node = build_dir_node(&path, &self.settings);
-
         // Single-task rule: a new run replaces any in-flight one.
         self.abort_indexing();
-        self.cache_page.run_started(path);
-        self.processing_on();
-        Task::done(Message::CacheRequire(Some(node)))
+        self.begin_or_defer_indexing_explicit(path)
+    }
+
+    /// T100 (handoff §6.3): shared by Explorer folder selection and a
+    /// Settings change (`begin_or_defer_indexing_from_settings`) - both
+    /// already did everything else unconditionally (the folder is shown,
+    /// the setting is saved) before reaching here. `Idle`/`Indexing`
+    /// start at once via `CacheRequire(None)`, which re-derives the node
+    /// from `self.dir_node` - already rebuilt by the caller, so this
+    /// never walks the directory tree a second time.
+    /// `Pruning`/`Deleting` defer it instead of refusing it.
+    pub(super) fn begin_or_defer_indexing_reuse(&mut self, path: PathBuf) -> Task<Message> {
+        match self.cache_activity.begin_indexing(path.clone()) {
+            Ok(()) => {
+                // Mark the run on the Cache page (RFC 004 ⏳ indicator).
+                self.cache_page.run_started(path);
+                self.sync_aside_processing();
+                Task::done(Message::CacheRequire(None))
+            }
+            Err(ActivityRefused) => {
+                self.pending_indexing = Some(PendingIndexing::ReuseDirNode);
+                Task::none()
+            }
+        }
+    }
+
+    /// T100 (handoff §6.3): the Cache-page counterpart of
+    /// `begin_or_defer_indexing_reuse` - `path` is an explicit directory
+    /// independent of the Explorer's own selection, so it is rebuilt
+    /// fresh (the same `CacheRequire(Some(node))` shape this request
+    /// always used) rather than relying on `self.dir_node`.
+    fn begin_or_defer_indexing_explicit(&mut self, path: PathBuf) -> Task<Message> {
+        match self.cache_activity.begin_indexing(path.clone()) {
+            Ok(()) => {
+                self.cache_page.run_started(path.clone());
+                self.sync_aside_processing();
+                let node = build_dir_node(&path, &self.settings);
+                Task::done(Message::CacheRequire(Some(node)))
+            }
+            Err(ActivityRefused) => {
+                self.pending_indexing = Some(PendingIndexing::ExplicitPath(path));
+                Task::none()
+            }
+        }
+    }
+
+    /// T100 (handoff §6.3): called whenever `cache_activity` has just
+    /// returned to `Idle` - starts the one deferred indexing request, if
+    /// any ("the latest folder selected wins", §10: never a queue of
+    /// more than one request).
+    pub(super) fn start_pending_indexing(&mut self) -> Task<Message> {
+        match self.pending_indexing.take() {
+            None => Task::none(),
+            Some(PendingIndexing::ReuseDirNode) => {
+                let path = PathBuf::from(&self.settings.root_dir_path);
+                self.begin_or_defer_indexing_reuse(path)
+            }
+            Some(PendingIndexing::ExplicitPath(path)) => {
+                self.begin_or_defer_indexing_explicit(path)
+            }
+        }
+    }
+
+    /// T100 (handoff §2/§6.3): shared by `TargetMediaTypeChanged` and
+    /// `SubDirDepthLimitChanged` - the bug this task fixes was that the
+    /// Settings path called the old `processing_on()` directly, never
+    /// going through the shared transition (`run_started` was never
+    /// called, so the Cache page's own bookkeeping fell out of step with
+    /// what was actually running). Both now go through
+    /// `begin_or_defer_indexing_reuse`, the exact same transition
+    /// Explorer folder selection uses - except a run already in flight
+    /// is never restarted here (non-scope §5/known risk §14: a
+    /// mid-run Settings change does not restart the run already in
+    /// flight; unchanged by this task).
+    pub(super) fn begin_or_defer_indexing_from_settings(&mut self) -> Task<Message> {
+        if matches!(self.cache_activity, CacheActivity::Indexing { .. }) {
+            return Task::none();
+        }
+        let path = PathBuf::from(&self.settings.root_dir_path);
+        self.begin_or_defer_indexing_reuse(path)
     }
 
     /// RFC 047 S1/S3.2/S3.4: stop whichever indexing phase (thumbnail or
@@ -508,10 +618,12 @@ impl App {
         self.header.set_similar_pairs_available(false);
     }
 
-    /// At the end of an indexing run: clear the ⏳ marker and reload
-    /// the Cache page table when it has been visited at least once.
+    /// At the end of an indexing run: reload the Cache page table when
+    /// it has been visited at least once. T100: the ⏳ marker itself is
+    /// now derived straight from `App::cache_activity` (passed into
+    /// `CachePage::view`), not a flag this page clears - there is
+    /// nothing left to clear here.
     pub(super) fn run_finished_reload(&mut self) -> Task<Message> {
-        self.cache_page.run_finished();
         if self.cache_page.is_loaded() {
             self.cache_page.load_task().map(Message::CachePageMessage)
         } else {

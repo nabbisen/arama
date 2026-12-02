@@ -42,6 +42,9 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 - **The setup screen, the file-system settings and the footer no longer query
   the disk on every redraw.**
+- ***Cache delete* now waits for indexing and pruning: it is disabled while
+  either runs, and says why. A folder chosen while the cache is being deleted
+  starts indexing when the deletion finishes.**
 
 ---
 

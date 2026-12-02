@@ -4,15 +4,23 @@ use iced::{
     widget::{column, container, row, scrollable, text},
 };
 
-use super::{SettingsDialog, Tab, message::Message};
+use super::{CacheActivityBlocker, SettingsDialog, Tab, message::Message};
 
 impl SettingsDialog {
-    pub fn view(&self) -> Element<'_, Message> {
+    /// `cache_delete_blocker` is supplied by the caller (`App`) every
+    /// frame, derived from its own `CacheActivity` - `None` means
+    /// `Idle` (T100, handoff §11). Only the File system tab needs it.
+    pub fn view(&self, cache_delete_blocker: Option<CacheActivityBlocker>) -> Element<'_, Message> {
         let tokens = arama_theme::tokens();
         let tab_menus = Tab::all().iter().fold(row![].spacing(5), |acc, x| {
-            let menu = snora::design::control(&tokens, text(x.label()))
+            let mut menu = snora::design::control(&tokens, text(x.label()))
                 .style(arama_theme::primary)
                 .on_press(Message::TabSelect(x.to_owned()));
+            // T100 (RFC 054 §3.3, handoff §6.6): a stable id only on the
+            // one tab button anything outside this dialog refocuses to.
+            if let Some(id) = x.button_id() {
+                menu = menu.id(id);
+            }
             acc.push(menu)
         });
 
@@ -24,7 +32,7 @@ impl SettingsDialog {
             Tab::Ai => self.ai_settings.view().map(Message::AiSettingsTabMessage),
             Tab::FileSystem => self
                 .file_system_settings
-                .view()
+                .view(cache_delete_blocker)
                 .map(Message::FileSystemSettingsTabMessage),
             Tab::About => self.about.view().map(Message::AboutTabMessage),
         };

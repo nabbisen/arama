@@ -37,10 +37,10 @@ impl CachePage {
                     }
                 }
                 Internal::PrunePressed => match parse_mib_target(&self.prune_target_input) {
-                    Some(max_bytes) => {
-                        self.prune_busy = true;
-                        Task::done(Message::Event(Event::PruneRequest(max_bytes)))
-                    }
+                    // T100: whether a prune may actually start is the
+                    // app's `CacheActivity` to decide (and to re-check,
+                    // handoff §6.4) - this page only emits the request.
+                    Some(max_bytes) => Task::done(Message::Event(Event::PruneRequest(max_bytes))),
                     None => Task::none(),
                 },
                 Internal::RowsLoaded(Ok(load)) => {

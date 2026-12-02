@@ -355,6 +355,91 @@ fn ffmpeg_filesystem_unavailable_keys_resolve_and_stay_distinct_in_both_locales(
     assert_eq!(en::get("settings.ai.ffmpeg_filesystem_unavailable"), None);
 }
 
+/// T100 (RFC 055 §6 Q5): every new key this task adds, resolved in
+/// both locales - the disabled-*Cache delete*-button reasons, the
+/// deferred-indexing waiting lines, and the four activity names the
+/// refusal toasts substitute in.
+#[test]
+fn task_100_new_keys_resolve_to_real_text_in_both_locales() {
+    for key in [
+        "settings.fs.cache_delete_disabled.indexing",
+        "settings.fs.cache_delete_disabled.pruning",
+        "cache.waiting_for_indexing.after_delete",
+        "cache.waiting_for_indexing.after_prune",
+        "toast.cache_delete_refused.title",
+        "toast.cache_prune_refused.title",
+        "activity.idle",
+        "activity.indexing",
+        "activity.pruning",
+        "activity.deleting",
+    ] {
+        for get in [en::get, ja::get] {
+            let resolved = get(key).unwrap_or_else(|| panic!("{key} must exist"));
+            assert_ne!(
+                resolved, key,
+                "{key} must resolve to translated text, not the raw key"
+            );
+            assert!(!resolved.is_empty());
+        }
+    }
+}
+
+/// T100 §6.5: the refusal toast's exact wording - "The cache was not
+/// deleted: indexing started first." - built by substituting
+/// `activity.indexing`'s own name into `toast.cache_delete_refused.body`,
+/// the same way `App::push_cache_activity_refused_toast` builds it for
+/// real. Checked in English exactly (the handoff gives this precise
+/// sentence); Japanese is checked for the substituted value surviving
+/// without a stray placeholder, same convention as
+/// `t_with_substitutes_named_placeholders_and_leaves_none_behind` above.
+#[test]
+fn task_100_cache_delete_refused_body_substitutes_to_the_exact_specified_sentence() {
+    set_locale(Locale::En);
+    let activity = t("activity.indexing");
+    let body = t_with(
+        "toast.cache_delete_refused.body",
+        &[("{activity}", &activity)],
+    );
+    assert_eq!(
+        body, "The cache was not deleted: indexing started first.",
+        "handoff §6.5's exact required sentence"
+    );
+
+    set_locale(Locale::Ja);
+    let activity = t("activity.pruning");
+    let body = t_with(
+        "toast.cache_prune_refused.body",
+        &[("{activity}", &activity)],
+    );
+    assert!(body.contains(&activity), "{body}");
+    assert!(!body.contains('{'), "{body}");
+    set_locale(Locale::En);
+}
+
+/// T100 §6.5: the Confirm body keeps its existing "Your original files
+/// are not affected." sentence and gains "AI models are kept." - true
+/// because models live under `local_dir()`, and the delete empties only
+/// `cache_dir()` (handoff §6.5's own justification).
+#[test]
+fn task_100_confirm_cache_delete_body_mentions_models_are_kept_in_both_locales() {
+    set_locale(Locale::En);
+    let body = t("confirm.cache_delete.body");
+    assert!(
+        body.contains("Your original files are not affected."),
+        "{body}"
+    );
+    assert!(body.contains("AI models are kept."), "{body}");
+
+    set_locale(Locale::Ja);
+    let body = t("confirm.cache_delete.body");
+    assert!(!body.is_empty());
+    assert!(
+        body.contains("AI") || body.contains("モデル"),
+        "the Japanese body must mention the models being kept too: {body}"
+    );
+    set_locale(Locale::En);
+}
+
 #[test]
 fn ffmpeg_guidance_is_external_platform_neutral_and_has_no_managed_keys() {
     for get in [en::get, ja::get] {

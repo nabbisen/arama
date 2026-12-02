@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use arama_i18n::{set_locale, t};
 use arama_ui_layout::{aside, footer, header};
 use arama_ui_main::{components::gallery::image_cell, views::gallery};
@@ -8,7 +10,7 @@ use iced::Task;
 use iced::widget::operation;
 
 use super::super::{
-    App, Dialog,
+    ActivityRefused, App, Dialog,
     message::{FfmpegRequestIntent, Message},
     setup_became_complete, setup_complete,
 };
@@ -57,8 +59,13 @@ impl App {
             Task::none()
         };
         if setup_became_complete(was_ready, self.setup.finished, self.setup.ready()) {
-            self.processing_on();
-            Task::batch([task, refresh_task, Task::done(Message::CacheRequire(None))])
+            // T100: nothing else can be `Pruning`/`Deleting` this early
+            // (setup has not even finished until now), so this always
+            // starts at once in practice - routed through the same
+            // guarded transition regardless, rather than assuming it.
+            let path = PathBuf::from(&self.settings.root_dir_path);
+            let indexing_task = self.begin_or_defer_indexing_reuse(path);
+            Task::batch([task, refresh_task, indexing_task])
         } else {
             Task::batch([task, refresh_task])
         }
@@ -357,23 +364,23 @@ impl App {
                 self.settings.target_media_type = x;
                 self.save_settings();
 
-                return if self.processing {
-                    task
-                } else {
-                    self.processing_on();
-                    Task::batch([task, Task::done(Message::CacheRequire(None))])
-                };
+                // T100 (handoff §2/§6.3): this used to call
+                // `processing_on()` directly, which never went through
+                // `run_started` - the bug the handoff names. Now goes
+                // through the same guarded transition Explorer folder
+                // selection uses (`begin_or_defer_indexing_from_settings`),
+                // which also defers while `Pruning`/`Deleting` instead of
+                // silently doing nothing.
+                let indexing_task = self.begin_or_defer_indexing_from_settings();
+                return Task::batch([task, indexing_task]);
             }
             settings_dialog::message::Message::SubDirDepthLimitChanged(x) => {
                 self.settings.sub_dir_depth_limit = x;
                 self.save_settings();
 
-                return if self.processing {
-                    task
-                } else {
-                    self.processing_on();
-                    Task::batch([task, Task::done(Message::CacheRequire(None))])
-                };
+                // T100: same fix as `TargetMediaTypeChanged` above.
+                let indexing_task = self.begin_or_defer_indexing_from_settings();
+                return Task::batch([task, indexing_task]);
             }
             settings_dialog::message::Message::SimilarityThresholdChanged(v) => {
                 self.settings.similarity_threshold = v;
@@ -409,19 +416,49 @@ impl App {
 
     /// Task 039: the confirm dialog only ever reports `Confirm`/`Cancel` -
     /// both close it; `Confirm` additionally starts the delete.
+    ///
+    /// T100 (handoff §6.4/§6.6): `Confirm` re-checks `cache_activity` at
+    /// the moment it fires, not only at the moment the dialog opened -
+    /// something else (only Explorer navigation can, since it is never
+    /// refused) may have started indexing while the dialog was open. A
+    /// refusal here pushes a toast instead of silently doing nothing.
+    ///
+    /// Focus: T086 (RFC 054 §3.3) always refocused *Cache delete*, the
+    /// control that opened this dialog - correct when the button stayed
+    /// enabled afterward, which was always true before this task. Now it
+    /// is not: after `Confirm`, whether it started a real delete or was
+    /// refused, the button ends up disabled either way, and a disabled
+    /// control is not a Tab stop at all (confirmed against this crate's
+    /// own `tab_order` probe) - `operation::focus` on its id then finds
+    /// nothing and focus is simply lost. `Cancel` leaves `cache_activity`
+    /// untouched (`Idle`), so the button stays enabled and today's
+    /// refocus still lands correctly there; only `Confirm`'s refocus
+    /// target moves, to the File system tab's own button (§6.6).
     pub(super) fn handle_confirm_dialog_message(
         &mut self,
         message: confirm_dialog::message::Message,
     ) -> Task<Message> {
         self.dialog = None;
-        // T086 (RFC 054 §3.3): focus returns to the control that opened
-        // it - today Confirm is only ever opened from *Cache delete*
-        // (handoff §2's note).
-        let refocus = operation::focus(settings_dialog::FileSystemSettings::CACHE_DELETE_BUTTON_ID);
-        let action = match message {
-            confirm_dialog::message::Message::Cancel => Task::none(),
-            confirm_dialog::message::Message::Confirm => super::cache::delete_cache_task(),
+        let (action, refocus_id) = match message {
+            confirm_dialog::message::Message::Cancel => (
+                Task::none(),
+                settings_dialog::FileSystemSettings::CACHE_DELETE_BUTTON_ID,
+            ),
+            confirm_dialog::message::Message::Confirm => {
+                let action = match self.cache_activity.begin_deleting() {
+                    Ok(()) => super::cache::delete_cache_task(),
+                    Err(ActivityRefused) => {
+                        self.push_cache_activity_refused_toast(
+                            "toast.cache_delete_refused.title",
+                            "toast.cache_delete_refused.body",
+                        );
+                        Task::none()
+                    }
+                };
+                (action, settings_dialog::Tab::FILE_SYSTEM_TAB_BUTTON_ID)
+            }
         };
+        let refocus = operation::focus(refocus_id);
         Task::batch([refocus, action])
     }
 }

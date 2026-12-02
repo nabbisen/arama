@@ -70,6 +70,12 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         // Settings — File system tab
         "settings.fs.cache_delete" => "Cache delete",
         "settings.fs.disk_unavailable" => "Disk space unavailable",
+        // T100 (RFC 055 §6 Q5): the reason line shown under the
+        // disabled "Cache delete" button.
+        "settings.fs.cache_delete_disabled.indexing" => {
+            "Indexing is running. Stop it, or wait for it to finish, to delete the cache."
+        }
+        "settings.fs.cache_delete_disabled.pruning" => "Pruning is running.",
 
         // Confirm dialog (Task 039) - generic across whatever destructive
         // action opens it; "confirm.cancel" in particular is shared by
@@ -77,7 +83,7 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "confirm.cancel" => "Cancel",
         "confirm.cache_delete.title" => "Delete cache?",
         "confirm.cache_delete.body" => {
-            "This permanently deletes all cached thumbnails and index data. Your original files are not affected. This cannot be undone."
+            "This permanently deletes all cached thumbnails and index data. Your original files are not affected. AI models are kept. This cannot be undone."
         }
         "confirm.cache_delete.confirm" => "Delete",
 
@@ -122,6 +128,13 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "cache.time.months" => "months",
         "cache.time.year" => "year",
         "cache.time.years" => "years",
+        // T100 (RFC 055 §6 Q5): shown while an indexing request is
+        // deferred - the cache is currently being pruned/deleted, and
+        // this run will start once that finishes.
+        "cache.waiting_for_indexing.after_delete" => {
+            "Waiting for the cache to finish being deleted."
+        }
+        "cache.waiting_for_indexing.after_prune" => "Waiting for the cache to finish being pruned.",
 
         // Aside tree toggle
         "aside.toggle.open" => "Open folder tree",
@@ -318,6 +331,17 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "toast.cache_delete_complete.title" => "Cache deleted",
         "toast.cache_delete_complete.body" => "All cached thumbnails and index data were removed.",
         "toast.cache_delete_failed.title" => "Cache delete failed",
+        // T100 (RFC 055 §6 Q5, handoff §6.4): the state itself refused
+        // the request, not only the (disabled) button - `{activity}`
+        // names whichever one actually got there first.
+        "toast.cache_delete_refused.title" => "Cache not deleted",
+        "toast.cache_delete_refused.body" => "The cache was not deleted: {activity} started first.",
+        "toast.cache_prune_refused.title" => "Cache not pruned",
+        "toast.cache_prune_refused.body" => "The cache was not pruned: {activity} started first.",
+        "activity.idle" => "idle",
+        "activity.indexing" => "indexing",
+        "activity.pruning" => "pruning",
+        "activity.deleting" => "deleting",
         "toast.invalid_directory.title" => "Invalid directory",
         "toast.invalid_directory.body" => "Not an existing directory",
 

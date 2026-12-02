@@ -4,7 +4,7 @@
 //! size, newest cached-at timestamp), with substring filtering,
 //! per-row clearing, and a form to cache an arbitrary directory.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use arama_cache::{
     CacheConfig, CacheFootprint, CacheMaintenance, CachePruneReport, DbLocation, DirCacheSummary,
@@ -17,7 +17,15 @@ pub mod message;
 mod update;
 mod view;
 
+#[cfg(test)]
+#[path = "cache_page/t100_cache_activity_tests.rs"]
+mod t100_cache_activity_tests;
+
 use message::{Internal, Message};
+// T100 (handoff §6.3): the caller (`App`) picks which reason to show
+// while a deferred indexing request waits - re-exported so it can name
+// the type without reaching into this page's private `view` submodule.
+pub use view::PendingIndexingReason;
 
 /// One table row: per-directory aggregate, image + video merged.
 #[derive(Debug, Clone)]
@@ -56,12 +64,8 @@ pub struct CachePage {
     load_error: Option<String>,
     /// Result of the most recent prune operation.
     last_prune_report: Option<CachePruneReport>,
-    /// Directory of the active caching run, when one is in flight.
-    active_run: Option<PathBuf>,
     /// True while a table reload is in flight.
     busy: bool,
-    /// True while a manual prune operation is in flight.
-    prune_busy: bool,
     /// True once the page has loaded at least once; reload hooks in the
     /// app only fire after the first visit.
     loaded: bool,
@@ -78,9 +82,11 @@ impl CachePage {
     }
 
     /// Mark the start of a caching run for `dir` (drives the ⏳ row
-    /// indicator and disables clear/cache buttons). A placeholder row
-    /// is inserted when the directory has no entries yet so it appears
-    /// in the table immediately.
+    /// indicator, §6.1's `App::CacheActivity` is what actually gates the
+    /// clear/cache buttons - this page no longer keeps its own copy of
+    /// "what is running", T100). A placeholder row is inserted when the
+    /// directory has no entries yet so it appears in the table
+    /// immediately.
     pub fn run_started(&mut self, dir: PathBuf) {
         let canonical = dir.canonicalize().unwrap_or(dir);
         let key = canonical.to_string_lossy().into_owned();
@@ -95,21 +101,40 @@ impl CachePage {
                 },
             );
         }
-        self.active_run = Some(canonical);
     }
 
-    /// Mark the end of the active caching run (if any).
-    pub fn run_finished(&mut self) {
-        self.active_run = None;
+    /// Whether `run_started` has already inserted a placeholder row for
+    /// `dir_path` - a test seam (T100) confirming the Cache page's own
+    /// bookkeeping actually ran, not only that `App::CacheActivity`
+    /// changed (the two used to be set in separate places that could
+    /// fall out of step - handoff §2's own bug).
+    pub fn has_row_for(&self, dir_path: &str) -> bool {
+        self.rows.iter().any(|r| r.dir_path == dir_path)
     }
 
     pub fn prune_finished(&mut self, report: Option<CachePruneReport>) {
-        self.prune_busy = false;
         self.last_prune_report = report;
     }
 
     pub fn is_loaded(&self) -> bool {
         self.loaded
+    }
+
+    /// T100 (handoff §6.2): whether "Cache this dir" (and each row's own
+    /// re-index, the same control) may be pressed right now - exactly
+    /// the condition `view()` uses for its `on_press_maybe`. `idle`/
+    /// `indexing_path` are the same values `view()` receives, derived
+    /// from `App::CacheActivity` - enabled while `Idle` or already
+    /// `Indexing` (replaces the run), disabled only while
+    /// `Pruning`/`Deleting`.
+    pub fn cache_this_dir_enabled(idle: bool, indexing_path: Option<&Path>) -> bool {
+        idle || indexing_path.is_some()
+    }
+
+    /// T100 (handoff §6.2): whether Prune may be pressed right now -
+    /// enabled only while `Idle` and the one-off byte target parses.
+    pub fn prune_enabled(&self, idle: bool) -> bool {
+        idle && parse_mib_target(&self.prune_target_input).is_some()
     }
 }
 
