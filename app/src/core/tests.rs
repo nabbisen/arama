@@ -1522,6 +1522,8 @@ mod cache_activity;
 mod confirm_rechecks_the_activity;
 #[path = "tests/deferred_indexing.rs"]
 mod deferred_indexing;
+#[path = "tests/enter_key_activation.rs"]
+mod enter_key_activation;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
