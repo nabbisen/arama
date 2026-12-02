@@ -177,6 +177,7 @@ it has no handoff.
 | T091 | [Flathub readiness in arama's own repository](./T091-flathub-readiness-in-arama-handoff.md) | RFC 051 §0, §3, §5 | 2026-11-30 |
 | T092 | [Tests in their own files](./T092-tests-in-their-own-files-handoff.md) | owner's rules file, *Testing Guidelines* | 2026-11-30 |
 | T093 | [Keyboard input that reaches the app under test, and T086's walk](./T093-keyboard-input-into-the-gui-session-handoff.md) | RFC 054 §6; review 196 | 2026-12-01 |
+| T094 | [Dependency licences, banned crates and sources checked in CI](./T094-dependency-licences-checked-handoff.md) | owner's licence policy (2026-12-02) | 2026-12-02 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
 the working copy's `.git-exclude/tasks/dev-team/` — numbered `001`–`047`, then
