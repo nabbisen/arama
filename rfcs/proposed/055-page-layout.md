@@ -40,7 +40,7 @@ The result, seen in the 2026-12-01 real-window captures (Light, English,
 | 3 | Settings | Language, Theme and Text size choices each start at a different x | each row is `row![label, group]`, with no label column |
 | 4 | Settings | the similarity value reads "0.8" (it is 0.86) | the row is wider than the 600 px box |
 | 5 | Settings → File system | "1816.3 GB/3722.0 GB", with no label, then a red button | no label, and no grouping |
-| 6 | Explorer | the folder field and *Similarity pairs* start at one x; the filter, the path line and the gallery at another | the aside toggle sits in the header row and pushes it right |
+| 6 | Explorer | the folder field and *Similarity pairs* start at one x; the filter, the path line and the gallery at another | the header row has no page margin; the row under it has 20 px (`app/src/core/view.rs`) |
 | 7 | Explorer | the folder path appears twice (in the field, and as a line under the filter) | two views each show it |
 | 8 | Explorer | the gallery stops at about 60% of the width, leaving a ragged band | fixed thumbnail columns, aligned to the start |
 | 9 | every page | the footer cuts the path mid-word ("…/red-squa") with no ellipsis, flush against *Thumbnail size* | `Wrapping::None` with no ellipsis |
@@ -51,6 +51,9 @@ The result, seen in the 2026-12-01 real-window captures (Light, English,
 | 14 | side rail | "Explorer" and "Settings" touch the edges of the active item's fill | label width against the item's fill (to measure: arama's or snora's) |
 | 15 | every page | the vertical gaps between rows differ from row to row | see the 12 values above |
 | 16 | Settings, Cache | the cache is managed in two places; *Cache delete* does not say what it deletes | the controls grew where they were first needed |
+| 18 | Explorer | at large sizes the thumbnails are blurred | stored at 224 px; drawn at up to 384 × 1.2 |
+| 19 | Settings | *Cache delete* can run while indexing writes to the cache | no guard, unlike *Prune* |
+| 20 | Settings | the disk figure is for the models' disk, without saying so | measured at `local_dir()`, not the cache |
 | 17 | Settings, Cache | "Sub dir depth", "Cache this dir" | abbreviations in the labels |
 
 None of this is a single bug. Fixing #1 alone, or #6 alone, leaves the next
@@ -289,29 +292,71 @@ theme × window size headlessly on every CI run:
 
 ## 6. Questions for the owner
 
+The owner *almost* accepted all five (2026-12-02) and asked for one more careful
+review against the two principles. Each answer below was checked against the
+code; **"Found"** marks what that check changed.
+
 - **Q1. The reading width for forms (Settings).**
-  - Recommended: **a width that scales with the text size**, about 45 times the
-    body text size: 720 logical px at Default, and wider at Large and Larger.
-    It starts at the margin, not centred.
-  - A fixed 720 px would make Larger text wrap sooner. A user who chose larger
-    text would get worse line lengths: the opposite of what they asked for.
+  - Recommended: **45 times the body text size**: 720 logical px at Default
+    (body 16 px), and wider at Large and Larger. It starts at the margin, not
+    centred. A fixed 720 px would make Larger text wrap sooner. A user who
+    chose larger text would get worse line lengths: the opposite of what they
+    asked for.
+  - **Found: the label column must be measured, not guessed.** Its width is
+    the widest label, measured during layout in the current language and text
+    size. iced 0.14's `table` already does this for a `Shrink` column. T095
+    uses it, or a small form widget with the same two-pass layout if `table`
+    cannot drop its header row while keeping Tab order. There is no number in
+    the code.
+  - **Found: the narrow case.** At the minimum window (760 × 520), with Larger
+    text in Japanese, the label column and the controls may not fit side by
+    side. Then **each label goes above its control** (one column), decided by
+    the measured widths, not by a window-size breakpoint. Nothing is clipped,
+    and nothing scrolls sideways.
   - Alternative: no maximum, so forms fill the width.
 - **Q2. The gallery's grid.**
   - Recommended: **as many columns as fit at the slider's size; then the cells
-    widen to share the leftover**, so the grid reaches both margins.
+    widen to share the leftover, by at most a third**, so the grid reaches both
+    margins whenever three or more columns fit.
+    - When fewer fit (a narrow window at the largest size), the cells stop at
+      a third larger and the rest stays at the end. A thumbnail twice the size
+      the user set would not be what the slider says.
     - Gaps stay one token.
-    - A cell grows by less than one column's worth, so the thumbnails stay
-      close to the size the slider sets. That slider value becomes the smallest
-      size; say so in its label or tooltip.
+    - The slider then means "at least this size, and at most a third more".
+  - **Found: the thumbnails are already too small.** Thumbnails are stored at
+    224 px (`crates/cache/src/core/thumbnail.rs`), but the slider goes up to
+    384 (`env/src/media.rs`), and this display's scale is 1.2. A thumbnail at
+    the largest size is drawn about twice its stored size today, and blurred.
+    Widening the cells would make that worse. So:
+    - thumbnails are stored large enough for the largest cell at a 2× display
+      (384 × 4⁄3 × 2 ≈ 1024 is too much on disk; **512 px** covers 1.0–1.33×
+      displays at every size and 2× up to the default size). The exact
+      figure is measured in T097 against disk use per 10,000 files, and
+      reported;
+    - the constant's comment ("Standard CLIP model input size") is wrong and
+      is corrected. The thumbnail is display-only; CLIP reads the original,
+      so similarity results are unaffected;
+    - thumbnails made at the old size are regenerated by the cache's own
+      versioning, not by asking the user to delete the cache.
   - **Not recommended**, though the first draft proposed it: sharing the
     leftover *between the gaps*. With three pictures in a folder, they would be
-    pushed to the far edges with wide gaps. Gaps would also jump as the window
+    pushed to the far edges with wide gaps, and gaps would jump as the window
     is resized.
   - Alternative: (b) the leftover stays at the end, as today. Plainest, but it
     leaves the ragged band the owner noticed.
 - **Q3. The aside toggle.**
   - Recommended: **the toolbar row's first item, at the margin, in the same
     place open or closed** (§2, principle 10).
+  - **Found: the code already does this.** The toggle is the first item of a
+    header row that spans both the aside and the gallery
+    (`app/src/core/view.rs`), so it never moves. **#6's real cause** is that
+    the header row has no page margin, while the row under it has 20 px. The
+    shared margin (§2) fixes #6; the toggle stays where it is.
+  - **Found: its "open" state looks like an action.** When the aside is open,
+    the toggle is drawn in the filled primary style: the same look as
+    *Folder*, the page's main action. A user reads it as "press me", not "this
+    is on". It takes the **selected** look the rail uses for the current page
+    (principle 5). Its tooltip's words ("Show folders" / "Hide folders") stay.
   - **Not recommended**, though the first draft proposed it: at the aside's
     edge when it is open, and in the rail's column when it is closed. A control
     that moves when it is used makes the user search for it again.
@@ -319,11 +364,43 @@ theme × window size headlessly on every CI run:
   - Recommended: **yes.** This changes the control T086 just introduced. Its
     behaviour on the arrow keys is exactly what confuses, so the RFC changes it
     rather than keeping it out of loyalty to the last task.
+  - **Found: it does not cost keyboard reach** (RFC 054).
+    - snora 0.65's `select` is one Tab stop. Enter, Space or ↓ opens it; ↓ ↑
+      Home End move inside; Enter chooses; Escape closes; focus returns to it.
+    - The arrows inside need `snora::render`, which arama's view already uses.
+    - Nothing is applied until Enter or a click chooses.
+    - The tab-stop inventory for General changes by one (two radios become one
+      select). The test's count is updated with a reason, not loosened.
+  - **Each language is named in itself** (English, 日本語) and never translated,
+    so a user can always find their own language, whatever the interface is
+    showing.
+  - No separate *Apply* button. Choosing is the confirmation; a second step
+    would be one more thing to miss.
   - Alternative: keep the radio group.
 - **Q5. The cache in one place** (§3.1).
   - Recommended: **move *Cache delete* and the disk figure to the Cache page**,
-    rename it "Delete all cached data…", and remove the File system tab if it
-    is left empty.
+    rename it "Delete all cached data…", and remove the File system tab, which
+    then has nothing left.
+  - **Found: the disk figure is for a different folder.** It measures the disk
+    holding the **models** folder (`local_dir()`, e.g. `~/.local/share/arama`),
+    not the cache (`cache_dir()`, e.g. `~/.cache/arama`). These can be on
+    different disks. Beside the cache footprint it would be mislabelled. So on
+    the Cache page it **measures the cache folder's disk** and says so: "Free
+    on the cache's disk: 1,816.3 GB of 3,722.0 GB". The models' disk stays
+    where it is used: Setup, before a download.
+  - **Found: delete is not guarded while indexing runs.** *Prune* is disabled
+    while a run is active; *Cache delete* is not. Deleting the index while the
+    indexer writes to it can lose or corrupt that run's work. On the Cache
+    page, delete takes the **same guard as Prune**. While indexing runs, it is
+    disabled and the page says why. This is a safety fix, not layout, but the
+    move is where it belongs.
+  - **Checked: what it deletes.** It empties the cache folder only: the
+    thumbnails and the index. The models are elsewhere and are kept, and the
+    user's pictures and videos are never touched. The section's sentence and
+    the Confirm dialog both say all three. The Confirm dialog already says
+    "Your original files are not affected"; "AI models are kept" is added.
+  - The Confirm dialog's focus return, today hard-wired to the Settings
+    button's id, moves with the button.
   - Alternative: keep them in Settings, but label them.
 
 ## 7. Tasks (0.45.0; each needs its own banner)
@@ -331,9 +408,10 @@ theme × window size headlessly on every CI run:
 | Task | Content | Depends on |
 |---|---|---|
 | T095 | `arama_theme::space`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures | RFC accepted |
-| T096 | Settings (§3.1): the tab bar, the form, Language as a select, the cache controls moved out (Q5), plain labels | T095 |
-| T097 | Explorer and the footer (§3.2, §2): the toolbar, the aside toggle, the gallery grid, the path with "…" | T095 |
-| T098 | Cache, Setup and the dialogs (§3.3, §3.4); the rail measurement (§3.5); plurals (#11) | T095 |
+| T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
+| T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
+| T098 | Cache, Setup and the dialogs (§3.3, §3.4); **the whole cache move in one change** (Q5: out of Settings, into Cache, the File system tab removed, the cache's own disk figure); the rail measurement (§3.5); plurals (#11) | T095, T100 |
+| T100 | **Not layout; proposed for 0.44.0:** *Cache delete* disabled while indexing runs, with the reason shown, as *Prune* already is (Q5, #19). Where the button is today | — |
 | T099 | The 0.45.0 release candidate: §5.6's captures, the store screenshots, and the metainfo URLs pinned to the tag | T096–T098 |
 
 T095's matrix assertions start with each of today's failures recorded by name.
@@ -345,6 +423,10 @@ Each later task removes its own entries.
   not a hope.
 
 From then on, a new failure turns CI red.
+
+**T100 is a safety fix and should not wait for the layout release.** It is
+small, touches the button where it is today, and T098 then moves the guarded
+button. The owner decides whether it joins 0.44.0.
 
 **T097 runs after T087** (0.44.0). Both touch the gallery: T087 adds the
 arrow-key moves, and T097 the grid they move through. The shared geometry
@@ -388,4 +470,14 @@ principles. Each change, with the principle it answers:
 | Cache controls (Q5) | *Cache delete* labelled where it is | moved to the Cache page, named for what it deletes | users not confused: one place for one job, and a destructive action that says what it removes |
 | Labels (#17) | not covered | plain words, no abbreviations | users not confused |
 | Captures (§7) | before and after, for the store | neutral fixture path; no name, home path or e-mail in anything published | safe and secure: the owner's privacy rule |
+
+### Second review (2026-12-02): the five answers checked against the code
+
+| Answer | Found | Change | Principle |
+|---|---|---|---|
+| Q1 | the label column had no way to be measured | measured in layout (iced `table`'s two-pass), never a number; labels stack above controls when both cannot fit | robust: correct in every language and text size |
+| Q2 | thumbnails stored at 224 px, drawn up to ~460 physical px | store them at a measured size (about 512); regenerate through the cache's versioning; growth capped at a third | finally clean: fix the cause, not hide it; the slider keeps its meaning |
+| Q3 | the toggle already never moves; #6 was the missing margin | keep it; give its "on" state the selected look, not the primary-action look | users not confused: on is not "press me" |
+| Q4 | — | confirmed keyboard-operable through `snora::render`; languages named in themselves; no Apply step | users not confused; RFC 054 kept |
+| Q5 | the disk figure is the models' disk; delete has no indexing guard | measure the cache's own disk and say so; same guard as Prune; Confirm names what is kept | safe: no index lost mid-run; users not confused: a number says what it measures |
 
