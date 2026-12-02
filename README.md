@@ -117,6 +117,9 @@ per-platform detail.
   **0.86** cosine similarity (dot product of unit-norm CLIP vectors).
 - **Supported formats.** Images: `png jpg jpeg webp gif bmp`.
   Videos: `mp4`.
+- **Dependencies checked on every change.** The dependencies and their
+  licences are checked with [`cargo-audit`](./.github/workflows/audit.yaml)
+  and [`cargo-deny`](./.github/workflows/deny.yaml) on every change.
 
 ---
 

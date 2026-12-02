@@ -104,15 +104,17 @@ The `MSRV` GitHub Actions workflow (`.github/workflows/msrv.yaml`) installs
 the exact declared `[workspace.package].rust-version` toolchain — not
 `stable` or another floating channel — and runs `cargo check --workspace
 --locked` and `cargo test --workspace --locked` on it. It triggers on every
-push and pull request against `main`.
+push and pull request against `main`, alongside the `Audit`
+(`.github/workflows/audit.yaml`) and `Deny` (`.github/workflows/deny.yaml`)
+workflows, which check the dependency graph's security advisories and its
+licences/banned-crates/sources respectively.
 
-This is the only CI job in the repository. It exists to keep the declared
-baseline (above) true by construction rather than by memory: a
-`rust-version` with no automated check is a claim that can silently drift
-out of date as dependencies are bumped. It is intentionally narrow —
-formatting, Clippy, `cargo audit`, feature-matrix, and cross-target
-verification remain manual, run locally before opening a pull request, as
-described above and in the [release process](./release.md).
+MSRV verification exists to keep the declared baseline (above) true by
+construction rather than by memory: a `rust-version` with no automated
+check is a claim that can silently drift out of date as dependencies are
+bumped. It is intentionally narrow — formatting, Clippy, feature-matrix,
+and cross-target verification remain manual, run locally before opening a
+pull request, as described above and in the [release process](./release.md).
 
 ## Workspace version bumps
 

@@ -26,6 +26,7 @@ cargo check --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo audit --deny warnings
+cargo deny --locked check licenses bans sources
 ```
 
 This is the default CPU release gate. `cargo clippy --workspace
@@ -40,6 +41,13 @@ revisit condition in `rfcs/notes/audit-warning-burn-down.md` (RFC 049 §3), and
 run `bash .github/workflows/scripts/detect-retirable-ignores.sh` to check
 whether an update has already made one unnecessary (RFC 049 §4) and that the
 ignore list and the ledger are still in sync by identity (RFC 049 §8).
+
+`cargo deny check licenses bans sources` matches the `Deny` workflow and the
+owner's licence policy in `deny.toml`: a dependency whose only licence choice
+is GPL/LGPL, an unknown registry/git source, or a banned wildcard version
+fails the gate. Unlike `cargo audit`, it has no ignore list to keep in sync —
+a real failure here means either the policy or the dependency needs to
+change, not an exception.
 
 For releases that include UI, setup, cache, first-run, or recoverable-error
 changes, also consider the manual release smoke checklist in

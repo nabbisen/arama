@@ -1,0 +1,64 @@
+name: Deny
+
+# Task 094 (owner's licence policy, 2026-12-02): "Our app stays at
+# Apache-2.0. MPL-2.0 can be accepted. However, GPL and LGPL never." This
+# job runs `cargo deny check licenses bans sources` against `deny.toml` on
+# every push and pull request, so a dependency whose only licence choice is
+# GPL/LGPL - or an unknown registry/git source, or a banned wildcard
+# version - fails CI instead of depending on someone remembering to check
+# by hand.
+#
+# Deliberately NOT `check advisories`: `cargo-audit`/`audit.yaml` already
+# gates security advisories (RFC 049), with its own ignore ledger in
+# `.cargo/audit.toml` and `rfcs/notes/audit-warning-burn-down.md`. Adding
+# advisories here would mean a second, competing ignore mechanism for the
+# same kind of finding - one gate, one ledger, for advisories.
+#
+# Deliberately a separate workflow from clippy.yaml/docs.yaml/fmt.yaml, for
+# the same reason audit.yaml's header gives: this checks the dependency
+# graph against policy/metadata, not this repository's own code - a
+# failure here can happen with no arama change at all.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Registry/git caching only, same rationale as the other workflows:
+      # `target/` is deliberately excluded.
+      - name: Cache cargo registry
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: deny-${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            deny-${{ runner.os }}-cargo-
+
+      - name: Install Rust stable
+        run: bash .github/workflows/scripts/install-rust.sh stable
+
+      # Pinned, not "latest": an unpinned cargo-deny could change behavior
+      # (a new lint category, a different check surface) with no arama
+      # change to review. 0.21.0, released 2026-11-16 - the newest release
+      # at least two weeks old as of this task (2026-12-02), the same
+      # "deliberate, reviewed bump" rationale audit.yaml gives for
+      # cargo-audit.
+      - name: Install cargo-deny 0.21.0
+        run: cargo install cargo-deny --version 0.21.0 --locked
+
+      - name: cargo deny check licenses bans sources
+        run: cargo deny --locked check licenses bans sources

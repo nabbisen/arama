@@ -1,0 +1,75 @@
+# Task 094 (owner's licence policy, 2026-12-02): "Our app stays at
+# Apache-2.0. MPL-2.0 can be accepted. However, GPL and LGPL never."
+#
+# Checked by `cargo deny --locked check licenses bans sources` in
+# `.github/workflows/deny.yaml`, a separate workflow from `audit.yaml` for
+# the same reason that one's header gives: this checks the dependency
+# graph's licences/sources against a policy that can change with no arama
+# code change at all, not this repository's own code. Advisories stay
+# solely with `cargo-audit`/`audit.yaml` (RFC 049) - this file deliberately
+# does not add a second ignore ledger for them; see the `[graph]` note
+# below for why `cargo deny check` is not run with an `advisories` target
+# here.
+
+[graph]
+# Default: all targets, including platform-only (e.g. Windows/macOS-only)
+# dependencies, not just the host's. A dependency that only a non-Linux
+# target pulls in still has its licence checked.
+
+[licenses]
+# Exactly the owner's allow-list above - nothing more, nothing less. GPL and
+# LGPL (any version) are deliberately left OUT of this list: `cargo-deny`
+# removed its separate licenses.deny list upstream, so omission from
+# `allow` is how a licence is refused. A dependency whose only choice is
+# GPL/LGPL fails the `licenses` check; one that offers GPL/LGPL as one
+# option in an SPDX OR-expression (e.g. `self_cell` 1.2.2's
+# "Apache-2.0 OR GPL-2.0-only", `r-efi`'s
+# "MIT OR Apache-2.0 OR LGPL-2.1-or-later") passes, because cargo-deny
+# evaluates the expression and an allowed alternative satisfies it.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "0BSD",
+    "Unlicense",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+# Default: every crate's licence expression must be readable from its
+# `license` field (or clarified below) with at least this confidence.
+confidence-threshold = 0.8
+
+# No [[licenses.exceptions]] - every third-party package's `license` field
+# is readable today (the architect's 2026-12-02 tally: 659 packages, every
+# one with a `license` field). Add an exception here only for a package
+# whose licence genuinely cannot be read this way, with a comment saying
+# why - never to let a real GPL/LGPL failure through.
+
+[bans]
+wildcards = "deny"
+# arama's own workspace members (app, crates/*, env) are path dependencies
+# with a non-wildcard `version = "0"` requirement - this only covers a
+# third-party dependency pinned to "*", which is otherwise a real
+# supply-chain risk (an unreviewed future version pulled in silently).
+allow-wildcard-paths = true
+# Warn, not deny: the dependency graph carries upstream duplicate versions
+# of the same crate (different third-party crates each pinning their own
+# version), which arama cannot remove by itself - only an upstream bump
+# removes them. Kept visible rather than failing CI on something outside
+# this project's control.
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# Today there are no git dependencies; only crates.io is an allowed
+# registry.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
