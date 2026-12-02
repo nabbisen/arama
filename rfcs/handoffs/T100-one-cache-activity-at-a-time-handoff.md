@@ -1,6 +1,5 @@
-> **SCHEDULED for 0.44.0 by the owner, 2026-12-02** (*"Yes."*, to adding it to
-> 0.44.0). **This handoff awaits the owner's authorization.** Do not start
-> before the banner says AUTHORIZED.
+> **AUTHORIZED 2026-12-02** (owner: *"T100 is accepted."*). Scheduled for
+> 0.44.0 the same day (*"Yes."*).
 >
 > **When to start:** after T092 (tests in their own files), before T087. One
 > task at a time. The local machine resource rules apply (handoffs README).
