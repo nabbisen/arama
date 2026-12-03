@@ -1,0 +1,34 @@
+name: Test layout
+
+# T092 (owner's Testing Guidelines): tests live in their own files: a
+# `tests.rs` beside the module, or files under its `tests/` directory. They
+# are never in an inline `mod tests { ... }` block. T092 moved every inline
+# module out. This runs `scripts/check-inline-test-modules.py` on every push
+# and pull request, so the rule cannot erode one file at a time.
+#
+# The script tokenizes Rust (string, char and raw-string literals, and line
+# and block comments) before it counts braces, so a `}` inside a literal does
+# not end a module early.
+#
+# A separate workflow, for the reason `untranslated-strings.yaml` gives: it is
+# a repository convention, not a Rust lint, and needs no Rust toolchain.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  inline-test-modules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: scripts/check-inline-test-modules.py
+        run: python3 scripts/check-inline-test-modules.py
