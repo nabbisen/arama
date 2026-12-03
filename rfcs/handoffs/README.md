@@ -178,6 +178,7 @@ it has no handoff.
 | T092 | [Tests in their own files](./T092-tests-in-their-own-files-handoff.md) | owner's rules file, *Testing Guidelines* | 2026-11-30 |
 | T093 | [Keyboard input that reaches the app under test, and T086's walk](./T093-keyboard-input-into-the-gui-session-handoff.md) | RFC 054 §6; review 196 | 2026-12-01 |
 | T094 | [Dependency licences, banned crates and sources checked in CI](./T094-dependency-licences-checked-handoff.md) | owner's licence policy (2026-12-02) | 2026-12-02 |
+| T087 | [Collections and the context menu by keyboard; focus that stays](./T087-collections-and-the-context-menu-by-keyboard-handoff.md) | RFC 054 §3.3, §3.5, §3.6, §6; RFC 055 §3.2 | 2026-12-03 |
 | T100 | [One cache activity at a time: no delete while indexing or pruning](./T100-one-cache-activity-at-a-time-handoff.md) | RFC 055 §6 Q5, §7 | 2026-12-02 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
