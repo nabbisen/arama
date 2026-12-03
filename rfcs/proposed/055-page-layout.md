@@ -230,9 +230,12 @@ is what changes.
 
 ### 3.5 The rail (#14)
 
-- First, measure it: is the label wider than the item, at Default text size?
-- If arama passes the width, fix it here.
-- If it is snora's item width, the architect writes a letter, as for the ring.
+- **Answered by snora 0.68.0** (letter of 2026-12-03): a name is now never
+  closer than half the rail's gap to its highlight's edge. 0.68.0 also fixes
+  the active item's focus ring (our letter of 2026-11-19).
+- So #14 is fixed by **upgrading snora 0.65 → 0.68 first in 0.45.0** (T101),
+  before T095. The side bar's baselines move with the upgrade, and once, rather
+  than again after the layout work.
 
 ## 4. How it is built
 
@@ -407,6 +410,7 @@ code; **"Found"** marks what that check changed.
 
 | Task | Content | Depends on |
 |---|---|---|
+| T101 | snora 0.65 → 0.68 (the migration guides 0.65 → 0.68); fixes #14 and the active rail item's ring; first in 0.45.0 | RFC accepted |
 | T095 | `arama_theme::space`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures | RFC accepted |
 | T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
