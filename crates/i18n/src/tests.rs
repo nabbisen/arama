@@ -356,9 +356,8 @@ fn ffmpeg_filesystem_unavailable_keys_resolve_and_stay_distinct_in_both_locales(
 }
 
 /// T100 (RFC 055 §6 Q5): every new key this task adds, resolved in
-/// both locales - the disabled-*Cache delete*-button reasons, the
-/// deferred-indexing waiting lines, and the four activity names the
-/// refusal toasts substitute in.
+/// both locales - the disabled-*Cache delete*-button reasons and the
+/// deferred-indexing waiting lines.
 #[test]
 fn task_100_new_keys_resolve_to_real_text_in_both_locales() {
     for key in [
@@ -368,10 +367,6 @@ fn task_100_new_keys_resolve_to_real_text_in_both_locales() {
         "cache.waiting_for_indexing.after_prune",
         "toast.cache_delete_refused.title",
         "toast.cache_prune_refused.title",
-        "activity.idle",
-        "activity.indexing",
-        "activity.pruning",
-        "activity.deleting",
     ] {
         for get in [en::get, ja::get] {
             let resolved = get(key).unwrap_or_else(|| panic!("{key} must exist"));
@@ -384,35 +379,106 @@ fn task_100_new_keys_resolve_to_real_text_in_both_locales() {
     }
 }
 
-/// T100 §6.5: the refusal toast's exact wording - "The cache was not
-/// deleted: indexing started first." - built by substituting
-/// `activity.indexing`'s own name into `toast.cache_delete_refused.body`,
-/// the same way `App::push_cache_activity_refused_toast` builds it for
-/// real. Checked in English exactly (the handoff gives this precise
-/// sentence); Japanese is checked for the substituted value surviving
-/// without a stray placeholder, same convention as
-/// `t_with_substitutes_named_placeholders_and_leaves_none_behind` above.
+/// Review 201 R3: `activity.*` is gone entirely - the `{activity}`
+/// fragment-substitution pattern it existed to support (including
+/// `activity.idle`, which existed only so the substitution could never
+/// panic) is removed too. Confirms removal, not just absence by
+/// coincidence: each of the four old keys must now fall back to
+/// returning the raw key itself (`t`'s own documented last resort),
+/// never resolve to real text.
 #[test]
-fn task_100_cache_delete_refused_body_substitutes_to_the_exact_specified_sentence() {
-    set_locale(Locale::En);
-    let activity = t("activity.indexing");
-    let body = t_with(
-        "toast.cache_delete_refused.body",
-        &[("{activity}", &activity)],
-    );
-    assert_eq!(
-        body, "The cache was not deleted: indexing started first.",
-        "handoff §6.5's exact required sentence"
-    );
+fn review_201_r3_activity_fragment_keys_no_longer_exist() {
+    for key in [
+        "activity.idle",
+        "activity.indexing",
+        "activity.pruning",
+        "activity.deleting",
+    ] {
+        for get in [en::get, ja::get] {
+            assert_eq!(
+                get(key),
+                None,
+                "{key} must no longer be a real translation key"
+            );
+        }
+    }
+}
 
+/// Review 201 R3: one complete, dedicated sentence per (action, cause)
+/// pair - never a sentence with a lowercase fragment (`{activity}`)
+/// inserted at runtime, which could not carry either language's
+/// grammar. Every cause that can actually reach each action
+/// (`begin_deleting`/`begin_pruning` refuse only from `Indexing`,
+/// `Pruning` or `Deleting` - never from `Idle`, which is why there is
+/// no `idle` cause here) is checked, in both locales, for its exact
+/// resulting sentence.
+#[test]
+fn review_201_r3_refusal_sentences_are_exact_and_complete_in_both_locales() {
+    let cases: &[(&str, &[(&str, &str)])] = &[
+        (
+            "toast.cache_delete_refused.body",
+            &[
+                (
+                    "indexing",
+                    "The cache was not deleted: indexing started first.",
+                ),
+                (
+                    "pruning",
+                    "The cache was not deleted: pruning started first.",
+                ),
+                (
+                    "deleting",
+                    "The cache was not deleted: a delete is already in progress.",
+                ),
+            ],
+        ),
+        (
+            "toast.cache_prune_refused.body",
+            &[
+                (
+                    "indexing",
+                    "The cache was not pruned: indexing started first.",
+                ),
+                (
+                    "deleting",
+                    "The cache was not pruned: a delete is in progress.",
+                ),
+                (
+                    "pruning",
+                    "The cache was not pruned: a prune is already in progress.",
+                ),
+            ],
+        ),
+    ];
+
+    set_locale(Locale::En);
+    for (prefix, causes) in cases {
+        for (cause, expected) in *causes {
+            let key = format!("{prefix}.{cause}");
+            assert_eq!(t(&key), *expected, "{key} (en)");
+        }
+    }
+
+    // Japanese: every key must resolve to real, distinct text - not
+    // the English fallback, and not a leftover placeholder - without
+    // asserting the exact Japanese wording (the same convention this
+    // file already uses elsewhere for non-literal-checked locales).
     set_locale(Locale::Ja);
-    let activity = t("activity.pruning");
-    let body = t_with(
-        "toast.cache_prune_refused.body",
-        &[("{activity}", &activity)],
-    );
-    assert!(body.contains(&activity), "{body}");
-    assert!(!body.contains('{'), "{body}");
+    for (prefix, causes) in cases {
+        for (cause, english) in *causes {
+            let key = format!("{prefix}.{cause}");
+            let body = t(&key);
+            assert_ne!(
+                body, key,
+                "{key} (ja) must exist, not fall back to the raw key"
+            );
+            assert_ne!(
+                body, *english,
+                "{key} (ja) must be a real Japanese translation, not the English fallback"
+            );
+            assert!(!body.contains('{'), "{key} (ja): {body}");
+        }
+    }
     set_locale(Locale::En);
 }
 

@@ -79,10 +79,8 @@ fn deferred_indexing_starts_on_a_successful_delete_for_the_latest_folder() {
     let _ = app.update(Message::CacheDeleteFinished(Ok(())));
 
     assert_eq!(
-        app.cache_activity,
-        CacheActivity::Indexing {
-            path: new_dir.clone()
-        },
+        app.cache_activity.indexing_path(),
+        Some(new_dir.as_path()),
         "the deferred run must start for the latest folder selected, once Idle"
     );
     assert!(
@@ -111,10 +109,8 @@ fn deferred_indexing_starts_on_a_failed_delete_for_the_latest_folder() {
     let _ = app.update(Message::CacheDeleteFinished(Err("disk full".to_owned())));
 
     assert_eq!(
-        app.cache_activity,
-        CacheActivity::Indexing {
-            path: new_dir.clone()
-        },
+        app.cache_activity.indexing_path(),
+        Some(new_dir.as_path()),
         "a failed delete must also return to Idle and start the deferred run"
     );
     assert!(app.pending_indexing.is_none());
@@ -156,10 +152,8 @@ fn a_second_folder_selection_while_deleting_replaces_the_first_deferred_request(
     let _ = app.update(Message::CacheDeleteFinished(Ok(())));
 
     assert_eq!(
-        app.cache_activity,
-        CacheActivity::Indexing {
-            path: second_dir.clone()
-        },
+        app.cache_activity.indexing_path(),
+        Some(second_dir.as_path()),
         "the second (latest) folder must be the one that starts, not the first"
     );
 

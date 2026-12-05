@@ -35,7 +35,14 @@ impl<T> std::fmt::Display for Labeled<T> {
 }
 
 impl GeneralSettings {
-    pub fn view(&self) -> Element<'_, Message> {
+    /// Review 201 R2: `pending_indexing_wait_reason`, supplied by the
+    /// caller (`App`) every frame - the single source
+    /// (`App::pending_indexing_wait_reason`) this never re-derives.
+    /// `Some` for as long as a change to *Media* or *Sub-folders*,
+    /// the two controls on this tab that can start indexing, is
+    /// deferred waiting for a delete/prune already in progress to
+    /// finish - shown directly under them, where the change was made.
+    pub fn view(&self, pending_indexing_wait_reason: Option<&str>) -> Element<'_, Message> {
         let tokens = arama_theme::tokens();
 
         let target_media_types = row![
@@ -92,6 +99,16 @@ impl GeneralSettings {
                 }),
         ]
         .spacing(5);
+
+        // Review 201 R2: the one place a deferred Media/Sub-folders
+        // change is explained, directly under the two controls that
+        // can cause it - no layout change when nothing is deferred
+        // (the same empty-`text("")` placeholder pattern used
+        // elsewhere, e.g. the Cache page's own pending-indexing line).
+        let pending_indexing_line: Element<'_, Message> = match pending_indexing_wait_reason {
+            Some(reason) => text(reason.to_owned()).style(text::secondary).into(),
+            None => text("").into(),
+        };
 
         let threshold_slider = row![
             text(t("settings.general.similarity")),
@@ -211,6 +228,7 @@ impl GeneralSettings {
             column![
                 target_media_types,
                 sub_dir_depth_limit,
+                pending_indexing_line,
                 threshold_slider,
                 locale_radio_group,
                 theme_radio_group,

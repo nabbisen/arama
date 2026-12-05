@@ -801,6 +801,7 @@ fn stop_signals_the_cancel_flag_clears_the_task_handle_and_un_completes_embeddin
     // `cache_activity`) for the rest of the session after one Stop.
     app.cache_activity = CacheActivity::Indexing {
         path: scratch.clone(),
+        run: 0,
     };
 
     let _ = app.update(Message::CachePageMessage(
@@ -978,10 +979,20 @@ fn embedding_finished_handler_sets_embedding_completed_true_through_real_app_upd
         !app.embedding_completed,
         "must start false - nothing has been indexed yet"
     );
+    // Review 201 R1: this completion now carries a run identity,
+    // checked against `cache_activity` before anything else runs -
+    // realistically, it only ever arrives while actually indexing, so
+    // set that up directly (a fresh scratch profile's `App::new()`
+    // starts `Idle`, since there is no finished setup to index with).
+    app.cache_activity = CacheActivity::Indexing {
+        path: scratch.clone(),
+        run: 0,
+    };
 
-    let _ = app.update(Message::EmbeddingCacheFinished(Ok(
-        arama_ai::pipeline::encode::image::embeddings::EmbeddingRunReport::default(),
-    )));
+    let _ = app.update(Message::EmbeddingCacheFinished(
+        Ok(arama_ai::pipeline::encode::image::embeddings::EmbeddingRunReport::default()),
+        0,
+    ));
 
     assert!(
         app.embedding_completed,
@@ -1501,15 +1512,19 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
 
 #[path = "tests/cache_activity.rs"]
 mod cache_activity;
+#[path = "tests/confirm_rechecks_the_activity.rs"]
+mod confirm_rechecks_the_activity;
+#[path = "tests/deferred_indexing.rs"]
+mod deferred_indexing;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
 mod layout_probe;
-#[path = "tests/t100_confirm_recheck.rs"]
-mod t100_confirm_recheck;
-#[path = "tests/t100_deferred_indexing.rs"]
-mod t100_deferred_indexing;
-#[path = "tests/t100_settings_triggered_indexing.rs"]
-mod t100_settings_triggered_indexing;
+#[path = "tests/pending_indexing_wait_reason_is_shown_where_the_user_acted.rs"]
+mod pending_indexing_wait_reason_is_shown_where_the_user_acted;
+#[path = "tests/settings_change_starts_a_guarded_run.rs"]
+mod settings_change_starts_a_guarded_run;
+#[path = "tests/stale_cache_completions_are_dropped.rs"]
+mod stale_cache_completions_are_dropped;
 #[path = "tests/tab_stop_inventory.rs"]
 mod tab_stop_inventory;

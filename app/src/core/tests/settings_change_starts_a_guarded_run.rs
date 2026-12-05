@@ -9,7 +9,7 @@
 //! architecture is: moving `cache_activity` to `Indexing` without also
 //! calling `run_started` (`cache_page::has_row_for` is the seam this
 //! checks, confirmed directly against `CachePage` itself in
-//! `crates/ui/main/src/core/views/cache_page/t100_cache_activity_tests.rs::
+//! `crates/ui/main/src/core/views/cache_page/tests.rs::
 //! run_started_inserts_a_placeholder_row_has_row_for_finds_it`).
 //!
 //! §7 requires this test to be shown failing against the bug and
@@ -61,10 +61,8 @@ fn target_media_type_changed_starts_a_real_run_cache_page_gets_its_placeholder_r
     ));
 
     assert_eq!(
-        app.cache_activity,
-        CacheActivity::Indexing {
-            path: std::path::PathBuf::from(&root_dir_path)
-        },
+        app.cache_activity.indexing_path(),
+        Some(std::path::PathBuf::from(&root_dir_path).as_path()),
         "a Settings change that affects indexing must start a real run"
     );
     assert!(

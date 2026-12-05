@@ -44,7 +44,9 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while
   either runs, and says why. A folder chosen while the cache is being deleted
-  starts indexing when the deletion finishes.**
+  starts indexing when the deletion finishes.** Wherever you made the choice
+  that is waiting - the folder view, *Settings → General*, or the Cache
+  page - that screen now says it is waiting, for as long as it is.
 
 ---
 

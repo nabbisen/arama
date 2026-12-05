@@ -16,8 +16,12 @@ impl App {
 
             // --- cache pipeline ---
             Message::CacheRequire(target) => self.handle_cache_require(target),
-            Message::ThumbnailCacheFinished(ret) => self.handle_thumbnail_cache_finished(ret),
-            Message::EmbeddingCacheFinished(err) => self.handle_embedding_cache_finished(err),
+            Message::ThumbnailCacheFinished(ret, run) => {
+                self.handle_thumbnail_cache_finished(ret, run)
+            }
+            Message::EmbeddingCacheFinished(err, run) => {
+                self.handle_embedding_cache_finished(err, run)
+            }
             Message::CachePageMessage(message) => self.handle_cache_page_message(message),
             Message::CacheClearFinished(result) => self.handle_cache_clear_finished(result),
             Message::CachePruneFinished(result) => self.handle_cache_prune_finished(result),

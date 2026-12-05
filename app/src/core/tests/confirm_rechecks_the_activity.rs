@@ -29,6 +29,7 @@ fn confirm_after_indexing_starts_mid_dialog_refuses_the_delete_and_leaves_indexi
     // started.
     app.cache_activity = CacheActivity::Indexing {
         path: racing_path.clone(),
+        run: 1,
     };
     let toasts_before = app.toasts.len();
 
@@ -38,7 +39,10 @@ fn confirm_after_indexing_starts_mid_dialog_refuses_the_delete_and_leaves_indexi
 
     assert_eq!(
         app.cache_activity,
-        CacheActivity::Indexing { path: racing_path },
+        CacheActivity::Indexing {
+            path: racing_path,
+            run: 1
+        },
         "the re-check must refuse the delete and leave the real run exactly as it was"
     );
 

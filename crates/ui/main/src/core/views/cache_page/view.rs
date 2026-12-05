@@ -25,6 +25,21 @@ pub enum PendingIndexingReason {
     Pruning,
 }
 
+impl PendingIndexingReason {
+    /// Review 201 R2: the one localized "waiting" line this maps to -
+    /// the single place this mapping is made, so the Cache page, the
+    /// Explorer's footer and Settings -> General (the three places a
+    /// deferred indexing request can be waiting while its cause is
+    /// shown) all render the exact same sentence, never a second,
+    /// independent derivation of what the wait means.
+    pub fn text(self) -> String {
+        match self {
+            PendingIndexingReason::Deleting => t("cache.waiting_for_indexing.after_delete"),
+            PendingIndexingReason::Pruning => t("cache.waiting_for_indexing.after_prune"),
+        }
+    }
+}
+
 impl CachePage {
     /// `idle`/`indexing_path` are supplied by the caller (`App`) every
     /// frame, derived from the one `CacheActivity` state - this page
@@ -119,16 +134,7 @@ impl CachePage {
         // `prune_result`/`load_error` just above and below - no layout
         // change (handoff §5).
         let pending_indexing_line: Element<'_, Message> = match pending_reason {
-            Some(PendingIndexingReason::Deleting) => {
-                text(t("cache.waiting_for_indexing.after_delete"))
-                    .style(text::secondary)
-                    .into()
-            }
-            Some(PendingIndexingReason::Pruning) => {
-                text(t("cache.waiting_for_indexing.after_prune"))
-                    .style(text::secondary)
-                    .into()
-            }
+            Some(reason) => text(reason.text()).style(text::secondary).into(),
             None => text("").into(),
         };
 

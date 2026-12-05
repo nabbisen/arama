@@ -140,19 +140,38 @@ impl App {
         self.embedding_completed = false;
         self.header.set_similar_pairs_available(false);
 
+        // Review 201 R1: every call site reaches this handler
+        // synchronously, right after `begin_indexing` (or, at startup,
+        // a direct construction) put `cache_activity` into `Indexing`
+        // - nothing else can run in between to change it. Reading the
+        // run back here, rather than threading it through
+        // `Message::CacheRequire` itself, is what lets
+        // `ThumbnailCacheFinished` carry the exact run this dispatch
+        // belongs to.
+        let Some(run) = self.cache_activity.current_indexing_run() else {
+            diagnostic(
+                "handle_cache_require reached while cache_activity is not Indexing - there is \
+                 nothing this run could belong to, ignoring",
+            );
+            return Task::none();
+        };
+
         let node = target.or_else(|| self.dir_node.clone());
         if let Some(dir_node) = node {
             let cancel_flag = Arc::new(AtomicBool::new(false));
             self.cancel_flag = Some(cancel_flag.clone());
-            let (task, handle) = Task::perform(
-                run_thumbnail_phase(dir_node, cancel_flag),
-                Message::ThumbnailCacheFinished,
-            )
-            .abortable();
+            let (task, handle) =
+                Task::perform(run_thumbnail_phase(dir_node, cancel_flag), move |ret| {
+                    Message::ThumbnailCacheFinished(ret, run)
+                })
+                .abortable();
             self.task_handle = Some(handle);
             task
         } else {
-            let _ = self.cache_activity.finish();
+            self.cache_activity.finish_indexing(run).expect(
+                "run was just confirmed current above, and nothing synchronous in between \
+                 could have changed cache_activity",
+            );
             self.sync_aside_processing();
             self.start_pending_indexing()
         }
@@ -161,7 +180,26 @@ impl App {
     pub(super) fn handle_thumbnail_cache_finished(
         &mut self,
         ret: ThumbnailPhaseResult,
+        run: u64,
     ) -> Task<Message> {
+        // Review 201 R1: `run` may not be the run that is current any
+        // more - the single-task rule lets a newer run replace this
+        // one (a different folder chosen, or a Settings change) before
+        // this completion arrives, since nothing aborts a dispatched
+        // `spawn_blocking` chunk already in flight. Ending the wrong
+        // run here (the bug `finish()` had) would silently re-enable
+        // Cache delete/Prune while the replacement run is still
+        // writing - exactly what T100 exists to prevent. A stale
+        // completion changes nothing and starts nothing: no embedding
+        // phase, no `task_handle` touched, nothing user-facing.
+        if !self.cache_activity.is_current_indexing_run(run) {
+            diagnostic(&format!(
+                "stale ThumbnailCacheFinished for run {run} dropped: cache_activity is no \
+                 longer that run"
+            ));
+            return Task::none();
+        }
+
         // T069: the cache-could-not-be-opened case is distinguished from
         // "nothing to index" (both used to collapse into the same empty
         // `vec![]`) by surfacing it here, then treating `ret` as empty
@@ -273,14 +311,17 @@ impl App {
                     .await
                     .map_err(|err| format!("{}: {err}", t("toast.embedding_error.body")))
                 },
-                Message::EmbeddingCacheFinished,
+                move |result| Message::EmbeddingCacheFinished(result, run),
             )
             .abortable();
             self.task_handle = Some(handle);
             task
         } else {
             self.task_handle = None;
-            let _ = self.cache_activity.finish();
+            self.cache_activity.finish_indexing(run).expect(
+                "is_current_indexing_run(run) was confirmed true above, and nothing \
+                 synchronous in between could have changed cache_activity",
+            );
             self.sync_aside_processing();
             Task::batch([self.run_finished_reload(), self.start_pending_indexing()])
         }
@@ -289,7 +330,22 @@ impl App {
     pub(super) fn handle_embedding_cache_finished(
         &mut self,
         result: Result<EmbeddingRunReport, String>,
+        run: u64,
     ) -> Task<Message> {
+        // Review 201 R1: same reasoning as `handle_thumbnail_cache_finished`
+        // - this run may already have been replaced by the time its
+        // embedding phase finishes. Checked *before* touching
+        // `task_handle`/`cancel_flag`/`embedding_completed` at all: a
+        // stale completion must change nothing belonging to the
+        // current run.
+        if !self.cache_activity.is_current_indexing_run(run) {
+            diagnostic(&format!(
+                "stale EmbeddingCacheFinished for run {run} dropped: cache_activity is no \
+                 longer that run"
+            ));
+            return Task::none();
+        }
+
         match result {
             Ok(report) if report.has_warnings() => {
                 self.push_warning_toast(
@@ -313,7 +369,10 @@ impl App {
         // merely started" - no separate cancelled/not-cancelled check is
         // needed here.
         self.embedding_completed = true;
-        let _ = self.cache_activity.finish();
+        self.cache_activity.finish_indexing(run).expect(
+            "is_current_indexing_run(run) was confirmed true above, and nothing synchronous \
+             in between could have changed cache_activity",
+        );
         self.sync_aside_processing();
         self.header.set_similar_pairs_available(
             self.embedding_completed && self.gallery.has_a_folder_with_two_files(),
@@ -367,8 +426,32 @@ impl App {
                     // `on_cache_page_request`) immediately start a new
                     // run right after, so returning to `Idle` belongs
                     // here, not inside the shared helper.
+                    //
+                    // Review 201 R1: ends `Indexing` only, via
+                    // `finish_indexing` - never any other activity.
+                    // `abort_indexing` touches only `task_handle`/
+                    // `cancel_flag`/`embedding_completed`, so the run
+                    // read just above is still current when
+                    // `finish_indexing` runs a line later.
                     self.abort_indexing();
-                    let _ = self.cache_activity.finish();
+                    match self.cache_activity.current_indexing_run() {
+                        Some(run) => {
+                            self.cache_activity.finish_indexing(run).expect(
+                                "current_indexing_run() just confirmed this run is current",
+                            );
+                        }
+                        None => {
+                            // Stop is only ever shown while Indexing
+                            // (the Cache page's own guard) - reaching
+                            // here otherwise means nothing is running
+                            // to stop. Nothing to end, and definitely
+                            // not some other activity's state.
+                            diagnostic(
+                                "StopRequest received while cache_activity was not Indexing - \
+                                 nothing to stop",
+                            );
+                        }
+                    }
                     self.sync_aside_processing();
                     let reload = self.run_finished_reload();
                     let pending = self.start_pending_indexing();
@@ -425,7 +508,16 @@ impl App {
         // both endings of the prune reach this handler, so one place
         // covers both (§7's deferral tests cover the delete side of the
         // same pair; this is its prune counterpart).
-        let _ = self.cache_activity.finish();
+        //
+        // Review 201 R1: `finish_pruning` (typed ending) rather than
+        // the old one-size-fits-all `finish()` - guaranteed to succeed
+        // here, since `prune_task` only ever runs after `begin_pruning`
+        // put this in `Pruning`, and nothing else can end `Pruning`
+        // before this handler does.
+        self.cache_activity.finish_pruning().expect(
+            "prune_task only runs after begin_pruning succeeded, and nothing else can end \
+             Pruning before this handler",
+        );
         let reload = self.cache_page.load_task().map(Message::CachePageMessage);
         Task::batch([reload, self.start_pending_indexing()])
     }
@@ -448,7 +540,15 @@ impl App {
         // T100 (handoff §6.3/§14): a failed delete also returns to
         // `Idle` and starts whatever indexing request was deferred
         // while it ran (§7's deferral tests cover both endings).
-        let _ = self.cache_activity.finish();
+        //
+        // Review 201 R1: `finish_deleting` (typed ending) - guaranteed
+        // to succeed here, since `delete_cache_task` only ever runs
+        // after `begin_deleting` put this in `Deleting`, and nothing
+        // else can end `Deleting` before this handler does.
+        self.cache_activity.finish_deleting().expect(
+            "delete_cache_task only runs after begin_deleting succeeded, and nothing else can \
+             end Deleting before this handler",
+        );
         // T089 (RFC 048 §4): the Settings → File system tab's disk-space
         // figure and "Cache delete" enablement are read from state now,
         // not recomputed in `view()` on every redraw - this is one of
@@ -528,7 +628,7 @@ impl App {
     /// never walks the directory tree a second time.
     /// `Pruning`/`Deleting` defer it instead of refusing it.
     pub(super) fn begin_or_defer_indexing_reuse(&mut self, path: PathBuf) -> Task<Message> {
-        match self.cache_activity.begin_indexing(path.clone()) {
+        match self.begin_indexing(path.clone()) {
             Ok(()) => {
                 // Mark the run on the Cache page (RFC 004 ⏳ indicator).
                 self.cache_page.run_started(path);
@@ -548,7 +648,7 @@ impl App {
     /// fresh (the same `CacheRequire(Some(node))` shape this request
     /// always used) rather than relying on `self.dir_node`.
     fn begin_or_defer_indexing_explicit(&mut self, path: PathBuf) -> Task<Message> {
-        match self.cache_activity.begin_indexing(path.clone()) {
+        match self.begin_indexing(path.clone()) {
             Ok(()) => {
                 self.cache_page.run_started(path.clone());
                 self.sync_aside_processing();

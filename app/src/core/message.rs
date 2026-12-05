@@ -44,9 +44,17 @@ pub enum Message {
     CacheClearFinished(Result<usize, String>),
     /// Async cache prune finished: report or error.
     CachePruneFinished(Result<arama_cache::CachePruneReport, String>),
-    ThumbnailCacheFinished(ThumbnailPhaseResult),
+    /// Review 201 R1: `u64` is the run identity `App::begin_indexing`
+    /// assigned when this run started (`CacheActivity::Indexing`'s own
+    /// field) - carried through so the handler can tell a completion
+    /// belonging to this run apart from one whose run has since been
+    /// replaced (RFC 047's single-task rule means an older run's
+    /// completion can still be in flight when a newer one has already
+    /// taken over).
+    ThumbnailCacheFinished(ThumbnailPhaseResult, u64),
     EmbeddingCacheFinished(
         Result<arama_ai::pipeline::encode::image::embeddings::EmbeddingRunReport, String>,
+        u64,
     ),
     SetupMessage(setup::message::Message),
     GalleryMessage(gallery::message::Message),

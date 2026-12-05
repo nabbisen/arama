@@ -18,8 +18,7 @@ mod update;
 mod view;
 
 #[cfg(test)]
-#[path = "cache_page/t100_cache_activity_tests.rs"]
-mod t100_cache_activity_tests;
+mod tests;
 
 use message::{Internal, Message};
 // T100 (handoff §6.3): the caller (`App`) picks which reason to show

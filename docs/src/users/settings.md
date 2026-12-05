@@ -17,6 +17,9 @@ has four tabs.
 
 Changes to media type or subdirectory depth take effect immediately:
 the currently selected directory is re-indexed with the new parameters.
+If a cache delete or prune is already running, the new indexing waits
+for it to finish first; this tab says so, under the setting you just
+changed, for as long as it is still waiting.
 
 If arama cannot load saved settings at startup, it shows a warning and
 uses default settings for that session. If a later settings save fails,
@@ -53,6 +56,9 @@ This tab is useful after a clean install or if arama's models directory (see
 The Cache delete button is disabled when the cache directory does not
 exist, or while indexing or pruning is running (it says which); a folder
 chosen while the delete is in progress starts indexing once it finishes.
+While a choice like that is waiting, whichever screen you made it on -
+the folder view, *Settings → General*, or the Cache page - says so, for
+as long as it is still waiting.
 
 ## About
 

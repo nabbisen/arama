@@ -4,7 +4,7 @@ use arama_env::DATA_HOME_ENV_VAR;
 use arama_i18n::t;
 
 use crate::core::update::cache::run_thumbnail_phase;
-use crate::core::{ARAMA_DATA_HOME_TEST_LOCK, App, message::Message};
+use crate::core::{ARAMA_DATA_HOME_TEST_LOCK, App, CacheActivity, message::Message};
 
 use super::thumbnail_phase_fixture;
 
@@ -40,7 +40,17 @@ fn an_unopenable_cache_tells_the_user_instead_of_claiming_nothing_to_index() {
     );
 
     let mut app = App::new().0;
-    let _ = app.update(Message::ThumbnailCacheFinished(Err(err)));
+    // Review 201 R1: `ThumbnailCacheFinished` now carries a run
+    // identity, checked against `cache_activity` before this handler
+    // does anything - realistically, this completion only ever
+    // arrives while actually indexing, so set that up directly rather
+    // than relying on whatever this isolated data home's own
+    // startup/setup state happened to resolve `cache_activity` to.
+    app.cache_activity = CacheActivity::Indexing {
+        path: source_dir.clone(),
+        run: 0,
+    };
+    let _ = app.update(Message::ThumbnailCacheFinished(Err(err), 0));
     assert!(
         app.toasts
             .iter()

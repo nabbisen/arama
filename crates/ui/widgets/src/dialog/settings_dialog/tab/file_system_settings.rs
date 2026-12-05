@@ -125,8 +125,4 @@ pub fn cache_delete_disabled_reason(blocker: Option<CacheActivityBlocker>) -> Op
 }
 
 #[cfg(test)]
-#[path = "file_system_settings/t100_cache_activity_tests.rs"]
-mod t100_cache_activity_tests;
-
-#[cfg(test)]
 mod tests;

@@ -48,6 +48,16 @@ impl App {
         }
     }
 
+    /// Review 201 R2: the one localized "waiting" line, derived from
+    /// `pending_indexing_reason()` - the single source every one of
+    /// this frame's three render sites (the Cache page, the Explorer's
+    /// footer, and Settings -> General) reads from, rather than each
+    /// re-deriving "is something deferred and why" from
+    /// `cache_activity`/`pending_indexing` on its own.
+    pub(super) fn pending_indexing_wait_reason(&self) -> Option<String> {
+        self.pending_indexing_reason().map(|reason| reason.text())
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         // RFC 041, RFC 017 Fatal-startup tier: no toast layer, no
         // AppLayout skeleton, nothing dismissible - arama has nowhere to
@@ -169,7 +179,10 @@ impl App {
                 .map(Message::CachePageMessage),
             NavPage::Settings => container(
                 self.settings_page
-                    .view(self.cache_activity_blocker())
+                    .view(
+                        self.cache_activity_blocker(),
+                        self.pending_indexing_wait_reason().as_deref(),
+                    )
                     .map(Message::SettingsDialogMessage),
             )
             .padding(20)
@@ -178,8 +191,18 @@ impl App {
         let body: Element<Message> = container(body).width(Fill).height(Fill).into();
 
         // ── AppLayout skeleton ────────────────────────────────────────
-        let footer: Element<Message> =
-            container(self.footer.view().map(Message::FooterMessage)).into();
+        // Review 201 R2: the Explorer has no status line of its own
+        // (confirmed by search) for the "waiting for the cache to
+        // finish being deleted/pruned" line a folder selection made
+        // during a delete/prune needs - shown in the footer instead,
+        // the one place every screen already looks for the gallery's
+        // own status.
+        let footer: Element<Message> = container(
+            self.footer
+                .view(self.pending_indexing_wait_reason().as_deref())
+                .map(Message::FooterMessage),
+        )
+        .into();
 
         let mut layout = self
             .toast_layout(body)

@@ -331,17 +331,35 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "toast.cache_delete_complete.title" => "Cache deleted",
         "toast.cache_delete_complete.body" => "All cached thumbnails and index data were removed.",
         "toast.cache_delete_failed.title" => "Cache delete failed",
-        // T100 (RFC 055 §6 Q5, handoff §6.4): the state itself refused
-        // the request, not only the (disabled) button - `{activity}`
-        // names whichever one actually got there first.
+        // T100 (RFC 055 §6 Q5, handoff §6.4) / review 201 R3: the state
+        // itself refused the request, not only the (disabled) button -
+        // one complete, dedicated sentence per cause that can actually
+        // reach each action, never a fragment substituted into a
+        // template (R3's own fix: a lowercase fragment like
+        // `{activity}` cannot carry either language's grammar, and the
+        // old `activity.idle` existed only so the substitution could
+        // never panic - `Idle` never blocks anything, so it is simply
+        // not one of the causes below).
         "toast.cache_delete_refused.title" => "Cache not deleted",
-        "toast.cache_delete_refused.body" => "The cache was not deleted: {activity} started first.",
+        "toast.cache_delete_refused.body.indexing" => {
+            "The cache was not deleted: indexing started first."
+        }
+        "toast.cache_delete_refused.body.pruning" => {
+            "The cache was not deleted: pruning started first."
+        }
+        "toast.cache_delete_refused.body.deleting" => {
+            "The cache was not deleted: a delete is already in progress."
+        }
         "toast.cache_prune_refused.title" => "Cache not pruned",
-        "toast.cache_prune_refused.body" => "The cache was not pruned: {activity} started first.",
-        "activity.idle" => "idle",
-        "activity.indexing" => "indexing",
-        "activity.pruning" => "pruning",
-        "activity.deleting" => "deleting",
+        "toast.cache_prune_refused.body.indexing" => {
+            "The cache was not pruned: indexing started first."
+        }
+        "toast.cache_prune_refused.body.deleting" => {
+            "The cache was not pruned: a delete is in progress."
+        }
+        "toast.cache_prune_refused.body.pruning" => {
+            "The cache was not pruned: a prune is already in progress."
+        }
         "toast.invalid_directory.title" => "Invalid directory",
         "toast.invalid_directory.body" => "Not an existing directory",
 

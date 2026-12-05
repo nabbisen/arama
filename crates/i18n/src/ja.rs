@@ -386,19 +386,29 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
             "キャッシュされたすべてのサムネイルとインデックスデータが削除されました。"
         }
         "toast.cache_delete_failed.title" => "キャッシュの削除に失敗しました",
-        // T100 (RFC 055 §6 Q5, handoff §6.4)
+        // T100 (RFC 055 §6 Q5, handoff §6.4) / review 201 R3: one
+        // complete sentence per cause (its own dedicated key), never a
+        // fragment substituted into a placeholder.
         "toast.cache_delete_refused.title" => "キャッシュは削除されませんでした",
-        "toast.cache_delete_refused.body" => {
-            "キャッシュは削除されませんでした（{activity}が先に開始されたため）。"
+        "toast.cache_delete_refused.body.indexing" => {
+            "キャッシュは削除されませんでした（インデックス作成が先に開始されたため）。"
+        }
+        "toast.cache_delete_refused.body.pruning" => {
+            "キャッシュは削除されませんでした（整理が先に開始されたため）。"
+        }
+        "toast.cache_delete_refused.body.deleting" => {
+            "キャッシュは削除されませんでした（削除を実行中です）。"
         }
         "toast.cache_prune_refused.title" => "キャッシュは整理されませんでした",
-        "toast.cache_prune_refused.body" => {
-            "キャッシュは整理されませんでした（{activity}が先に開始されたため）。"
+        "toast.cache_prune_refused.body.indexing" => {
+            "キャッシュは整理されませんでした（インデックス作成が先に開始されたため）。"
         }
-        "activity.idle" => "待機中",
-        "activity.indexing" => "インデックス作成",
-        "activity.pruning" => "整理",
-        "activity.deleting" => "削除",
+        "toast.cache_prune_refused.body.deleting" => {
+            "キャッシュは整理されませんでした（削除を実行中です）。"
+        }
+        "toast.cache_prune_refused.body.pruning" => {
+            "キャッシュは整理されませんでした（整理を実行中です）。"
+        }
         "toast.invalid_directory.title" => "無効なディレクトリ",
         "toast.invalid_directory.body" => "存在しないディレクトリです",
 

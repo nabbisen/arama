@@ -46,7 +46,21 @@ pub(crate) enum NavPage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CacheActivity {
     Idle,
-    Indexing { path: PathBuf },
+    /// Review 201 R1: `run` is a monotonic identity assigned by
+    /// `App::begin_indexing`, never reused - it is what lets a
+    /// completion message (`ThumbnailCacheFinished`/
+    /// `EmbeddingCacheFinished`) tell whether it belongs to *this* run
+    /// or to an already-replaced one (RFC 047's single-task rule means
+    /// an older run's completion can still be in flight when a newer
+    /// one has already taken over). Without it, `finish()` used to end
+    /// whichever run happened to be current when a stale completion
+    /// arrived, silently re-enabling Cache delete/Prune mid-run - the
+    /// exact bug this task exists to prevent, just shifted to a
+    /// narrower race.
+    Indexing {
+        path: PathBuf,
+        run: u64,
+    },
     Pruning,
     Deleting,
 }
@@ -87,20 +101,43 @@ impl CacheActivity {
     /// per-row ⏳ indicator (handoff §14's first known risk).
     pub(crate) fn indexing_path(&self) -> Option<&Path> {
         match self {
-            CacheActivity::Indexing { path } => Some(path),
+            CacheActivity::Indexing { path, .. } => Some(path),
             CacheActivity::Idle | CacheActivity::Pruning | CacheActivity::Deleting => None,
         }
     }
 
-    /// The localized name of whichever activity is running right now -
-    /// used to build the delete/prune refusal toast ("The cache was not
-    /// deleted: indexing started first.", handoff §6.5).
-    pub(crate) fn activity_label(&self) -> String {
+    /// Review 201 R1: the run identity that is current right now, if
+    /// `Indexing` - used both to thread a fresh completion message's
+    /// `run` and to tell a stale one apart from the current run.
+    pub(crate) fn current_indexing_run(&self) -> Option<u64> {
         match self {
-            CacheActivity::Idle => t("activity.idle"),
-            CacheActivity::Indexing { .. } => t("activity.indexing"),
-            CacheActivity::Pruning => t("activity.pruning"),
-            CacheActivity::Deleting => t("activity.deleting"),
+            CacheActivity::Indexing { run, .. } => Some(*run),
+            CacheActivity::Idle | CacheActivity::Pruning | CacheActivity::Deleting => None,
+        }
+    }
+
+    /// Review 201 R1: whether `run` is the run indexing right now -
+    /// `false` for every other run (already replaced) and for every
+    /// other activity.
+    pub(crate) fn is_current_indexing_run(&self, run: u64) -> bool {
+        self.current_indexing_run() == Some(run)
+    }
+
+    /// Review 201 R3: which cause-key suffix names the activity
+    /// currently blocking a refused delete/prune request - the whole
+    /// sentence this picks out lives in i18n (e.g.
+    /// `toast.cache_delete_refused.body.indexing`), never a fragment
+    /// substituted into a template (R3's own fix: a fragment like
+    /// `{activity}` cannot carry either language's grammar, and the
+    /// `Idle` case used to exist only so the substitution could never
+    /// panic - removed outright, since `Idle` never blocks anything).
+    /// `None` for `Idle`, which is never the cause of a refusal.
+    fn blocking_cause_key(&self) -> Option<&'static str> {
+        match self {
+            CacheActivity::Idle => None,
+            CacheActivity::Indexing { .. } => Some("indexing"),
+            CacheActivity::Pruning => Some("pruning"),
+            CacheActivity::Deleting => Some("deleting"),
         }
     }
 
@@ -110,15 +147,24 @@ impl CacheActivity {
     /// every other same-state transition is refused too (see the 16-pair
     /// table in `tests/cache_activity.rs`).
     ///
+    /// `run` is the identity `App::begin_indexing` just assigned
+    /// (review 201 R1) - stored as part of `Indexing` so a later
+    /// completion can tell this run apart from whichever one replaces
+    /// it.
+    ///
     /// Returns `Result`, itself already `#[must_use]` in `std` - an
     /// explicit `#[must_use]` here would be clippy's own
     /// `double_must_use` (every call site ignoring this must still be
-    /// a deliberate `let _ =`, exactly as every call site in this crate
-    /// already does).
-    pub(crate) fn begin_indexing(&mut self, path: PathBuf) -> Result<(), ActivityRefused> {
+    /// a deliberate, explicit decision - review 201 R1: never a silent
+    /// `let _ =`).
+    pub(crate) fn begin_indexing(
+        &mut self,
+        path: PathBuf,
+        run: u64,
+    ) -> Result<(), ActivityRefused> {
         match self {
             CacheActivity::Idle | CacheActivity::Indexing { .. } => {
-                *self = CacheActivity::Indexing { path };
+                *self = CacheActivity::Indexing { path, run };
                 Ok(())
             }
             CacheActivity::Pruning | CacheActivity::Deleting => Err(ActivityRefused),
@@ -144,16 +190,42 @@ impl CacheActivity {
         }
     }
 
-    /// Returns to `Idle` - allowed from any of the three busy states;
-    /// refused from `Idle` itself (not a real transition, and the one
-    /// other same-state case besides `Indexing -> Indexing` that the
-    /// table keeps refused).
-    pub(crate) fn finish(&mut self) -> Result<(), ActivityRefused> {
-        if self.is_idle() {
-            Err(ActivityRefused)
-        } else {
+    /// Review 201 R1: ends `Indexing`, but only the run that is still
+    /// current - a completion for a run already replaced (the
+    /// single-task rule let a newer one take over before this one's
+    /// completion arrived) is refused, and changes nothing. This is
+    /// what used to be `finish()`'s one-size-fits-all "any busy state
+    /// -> Idle", which let a stale completion end whatever run
+    /// happened to be current at the time, not the one it actually
+    /// belonged to.
+    pub(crate) fn finish_indexing(&mut self, run: u64) -> Result<(), ActivityRefused> {
+        if self.is_current_indexing_run(run) {
             *self = CacheActivity::Idle;
             Ok(())
+        } else {
+            Err(ActivityRefused)
+        }
+    }
+
+    /// Review 201 R1: ends `Pruning` - refused from anything else,
+    /// including `Indexing`/`Deleting` (R1's "typed endings": each
+    /// ending now succeeds only from its own matching state).
+    pub(crate) fn finish_pruning(&mut self) -> Result<(), ActivityRefused> {
+        if matches!(self, CacheActivity::Pruning) {
+            *self = CacheActivity::Idle;
+            Ok(())
+        } else {
+            Err(ActivityRefused)
+        }
+    }
+
+    /// Review 201 R1: ends `Deleting` - refused from anything else.
+    pub(crate) fn finish_deleting(&mut self) -> Result<(), ActivityRefused> {
+        if matches!(self, CacheActivity::Deleting) {
+            *self = CacheActivity::Idle;
+            Ok(())
+        } else {
+            Err(ActivityRefused)
         }
     }
 }
@@ -193,6 +265,12 @@ pub struct App {
     /// T100: the one cache-activity state - see `CacheActivity`'s own
     /// comment.
     cache_activity: CacheActivity,
+    /// Review 201 R1: the run identity `begin_indexing` hands out next -
+    /// monotonic, never reused, regardless of whether the attempt it
+    /// backs actually succeeds. Lives outside `CacheActivity` itself
+    /// (it survives across every return to `Idle`, which is the whole
+    /// point - a value that reset with the state could repeat).
+    next_cache_run: u64,
     /// T100 (handoff §6.3): at most one deferred indexing request - the
     /// latest folder choice or Settings change made while `Pruning` or
     /// `Deleting` is in progress. Starts automatically once
@@ -480,11 +558,21 @@ impl App {
         startup_notices.extend(startup_root.notices);
         let start_cache_on_startup =
             setup_complete(setup.finished, setup.ready()) && startup_root.dir_node.is_some();
-        // T100: `Idle -> Indexing` always succeeds - nothing else can be
-        // running this early in startup, so there is nothing to defer.
+        // T100 / review 201 R1: `Idle -> Indexing` always succeeds -
+        // nothing else can be running this early in startup, so there
+        // is nothing to defer and nothing a refusal could mean here.
+        // Constructed directly rather than through `begin_indexing`'s
+        // `Result` (R1: no `let _ =` on a transition, not even a
+        // guaranteed one) - run 0 is the first run this process will
+        // ever hand out, and `next_cache_run` starts at 1 to match.
         let mut cache_activity = CacheActivity::Idle;
+        let mut next_cache_run: u64 = 0;
         if start_cache_on_startup {
-            let _ = cache_activity.begin_indexing(PathBuf::from(&root_dir_path));
+            cache_activity = CacheActivity::Indexing {
+                path: PathBuf::from(&root_dir_path),
+                run: next_cache_run,
+            };
+            next_cache_run += 1;
         }
 
         let settings = Settings {
@@ -565,6 +653,7 @@ impl App {
                 dir_node: startup_root.dir_node,
                 image_cell_path: None,
                 cache_activity,
+                next_cache_run,
                 pending_indexing: None,
                 task_handle: None,
                 cancel_flag: None,
@@ -618,6 +707,20 @@ impl App {
         ));
     }
 
+    /// Review 201 R1: starts indexing `path`, assigning it a fresh run
+    /// identity first - monotonic, never reused, regardless of whether
+    /// this attempt succeeds. The returned id is what
+    /// `handle_cache_require` reads back off `self.cache_activity`
+    /// (via `current_indexing_run`) to thread through
+    /// `ThumbnailCacheFinished`/`EmbeddingCacheFinished`, so a
+    /// completion that arrives after this run has been replaced can
+    /// tell itself apart from the run that replaced it.
+    pub(super) fn begin_indexing(&mut self, path: PathBuf) -> Result<(), ActivityRefused> {
+        let run = self.next_cache_run;
+        self.next_cache_run += 1;
+        self.cache_activity.begin_indexing(path, run)
+    }
+
     fn thumbnail_size_update(&mut self, thumbnail_size: u16) {
         self.settings.thumbnail_size = thumbnail_size;
         self.save_settings();
@@ -642,15 +745,41 @@ impl App {
         self.push_toast(ToastIntent::Warning, title, body);
     }
 
-    /// T100 (handoff §6.4/§6.5): the state refused a delete/prune
-    /// request that arrived while it was not `Idle` - the exact wording
-    /// ("The cache was not deleted: indexing started first.") names
-    /// whichever activity is actually blocking it, substituted via the
-    /// same `{activity}` placeholder both `title_key`/`body_key` share.
-    pub(crate) fn push_cache_activity_refused_toast(&mut self, title_key: &str, body_key: &str) {
-        let activity = self.cache_activity.activity_label();
+    /// T100 (handoff §6.4/§6.5) / review 201 R3: the state refused a
+    /// delete/prune request that arrived while it was not `Idle`.
+    /// `body_key_prefix` names the action ("toast.cache_delete_refused"
+    /// or "toast.cache_prune_refused"); the cause actually blocking it
+    /// (`Indexing`/`Pruning`/`Deleting`) picks which of that action's
+    /// own complete, dedicated sentences to use -
+    /// `toast.cache_delete_refused.body.indexing`,
+    /// `...body.pruning`, `...body.deleting` and their prune
+    /// counterparts. R3's own fix: never a sentence with a lowercase
+    /// fragment (`{activity}`) substituted in, which could not carry
+    /// either language's grammar, and never a case (`activity.idle`)
+    /// that exists only so a substitution could not panic - `Idle`
+    /// cannot reach here at all (asserted below), since a refusal
+    /// leaves `cache_activity` exactly as it was, and only a non-`Idle`
+    /// state ever refuses one of these requests.
+    pub(crate) fn push_cache_activity_refused_toast(
+        &mut self,
+        title_key: &str,
+        body_key_prefix: &str,
+    ) {
+        let Some(cause) = self.cache_activity.blocking_cause_key() else {
+            // Not reachable from a real refusal (`begin_deleting`/
+            // `begin_pruning` only ever refuse from a non-`Idle`
+            // state, and a refusal changes nothing) - defensive, not a
+            // silent `let _ =` (review 201 R1's own rule extends to
+            // this refusal path too): logged, and nothing user-facing
+            // is shown for a cause that does not exist.
+            diagnostic(
+                "push_cache_activity_refused_toast called while cache_activity is Idle - no \
+                 real blocker to name",
+            );
+            return;
+        };
         let title = t(title_key);
-        let body = t_with(body_key, &[("{activity}", &activity)]);
+        let body = t(&format!("{body_key_prefix}.{cause}"));
         self.push_error_toast(title, body);
     }
 

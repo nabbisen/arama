@@ -10,7 +10,18 @@ impl SettingsDialog {
     /// `cache_delete_blocker` is supplied by the caller (`App`) every
     /// frame, derived from its own `CacheActivity` - `None` means
     /// `Idle` (T100, handoff §11). Only the File system tab needs it.
-    pub fn view(&self, cache_delete_blocker: Option<CacheActivityBlocker>) -> Element<'_, Message> {
+    ///
+    /// Review 201 R2: `pending_indexing_wait_reason`, also supplied by
+    /// the caller every frame (the single source: `App`'s own
+    /// `pending_indexing_wait_reason()`) - shown under the General
+    /// tab's own Media/Sub-folders controls for as long as a change
+    /// there is deferred waiting for a delete/prune to finish. Only
+    /// the General tab needs it.
+    pub fn view(
+        &self,
+        cache_delete_blocker: Option<CacheActivityBlocker>,
+        pending_indexing_wait_reason: Option<&str>,
+    ) -> Element<'_, Message> {
         let tokens = arama_theme::tokens();
         let tab_menus = Tab::all().iter().fold(row![].spacing(5), |acc, x| {
             let mut menu = snora::design::control(&tokens, text(x.label()))
@@ -27,7 +38,7 @@ impl SettingsDialog {
         let tab = match self.tab {
             Tab::General => self
                 .general_settings
-                .view()
+                .view(pending_indexing_wait_reason)
                 .map(Message::GeneralSettingsTabMessage),
             Tab::Ai => self.ai_settings.view().map(Message::AiSettingsTabMessage),
             Tab::FileSystem => self
