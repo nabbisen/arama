@@ -35,10 +35,35 @@ pub(crate) enum FfmpegRequestIntent {
 #[derive(Debug, Clone)]
 pub enum Message {
     NavTo(NavPage),
-    /// Start the indexing pipeline. `None` targets the Explorer's
-    /// current directory; `Some` targets an explicit directory tree
-    /// (Cache page requests).
-    CacheRequire(Option<swdir::DirNode>),
+    /// Start the indexing pipeline. `target: None` targets the
+    /// Explorer's current directory; `Some` targets an explicit
+    /// directory tree (Cache page requests).
+    ///
+    /// Review 201 R5: `run` is the run identity `App::begin_indexing`
+    /// assigned to the start that queued this message - built into
+    /// the message itself by every start path
+    /// (`begin_or_defer_indexing_reuse`/`begin_or_defer_indexing_explicit`
+    /// in `app/src/core/update/cache.rs`, and the startup path in
+    /// `App::new`, which has no `begin_indexing` call to assign one
+    /// and so uses run `0` directly - nothing else can be running
+    /// this early in startup). `handle_cache_require` checks this
+    /// against `is_current_indexing_run` *before* touching any
+    /// state: every start path returns `Task::done(Message::
+    /// CacheRequire { .. })`, a separate, later message the runtime
+    /// can reorder relative to other messages, so a message whose
+    /// run has since been replaced (two quick folder selections,
+    /// each queuing one of these before either is handled) must
+    /// start nothing, rather than being misattributed to whichever
+    /// run happens to be current when it is finally handled. An
+    /// earlier version of this field did not exist at all -
+    /// `handle_cache_require` read the run back off
+    /// `self.cache_activity`, under the false assumption every
+    /// caller reached it "synchronously, right after
+    /// `begin_indexing`", which is not true of an async message.
+    CacheRequire {
+        target: Option<swdir::DirNode>,
+        run: u64,
+    },
     CachePageMessage(cache_page::message::Message),
     /// Async per-row cache clear finished: removed count or error.
     CacheClearFinished(Result<usize, String>),

@@ -627,7 +627,15 @@ impl App {
             ffmpeg_epoch,
         );
         let cache_task = if start_cache_on_startup {
-            Task::done(Message::CacheRequire(None))
+            // Review 201 R5: run 0 - the first run this process will
+            // ever hand out, matching `next_cache_run`'s own starting
+            // value just above; nothing else can be running this
+            // early in startup for this run to need telling apart
+            // from.
+            Task::done(Message::CacheRequire {
+                target: None,
+                run: 0,
+            })
         } else {
             Task::none()
         };
@@ -707,18 +715,30 @@ impl App {
         ));
     }
 
-    /// Review 201 R1: starts indexing `path`, assigning it a fresh run
+    /// Review 201 R5: starts indexing `path`, assigning it a fresh run
     /// identity first - monotonic, never reused, regardless of whether
-    /// this attempt succeeds. The returned id is what
-    /// `handle_cache_require` reads back off `self.cache_activity`
-    /// (via `current_indexing_run`) to thread through
-    /// `ThumbnailCacheFinished`/`EmbeddingCacheFinished`, so a
-    /// completion that arrives after this run has been replaced can
-    /// tell itself apart from the run that replaced it.
-    pub(super) fn begin_indexing(&mut self, path: PathBuf) -> Result<(), ActivityRefused> {
+    /// this attempt succeeds. The returned id must be threaded through
+    /// `Message::CacheRequire`'s own `run` field by the caller (every
+    /// start path does this - `begin_or_defer_indexing_reuse`/
+    /// `begin_or_defer_indexing_explicit` in
+    /// `app/src/core/update/cache.rs`), rather than read back off
+    /// `self.cache_activity` once `handle_cache_require` runs. An
+    /// earlier version did the latter, under the false assumption that
+    /// `handle_cache_require` is always reached "synchronously, right
+    /// after this call" - false, because every start path returns
+    /// `Task::done(Message::CacheRequire { .. })`, a separate message
+    /// the runtime can reorder against other messages (two quick
+    /// folder selections can each queue one before either is handled).
+    /// Threading the run through the message itself is what lets
+    /// `handle_cache_require` tell its own message apart from one
+    /// belonging to a run already replaced by the time it is handled -
+    /// the same guarantee `ThumbnailCacheFinished`/
+    /// `EmbeddingCacheFinished` already have (R1).
+    pub(super) fn begin_indexing(&mut self, path: PathBuf) -> Result<u64, ActivityRefused> {
         let run = self.next_cache_run;
         self.next_cache_run += 1;
-        self.cache_activity.begin_indexing(path, run)
+        self.cache_activity.begin_indexing(path, run)?;
+        Ok(run)
     }
 
     fn thumbnail_size_update(&mut self, thumbnail_size: u16) {

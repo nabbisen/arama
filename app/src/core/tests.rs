@@ -928,12 +928,15 @@ fn settings_triggered_run_start_clears_a_stale_embedding_completed() {
     app.embedding_completed = true;
     app.cache_activity = CacheActivity::Idle;
 
-    // The settings handler itself only returns a `Task::done(CacheRequire(None))`
-    // - it does not call `handle_cache_require` directly. `iced::Task`
-    // has no public way to poll itself to completion outside the real
+    // The settings handler itself only returns a
+    // `Task::done(Message::CacheRequire { target: None, run })` - it
+    // does not call `handle_cache_require` directly. `iced::Task` has
+    // no public way to poll itself to completion outside the real
     // application executor (confirmed during T061's own work), so the
     // second step is driven by hand here, exactly as the executor would
-    // deliver it.
+    // deliver it. `cache_activity` was `Idle` with `next_cache_run`
+    // still at its startup value (0), so `begin_indexing` assigns run
+    // 0 to this start - the same value passed to `CacheRequire` below.
     let _ = app.update(Message::SettingsDialogMessage(
         arama_ui_widgets::dialog::settings_dialog::message::Message::TargetMediaTypeChanged(
             arama_env::target_media_type::TargetMediaType {
@@ -942,7 +945,10 @@ fn settings_triggered_run_start_clears_a_stale_embedding_completed() {
             },
         ),
     ));
-    let _ = app.update(Message::CacheRequire(None));
+    let _ = app.update(Message::CacheRequire {
+        target: None,
+        run: 0,
+    });
 
     assert!(
         !app.embedding_completed,
@@ -1522,9 +1528,13 @@ mod layout_matrix;
 mod layout_probe;
 #[path = "tests/pending_indexing_wait_reason_is_shown_where_the_user_acted.rs"]
 mod pending_indexing_wait_reason_is_shown_where_the_user_acted;
+#[path = "tests/reordered_cache_require_starts_nothing_for_a_replaced_run.rs"]
+mod reordered_cache_require_starts_nothing_for_a_replaced_run;
 #[path = "tests/settings_change_starts_a_guarded_run.rs"]
 mod settings_change_starts_a_guarded_run;
 #[path = "tests/stale_cache_completions_are_dropped.rs"]
 mod stale_cache_completions_are_dropped;
 #[path = "tests/tab_stop_inventory.rs"]
 mod tab_stop_inventory;
+#[path = "tests/wait_reason_appears_exactly_once_per_page.rs"]
+mod wait_reason_appears_exactly_once_per_page;

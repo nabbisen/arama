@@ -15,7 +15,7 @@ impl App {
             Message::NavTo(page) => self.handle_nav_to(page),
 
             // --- cache pipeline ---
-            Message::CacheRequire(target) => self.handle_cache_require(target),
+            Message::CacheRequire { target, run } => self.handle_cache_require(target, run),
             Message::ThumbnailCacheFinished(ret, run) => {
                 self.handle_thumbnail_cache_finished(ret, run)
             }

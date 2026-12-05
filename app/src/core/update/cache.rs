@@ -126,7 +126,37 @@ async fn run_thumbnail_phase_with_hook(
 }
 
 impl App {
-    pub(super) fn handle_cache_require(&mut self, target: Option<DirNode>) -> Task<Message> {
+    pub(super) fn handle_cache_require(
+        &mut self,
+        target: Option<DirNode>,
+        run: u64,
+    ) -> Task<Message> {
+        // Review 201 R5: checked FIRST, before touching any state.
+        // `run` is the identity `begin_indexing` assigned to whichever
+        // start queued this message. An earlier version of this
+        // handler instead read the current run back off
+        // `self.cache_activity`, under the comment "every call site
+        // reaches this handler synchronously, right after
+        // `begin_indexing`" - that is false: every start path returns
+        // `Task::done(Message::CacheRequire { .. })`, a separate
+        // message the runtime can reorder relative to other messages.
+        // Two quick folder selections (select A, then B before either
+        // `CacheRequire` is handled) each queue one of these; the
+        // first one handled would otherwise read back the NOW-current
+        // run (B's) and start a thumbnail task for A mislabeled as
+        // B's run - a second, unstoppable task that also, on
+        // completion, incorrectly ends B's still-running indexing.
+        // Checking the run here, instead, means a message belonging
+        // to an already-replaced run starts nothing at all, the same
+        // guarantee `ThumbnailCacheFinished`/`EmbeddingCacheFinished`
+        // already have (R1).
+        if !self.cache_activity.is_current_indexing_run(run) {
+            diagnostic(&format!(
+                "stale CacheRequire for run {run} dropped: cache_activity is no longer that run"
+            ));
+            return Task::none();
+        }
+
         // Review 161, "smaller": every run-start path dispatches
         // `Message::CacheRequire`, which always lands here - the one
         // choke point - so this is where a stale `embedding_completed`
@@ -140,24 +170,27 @@ impl App {
         self.embedding_completed = false;
         self.header.set_similar_pairs_available(false);
 
-        // Review 201 R1: every call site reaches this handler
-        // synchronously, right after `begin_indexing` (or, at startup,
-        // a direct construction) put `cache_activity` into `Indexing`
-        // - nothing else can run in between to change it. Reading the
-        // run back here, rather than threading it through
-        // `Message::CacheRequire` itself, is what lets
-        // `ThumbnailCacheFinished` carry the exact run this dispatch
-        // belongs to.
-        let Some(run) = self.cache_activity.current_indexing_run() else {
-            diagnostic(
-                "handle_cache_require reached while cache_activity is not Indexing - there is \
-                 nothing this run could belong to, ignoring",
-            );
-            return Task::none();
-        };
-
         let node = target.or_else(|| self.dir_node.clone());
         if let Some(dir_node) = node {
+            // Review 201 R5, defensive: the `is_current_indexing_run`
+            // check above means at most one `CacheRequire` per run can
+            // ever reach this branch, so `task_handle` should always
+            // be `None` here already. If it is not - a path this
+            // review did not anticipate - the old task must not be
+            // left running, unstoppable, out of reach: abort it and
+            // signal its own `cancel_flag` before replacing either,
+            // and log it, since this is not supposed to happen.
+            if let Some(old_handle) = self.task_handle.take() {
+                diagnostic(
+                    "handle_cache_require starting a new task while task_handle was still \
+                     Some - aborting the old one defensively; this should not happen after \
+                     the is_current_indexing_run check above",
+                );
+                old_handle.abort();
+                if let Some(old_flag) = self.cancel_flag.take() {
+                    old_flag.store(true, Ordering::Relaxed);
+                }
+            }
             let cancel_flag = Arc::new(AtomicBool::new(false));
             self.cancel_flag = Some(cancel_flag.clone());
             let (task, handle) =
@@ -169,8 +202,8 @@ impl App {
             task
         } else {
             self.cache_activity.finish_indexing(run).expect(
-                "run was just confirmed current above, and nothing synchronous in between \
-                 could have changed cache_activity",
+                "is_current_indexing_run(run) was confirmed true above, and nothing \
+                 synchronous in between could have changed cache_activity",
             );
             self.sync_aside_processing();
             self.start_pending_indexing()
@@ -629,11 +662,11 @@ impl App {
     /// `Pruning`/`Deleting` defer it instead of refusing it.
     pub(super) fn begin_or_defer_indexing_reuse(&mut self, path: PathBuf) -> Task<Message> {
         match self.begin_indexing(path.clone()) {
-            Ok(()) => {
+            Ok(run) => {
                 // Mark the run on the Cache page (RFC 004 ⏳ indicator).
                 self.cache_page.run_started(path);
                 self.sync_aside_processing();
-                Task::done(Message::CacheRequire(None))
+                Task::done(Message::CacheRequire { target: None, run })
             }
             Err(ActivityRefused) => {
                 self.pending_indexing = Some(PendingIndexing::ReuseDirNode);
@@ -649,11 +682,14 @@ impl App {
     /// always used) rather than relying on `self.dir_node`.
     fn begin_or_defer_indexing_explicit(&mut self, path: PathBuf) -> Task<Message> {
         match self.begin_indexing(path.clone()) {
-            Ok(()) => {
+            Ok(run) => {
                 self.cache_page.run_started(path.clone());
                 self.sync_aside_processing();
                 let node = build_dir_node(&path, &self.settings);
-                Task::done(Message::CacheRequire(Some(node)))
+                Task::done(Message::CacheRequire {
+                    target: Some(node),
+                    run,
+                })
             }
             Err(ActivityRefused) => {
                 self.pending_indexing = Some(PendingIndexing::ExplicitPath(path));

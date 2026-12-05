@@ -197,9 +197,23 @@ impl App {
         // during a delete/prune needs - shown in the footer instead,
         // the one place every screen already looks for the gallery's
         // own status.
+        //
+        // Review 201 R6: the footer belongs to `AppLayout` and renders
+        // on every page, not only the Explorer - passing the wait
+        // reason to it unconditionally (R2's own fix) made it appear
+        // TWICE on the Cache page and on Settings -> General, which
+        // each already show it in the page itself (RFC 055 principle
+        // 7, "say it once"). Gated here, at the one site that builds
+        // the footer, rather than inside `Footer::view` itself - the
+        // footer has no way to know which page is currently showing
+        // without this.
+        let footer_wait_reason = match self.nav_page {
+            NavPage::Explorer => self.pending_indexing_wait_reason(),
+            NavPage::Cache | NavPage::Settings => None,
+        };
         let footer: Element<Message> = container(
             self.footer
-                .view(self.pending_indexing_wait_reason().as_deref())
+                .view(footer_wait_reason.as_deref())
                 .map(Message::FooterMessage),
         )
         .into();
