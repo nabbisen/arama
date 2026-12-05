@@ -153,6 +153,7 @@ dependencies = [
  "rayon",
  "rfd",
  "snora",
+ "snora-interaction",
  "swdir",
  "tokio",
 ]

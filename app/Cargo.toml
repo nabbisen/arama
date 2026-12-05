@@ -47,3 +47,17 @@ iced_test                   = "0.14"
 # overflow check - already in Cargo.lock (iced_test uses it internally for
 # the same comparison), so this adds a usage edge, not a new package.
 png                         = "0.18"
+# Review 198 (T093 rework, H1): `snora::keyboard::focus_zone`/`traverse`
+# (F6/Tab) each wrap exactly one call to `snora_interaction::zone_focus`/
+# `sequential_focus` in an opaque `iced::Task` (confirmed by reading
+# `snora-0.65.0/src/keyboard.rs:124-131,251-254`) - a `Task` that
+# `iced_test::Simulator` has no way to run in-process (see
+# `tests.rs`'s own note above `tier_2_f6_moves_focus_zone_through_real_app_update`'s
+# removal). Calling the same two `pub fn`s directly against a real
+# `UserInterface` built from `App::view()` - the exact technique
+# `tab_stop_inventory.rs`/`enter_key_activation.rs` already use for
+# `Operation`s - runs the real, pinned (`=0.65.0` already in
+# `Cargo.lock` via `snora`'s own dependency) focus-moving code without
+# needing an executor at all. Test-only: nothing in `arama`'s own
+# production code names this crate.
+snora-interaction            = "0.65"

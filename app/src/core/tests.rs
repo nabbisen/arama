@@ -1524,6 +1524,10 @@ mod confirm_rechecks_the_activity;
 mod deferred_indexing;
 #[path = "tests/enter_key_activation.rs"]
 mod enter_key_activation;
+#[path = "tests/focus_after_f6_cycle.rs"]
+mod focus_after_f6_cycle;
+#[path = "tests/focus_after_setup_tab.rs"]
+mod focus_after_setup_tab;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
@@ -1534,6 +1538,8 @@ mod pending_indexing_wait_reason_is_shown_where_the_user_acted;
 mod reordered_cache_require_starts_nothing_for_a_replaced_run;
 #[path = "tests/settings_change_starts_a_guarded_run.rs"]
 mod settings_change_starts_a_guarded_run;
+#[path = "tests/similarity_slider_left_arrow.rs"]
+mod similarity_slider_left_arrow;
 #[path = "tests/stale_cache_completions_are_dropped.rs"]
 mod stale_cache_completions_are_dropped;
 #[path = "tests/tab_stop_inventory.rs"]
