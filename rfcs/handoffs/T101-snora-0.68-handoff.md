@@ -1,8 +1,8 @@
-> **PROPOSED 2026-12-07 — awaiting the owner's authorization.** Written by the
-> architect as the first task of 0.45.0, under
+> **AUTHORIZED by the project owner, 2026-12-07** (*"Authorized."*). Written by
+> the architect as the first task of 0.45.0, under
 > [RFC 055](../proposed/055-page-layout.md) §3.5 and §7 (owner, 2026-12-07:
-> *"Accepted."*). Accepting the RFC did not authorize this task; this banner,
-> once authorized, will.
+> *"Accepted."*). Accepting the RFC did not authorize this task; this banner
+> does.
 >
 > **When to start:** after 0.44.0 is tagged (T093 part 3 → T087 → the 0.44.0
 > release candidate). Start from current `main`. One task at a time. **T095
