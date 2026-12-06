@@ -414,7 +414,7 @@ code; **"Found"** marks what that check changed.
 | Task | Content | Depends on |
 |---|---|---|
 | T101 | snora 0.65 → 0.68 (the migration guides 0.65 → 0.68); fixes #14 and the active rail item's ring; first in 0.45.0. Handoff: `rfcs/handoffs/T101-snora-0.68-handoff.md` | RFC accepted |
-| T095 | `arama_theme::space`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures | RFC accepted |
+| T095 | `arama_theme::space`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures. Handoff: `rfcs/handoffs/T095-layout-foundation-handoff.md` | RFC accepted |
 | T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
 | T098 | Cache, Setup and the dialogs (§3.3, §3.4); **the whole cache move in one change** (Q5: out of Settings, into Cache, the File system tab removed, the cache's own disk figure); the footprint's loading state (#21); the rail measurement (§3.5); plurals (#11) | T095, T100 |
