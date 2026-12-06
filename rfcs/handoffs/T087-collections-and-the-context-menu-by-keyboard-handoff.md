@@ -1,8 +1,7 @@
-> **PROPOSED 2026-12-03. This handoff awaits the owner's authorization.** Do
-> not start before the banner says AUTHORIZED.
+> **AUTHORIZED by the project owner, 2026-12-07** (*"Authorized."*).
 >
-> **When to start:** after T093 part 3 (review 198's follow-up) and T100's
-> rework (review 201). One task at a time. The local machine resource rules
+> **When to start:** after T093 part 3 (review 198's follow-up). T100 is
+> already on `main` (`2b6a14c`); start from current `main`. One task at a time. The local machine resource rules
 > apply (handoffs README).
 
 # T087 Handoff — collections and the context menu by keyboard; focus that stays

@@ -1,8 +1,10 @@
 # RFC 055: Page layout — one frame, one rhythm, nothing cut or repeated
 
-**Status:** **Proposed.** Written 2026-12-02 by the architect. The owner
-authorized writing it and making it the theme of 0.45.0 (*"Yes. Authorized."*),
-which is not acceptance of this RFC. Each task in §7 needs its own banner.
+**Status:** **Accepted by the project owner, 2026-12-07** (*"Accepted."*),
+including the answers to Q1–Q5 in §6 and the task list in §7. Written
+2026-12-02 by the architect; the owner authorized writing it and making it the
+theme of 0.45.0 (*"Yes. Authorized."*). Acceptance of this RFC is not
+authorization of its tasks; each task in §7 needs its own banner.
 
 **Revised the same day**, after the owner asked for a careful review against
 the two fundamental principles. §9 lists what the review changed, and why. The owner answers Q1–Q5.

@@ -16,6 +16,7 @@ permanent; implemented and archived RFCs are never deleted.
 | 050 | [Which device is actually running the model, and saying so](./proposed/050-compute-device-visibility.md) | Medium — portfolio review 2026-10-21; lifted out of RFC 042 |
 | 051 | [Flatpak distribution, and what a sandbox changes](./proposed/051-flatpak-distribution.md) | **High** — accepted 2026-10-22; **2026-11-22: the owner's Linux channel now that the AUR is dropped. Gated by Flathub's generative-AI policy (§0), owner to decide** |
 | 054 | [Keyboard reach — everything a pointer does, the keyboard does](./proposed/054-keyboard-reach.md) | **High** — **accepted 2026-11-18**; 0.44.0 headline; Tab does nothing and F6 moves only a ring today |
+| 055 | [Page layout — one frame, one rhythm, nothing cut or repeated](./proposed/055-page-layout.md) | **High** — **accepted 2026-12-07**; 0.45.0 theme (T101, T095–T099); the pages are not arranged neatly in the space |
 
 ## Implemented
 
