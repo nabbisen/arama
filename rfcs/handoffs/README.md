@@ -180,6 +180,7 @@ it has no handoff.
 | T094 | [Dependency licences, banned crates and sources checked in CI](./T094-dependency-licences-checked-handoff.md) | owner's licence policy (2026-12-02) | 2026-12-02 |
 | T087 | [Collections and the context menu by keyboard; focus that stays](./T087-collections-and-the-context-menu-by-keyboard-handoff.md) | RFC 054 §3.3, §3.5, §3.6, §6; RFC 055 §3.2 | 2026-12-03 |
 | T100 | [One cache activity at a time: no delete while indexing or pruning](./T100-one-cache-activity-at-a-time-handoff.md) | RFC 055 §6 Q5, §7 | 2026-12-02 |
+| T101 | [snora 0.68: a focus ring you can see on every control, and room around the rail's names](./T101-snora-0.68-handoff.md) | RFC 055 §3.5, §7; RFC 054 §3.1, §3.3 | 2026-12-07 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
 the working copy's `.git-exclude/tasks/dev-team/` — numbered `001`–`047`, then
