@@ -29,6 +29,9 @@ defaults:
 jobs:
   macos:
     runs-on: macos-latest
+    # A normal run takes about 15 minutes. Without a cap, a hang runs to
+    # GitHub's six-hour limit (2026-12-03).
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -55,8 +58,9 @@ jobs:
         env:
           ARAMA_FFMPEG_SMOKE_DIR: ${{ env.FFMPEG_BIN }}
         run: |
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact selected_external_pair_generates_probes_and_extracts_real_video \
+          bash .github/workflows/scripts/run-tests.sh selected-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact selected_pair::selected_external_pair_generates_probes_and_extracts_real_video \
             --nocapture
 
       - name: Variant 2 - strip PATH, confirm the pair is not resolvable
@@ -85,8 +89,9 @@ jobs:
         run: |
           export PATH="$SMOKE_PATH"
           echo "PATH for cargo test = $PATH"
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact discovery_finds_a_pair_off_path --nocapture | tee discovery-output.log
+          bash .github/workflows/scripts/run-tests.sh discovery-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact auto_discovery::discovery_finds_a_pair_off_path --nocapture
           echo "--- interpreting discovery result ---"
           if grep -q "NATIVE_SMOKE_DISCOVERY_SOURCE=NativePrefix" discovery-output.log; then
             echo "confirmed: the macOS native-prefix fallback (not PATH) found the pair - this is the point of RFC 038"
@@ -106,9 +111,10 @@ jobs:
           rustc crates/engine/sidecar/tests/fixtures/hang_stub.rs -o "$STUB_DIR/ffmpeg"
           cp "$STUB_DIR/ffmpeg" "$STUB_DIR/ffprobe"
           ARAMA_HANG_STUB_DIR="$STUB_DIR" \
+            bash .github/workflows/scripts/run-tests.sh reaping-output.log 1 -- \
             cargo test -p arama-sidecar --test process_tree_reaping --locked -- \
             --ignored --exact process_tree_reaping_kills_grandchild_on_probe_timeout \
-            --nocapture | tee reaping-output.log
+            --nocapture
           echo "--- interpreting process-tree reaping result ---"
           grep "NATIVE_SMOKE_REAPING_" reaping-output.log
 
@@ -148,28 +154,39 @@ jobs:
         # failed with 39/39 tests passing. `2>&1 |` redirects stderr into
         # the same pipe before `tee` sees it - fixed here, in the
         # workflow, which should read the stream the marker is actually
-        # written to.
+        # written to. Since 2026-12-06, `scripts/run-tests.sh` writes both
+        # streams to the log file directly (no pipe; see that script).
         run: |
           echo "--- read-only: models/cache resolve under the conventional macOS locations ---"
           cargo test -p arama-env --locked
           echo "--- settings path does not depend on the working directory arama was launched from ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh settings-path-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_settings_path_is_independent_of_working_directory \
             --nocapture
           echo "--- migration moves settings, models and cache from the legacy exe-relative layout ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh migration-legacy-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_migration_moves_settings_models_and_cache_from_the_legacy_layout \
             --nocapture
           echo "--- migration leaves an already-populated new location untouched (both-populated trap) ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh migration-both-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_migration_prefers_new_location_when_both_are_populated \
             --nocapture
           echo "--- default suite: nothing written outside ARAMA_DATA_HOME, resolved locations logged ---"
-          cargo test -p arama --lib --locked -- --nocapture 2>&1 | tee data-locations-output.log
+          bash .github/workflows/scripts/run-tests.sh data-locations-output.log any -- \
+            cargo test -p arama --lib --locked -- --nocapture
           grep "NATIVE_SMOKE_DATA_LOCATIONS_RESOLVED" data-locations-output.log
+          echo "--- no ffmpeg process may be left running after the tests ---"
+          if pgrep -l ffmpeg; then
+            echo "::warning::an ffmpeg process is still running after the arama tests finished"
+          fi
 
   windows:
     runs-on: windows-latest
+    # See the macOS job.
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -204,8 +221,9 @@ jobs:
         env:
           ARAMA_FFMPEG_SMOKE_DIR: ${{ env.FFMPEG_BIN }}
         run: |
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact selected_external_pair_generates_probes_and_extracts_real_video \
+          bash .github/workflows/scripts/run-tests.sh selected-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact selected_pair::selected_external_pair_generates_probes_and_extracts_real_video \
             --nocapture
 
       - name: Variant 2 - strip PATH, confirm the pair is not resolvable
@@ -241,8 +259,9 @@ jobs:
         run: |
           export PATH="$SMOKE_PATH"
           echo "PATH for cargo test = $PATH"
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact discovery_finds_a_pair_off_path --nocapture | tee discovery-output.log
+          bash .github/workflows/scripts/run-tests.sh discovery-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact auto_discovery::discovery_finds_a_pair_off_path --nocapture
           echo "--- interpreting discovery result ---"
           grep "NATIVE_SMOKE_DISCOVERY_OUTCOME" discovery-output.log || true
           # RFC 032's own design table gives Windows no automatic
@@ -266,8 +285,9 @@ jobs:
         # could mask. No subprocess is spawned by this phase.
         run: |
           echo "PATH for timing = $PATH"
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact discovery_collection_phase_timing_over_real_path --nocapture
+          bash .github/workflows/scripts/run-tests.sh timing-collection-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact timing_collection::discovery_collection_phase_timing_over_real_path --nocapture
 
       - name: RFC 039 Phase 0 - full-attempt timing, PATH stripped
         # Reuses Variant 2's SMOKE_PATH (pair excluded) so every
@@ -278,8 +298,9 @@ jobs:
         run: |
           export PATH="$SMOKE_PATH"
           echo "PATH for timing = $PATH"
-          cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
-            --ignored --exact discovery_full_attempt_timing_over_real_path --nocapture
+          bash .github/workflows/scripts/run-tests.sh timing-full-attempt-output.log 1 -- \
+            cargo test -p arama-sidecar --test external_ffmpeg_smoke --locked -- \
+            --ignored --exact timing_full_attempt::discovery_full_attempt_timing_over_real_path --nocapture
 
       - name: Task 021 - process-tree reaping on a probe timeout
         # The platform this task exists to answer: command-group's Windows
@@ -293,9 +314,10 @@ jobs:
           rustc crates/engine/sidecar/tests/fixtures/hang_stub.rs -o "$STUB_DIR/ffmpeg.exe"
           cp "$STUB_DIR/ffmpeg.exe" "$STUB_DIR/ffprobe.exe"
           ARAMA_HANG_STUB_DIR="$STUB_DIR" \
+            bash .github/workflows/scripts/run-tests.sh reaping-output.log 1 -- \
             cargo test -p arama-sidecar --test process_tree_reaping --locked -- \
             --ignored --exact process_tree_reaping_kills_grandchild_on_probe_timeout \
-            --nocapture | tee reaping-output.log
+            --nocapture
           echo "--- interpreting process-tree reaping result ---"
           grep "NATIVE_SMOKE_REAPING_" reaping-output.log
 
@@ -320,17 +342,26 @@ jobs:
           echo "--- read-only: models/cache resolve under %LOCALAPPDATA%, not the roaming profile ---"
           cargo test -p arama-env --locked
           echo "--- settings path does not depend on the working directory arama was launched from ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh settings-path-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_settings_path_is_independent_of_working_directory \
             --nocapture
           echo "--- migration moves settings, models and cache from the legacy exe-relative layout ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh migration-legacy-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_migration_moves_settings_models_and_cache_from_the_legacy_layout \
             --nocapture
           echo "--- migration leaves an already-populated new location untouched (both-populated trap) ---"
-          cargo test -p arama --lib --locked -- \
+          bash .github/workflows/scripts/run-tests.sh migration-both-output.log 1 -- \
+            cargo test -p arama --lib --locked -- \
             --ignored --exact core::tests::native_smoke_migration_prefers_new_location_when_both_are_populated \
             --nocapture
           echo "--- default suite: nothing written outside ARAMA_DATA_HOME, resolved locations logged ---"
-          cargo test -p arama --lib --locked -- --nocapture 2>&1 | tee data-locations-output.log
+          bash .github/workflows/scripts/run-tests.sh data-locations-output.log any -- \
+            cargo test -p arama --lib --locked -- --nocapture
           grep "NATIVE_SMOKE_DATA_LOCATIONS_RESOLVED" data-locations-output.log
+          echo "--- no ffmpeg process may be left running after the tests ---"
+          if tasklist //FI "IMAGENAME eq ffmpeg.exe" | grep -qi "ffmpeg"; then
+            tasklist //V //FI "IMAGENAME eq ffmpeg.exe"
+            echo "::warning::an ffmpeg process is still running after the arama tests finished (on 2026-12-03 one held this step open for six hours)"
+          fi
