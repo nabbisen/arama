@@ -1,14 +1,14 @@
-> **PROPOSED 2026-12-07 — awaiting the owner's authorization.** Written by the
-> architect as the second task of 0.45.0, under
-> [RFC 055](../proposed/055-page-layout.md) §1, §2, §4, §5 and §7 (owner,
-> 2026-12-07: *"Accepted."*). Accepting the RFC did not authorize this task;
-> this banner, once authorized, will.
+> **AUTHORIZED by the project owner, 2026-12-07** (*"T095 is accepted."*),
+> including the two departures below. Written by the architect as the second
+> task of 0.45.0, under [RFC 055](../proposed/055-page-layout.md) §1, §2, §4,
+> §5 and §7 (owner, 2026-12-07: *"Accepted."*). Accepting the RFC did not
+> authorize this task; this banner does.
 >
 > **When to start:** after T101 is accepted. Start from current `main`. One task
 > at a time. T096, T097 and T098 each convert pages with what this task builds.
 >
-> **Two places where this handoff departs from the RFC's wording, for the owner
-> to confirm with the authorization:**
+> **Two places where this handoff departs from the RFC's wording, confirmed by
+> the owner with the authorization** (RFC 055 §2 and §4 now say the same):
 > 1. **The module is `arama_theme::rhythm`, not `arama_theme::space`.** Views
 >    already import iced's `space()` widget; a module of the same name beside it
 >    is easy to misread (`space::row_gap()` next to `space()`). The name is the
