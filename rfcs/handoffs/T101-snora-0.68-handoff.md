@@ -82,7 +82,8 @@ in their own files (T092).
 
 ## 4. Change scope
 
-- `Cargo.toml` (the `snora` line), `Cargo.lock`
+- `Cargo.toml` (the `snora` line), `app/Cargo.toml` (the `snora-interaction`
+  dev-dependency, §6.1), `Cargo.lock`
 - `crates/theme/src/tests/ring_contrast.rs`
 - `app/src/core/view.rs` and `app/src/core/update/` only where §6.8 removes a
   focus workaround
@@ -115,6 +116,16 @@ in their own files (T092).
    `cargo update -p snora`. **List every package that moves** and compare it
    with §2. **Stop and report if anything differs.** Never a bare
    `cargo update`.
+   - **The `snora-interaction` dev-dependency moves with it** (added by T093
+     part 3, review 198, note 1, after the architect's measurement in §2). It
+     is `snora-interaction = "0.65"` in `app/Cargo.toml`, which does not
+     accept 0.68. Move it into `[workspace.dependencies]` beside `snora`, at
+     the same version, with a comment that the two move together, and use
+     `{ workspace = true }` in `app/Cargo.toml`.
+   - **`Cargo.lock` then holds exactly one `snora-interaction`, at 0.68.0**
+     (`cargo tree -d -e normal,dev` shows no snora crate twice). Two copies
+     would make the focus tests drive 0.65's logic over 0.68's widgets.
+
 2. **Build.** `cargo check --workspace --all-targets --locked`. §2 expects no
    errors. If one appears, fix it at that site only (for an `Icon` match, a
    `_` arm that does something meaningful, not `unreachable!()`), and report
@@ -225,7 +236,8 @@ only as §4 says. Nothing in `docs/src/users/`.
 
 ## 9. Acceptance criteria
 
-- Exactly the six snora crates moved; the baseline and iced are unchanged.
+- Exactly the six snora crates moved, each once in `Cargo.lock` (the
+  dev-dependency included); the baseline and iced are unchanged.
 - The ring tests assert the band and 3:1 against every surface a focusable
   control sits on; nothing about the ring is "reported only".
 - In a real window, the ring on a focused `primary` button and on the focused
