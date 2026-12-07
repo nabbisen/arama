@@ -32,13 +32,31 @@ use super::super::{Gallery, SPACING};
 
 type Renderer = iced_test::renderer::Renderer;
 
+/// The backend comes from `ICED_TEST_BACKEND` (`.cargo/config.toml`: tiny-skia),
+/// as in `app/src/core/tests/tab_stop_inventory.rs`. With `None`, iced tries
+/// wgpu first, so a machine with a GPU and a CI runner without one would run
+/// this test on two different renderers.
 fn headless_renderer() -> Renderer {
     iced_test::futures::futures::executor::block_on(Renderer::new(
         Font::DEFAULT,
         iced::Pixels(16.0),
-        None,
+        std::env::var("ICED_TEST_BACKEND").ok().as_deref(),
     ))
     .expect("create a new headless renderer")
+}
+
+/// A real, decodable thumbnail for every cell. The cells' size does not
+/// depend on it (`ImageCell` is sized by `thumbnail_size`), but a path that
+/// does not exist cannot be used: tiny-skia 0.14's image cache records a
+/// failed load and panics the next time the same image is measured
+/// (`iced_tiny_skia-0.14.0/src/raster.rs`, "Image should be allocated"),
+/// and this test lays the gallery out many times with one renderer.
+fn thumbnail() -> String {
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../packaging/icons/hicolor/32x32/io.github.nabbisen.arama.png"
+    )
+    .to_owned()
 }
 
 /// Folder A: 5 files (`a0`..`a4`), folder B: 4 files (`b0`..`b3`) - R1's
@@ -47,12 +65,12 @@ fn two_folder_gallery() -> Gallery {
     let dir_a = PathBuf::from("/fixture/dirA");
     let mut inner_a = BTreeMap::new();
     for i in 0..5 {
-        inner_a.insert(format!("a{i}"), format!("a{i}-thumb"));
+        inner_a.insert(format!("a{i}"), thumbnail());
     }
     let dir_b = PathBuf::from("/fixture/dirB");
     let mut inner_b = BTreeMap::new();
     for i in 0..4 {
-        inner_b.insert(format!("b{i}"), format!("b{i}-thumb"));
+        inner_b.insert(format!("b{i}"), thumbnail());
     }
 
     let mut outer = BTreeMap::new();

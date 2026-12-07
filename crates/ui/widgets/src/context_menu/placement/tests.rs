@@ -21,10 +21,12 @@ use super::super::ContextMenu;
 type Renderer = iced_test::renderer::Renderer;
 
 fn headless_renderer() -> Renderer {
+    // `ICED_TEST_BACKEND` (`.cargo/config.toml`: tiny-skia), so this runs on
+    // the same renderer on every machine; with `None`, iced tries wgpu first.
     iced_test::futures::futures::executor::block_on(Renderer::new(
         Font::DEFAULT,
         iced::Pixels(16.0),
-        None,
+        std::env::var("ICED_TEST_BACKEND").ok().as_deref(),
     ))
     .expect("create a new headless renderer")
 }
