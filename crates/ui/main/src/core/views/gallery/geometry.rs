@@ -10,9 +10,9 @@
 //! T087 rework (review 202 R1): `grid_geometry` alone is not enough -
 //! the gallery draws **one grid per folder**, a new row starting at
 //! each folder heading, not one flat grid across every folder. This
-//! module also owns [`visual_rows`] (the one function that turns the
+//! module also owns `visual_rows` (the one function that turns the
 //! column count and the entries' own folders into that row layout) and
-//! [`move_up`]/[`move_down`] (the one place that moves through it) -
+//! `move_up`/`move_down` (the one place that moves through it) -
 //! so the view and the arrow keys share one row model exactly as they
 //! already share one column count.
 

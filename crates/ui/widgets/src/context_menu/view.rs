@@ -7,7 +7,7 @@ use iced::{
 use super::{ContextMenu, ContextMenuState, message::Message, placement::Placed};
 
 impl ContextMenu {
-    /// T087 rework (review 202 round 2, R9): placed by [`Placed`], which
+    /// T087 rework (review 202 round 2, R9): placed by `Placed`, which
     /// measures the real window and the real menu content at layout
     /// time and opens up/left instead of down/right on whichever axis
     /// does not otherwise fit - see that module's own doc comment. The
