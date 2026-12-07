@@ -146,8 +146,8 @@ fn current_focus(
 }
 
 /// `sequential_focus` is built the same two-pass way `zone_focus` is
-/// (`operation::then`, `snora-interaction-0.65.0/src/sequence.rs:138-155`)
-/// - see `focus_after_f6_cycle.rs`'s own `drive_to_completion` doc
+/// (`operation::then`, `snora-interaction-0.65.0/src/sequence.rs:138-155`);
+/// see `focus_after_f6_cycle.rs`'s own `drive_to_completion` doc
 /// comment for why a single `raw.operate` call only runs the first
 /// ("Look") pass and never actually moves focus; this drives the
 /// `Outcome::Chain` it returns through to completion the same way.

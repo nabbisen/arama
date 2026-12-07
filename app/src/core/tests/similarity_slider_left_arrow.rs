@@ -12,9 +12,9 @@
 //! way. It is instead focused directly by its position in Tab order.
 //!
 //! **A hand count from source was wrong, and a real run caught it**:
-//! side rail (3) + the Settings dialog's four tab-selector buttons (4)
-//! + two checkboxes (`target_media_types`, 2) + two arrow controls
-//! (`sub_dir_depth_limit`) counts to index 11 for the slider - but a
+//! side rail (3), plus the Settings dialog's four tab-selector buttons
+//! (4), plus two checkboxes (`target_media_types`, 2), plus two arrow controls
+//! (`sub_dir_depth_limit`), counts to index 11 for the slider - but a
 //! first run landed index 11 on the *Locale* radio group instead
 //! (`ArrowLeft` published `LocaleChanged(Ja)`, not
 //! `SimilarityThresholdChanged`). Scanning every one of the General
