@@ -62,8 +62,14 @@ impl App {
             Message::SimilarPairsProgressTick => self.handle_similar_pairs_progress_tick(),
             Message::CursorMove(point) => self.handle_cursor_move(point),
 
-            // --- keyboard (RFC 044) ---
+            // --- keyboard (RFC 044, RFC 054 §3.5) ---
             Message::KeyPressed(key, modifiers) => self.handle_key_pressed(key, modifiers),
+            Message::CollectionKeyRouted(result, key, modifiers) => {
+                self.handle_collection_key_routed(result, key, modifiers)
+            }
+            Message::GalleryContextMenuKeyRouted(result) => {
+                self.handle_gallery_context_menu_key_routed(result)
+            }
             Message::NoOp => Task::none(),
         }
     }

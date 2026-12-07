@@ -15,6 +15,16 @@ pub mod view;
 /// viewport to the selected directory after the expand cascade completes.
 pub(crate) const SCROLLABLE_ID: &str = "aside-tree-scroll";
 
+/// T087 (RFC 054 §3.5, handoff §6.5): the folder tree's one Tab stop -
+/// wraps the whole tree in a single `snora::design::control` so Tab
+/// reaches it once, not once per row (handoff §10), regardless of how
+/// many directories are visible (RFC 048). `pub`, not `pub(crate)`: the
+/// app's own key routing (`app/src/core/update/keyboard.rs`) needs it
+/// to tell whether the tree currently holds focus - `on_key` is not
+/// available on `snora::Control` (see `aside/view.rs`'s own doc
+/// comment), so that routing happens one layer up from here.
+pub const TREE_CONTROL_ID: &str = "aside-tree-control";
+
 pub struct Aside {
     pub(crate) tree: DirectoryTree,
     pub(crate) processing: bool,
@@ -112,6 +122,21 @@ impl Aside {
 
     pub fn set_processing(&mut self, processing: bool) {
         self.processing = processing;
+    }
+
+    /// T087 (handoff §6.5): the app's own key routing calls this once it
+    /// has found (by `TREE_CONTROL_ID`) that the tree currently holds
+    /// focus - `self.tree` stays `pub(crate)`, this is the one capability
+    /// exposed instead. Pure (`&self`, same as `DirectoryTree::handle_key`
+    /// itself): the caller still feeds the resulting event back through
+    /// `Aside::update` like any other, via `Message::Internal(Internal::
+    /// TreeEvent(event))`.
+    pub fn handle_key(
+        &self,
+        key: &iced::keyboard::Key,
+        modifiers: iced::keyboard::Modifiers,
+    ) -> Option<DirectoryTreeEvent> {
+        self.tree.handle_key(key, modifiers)
     }
 }
 

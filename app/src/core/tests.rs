@@ -1528,6 +1528,8 @@ mod enter_key_activation;
 mod focus_after_f6_cycle;
 #[path = "tests/focus_after_setup_tab.rs"]
 mod focus_after_setup_tab;
+#[path = "tests/focus_continuity_after_activation.rs"]
+mod focus_continuity_after_activation;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
@@ -1544,5 +1546,7 @@ mod similarity_slider_left_arrow;
 mod stale_cache_completions_are_dropped;
 #[path = "tests/tab_stop_inventory.rs"]
 mod tab_stop_inventory;
+#[path = "tests/tree_row_click_does_not_press_wrapper.rs"]
+mod tree_row_click_does_not_press_wrapper;
 #[path = "tests/wait_reason_appears_exactly_once_per_page.rs"]
 mod wait_reason_appears_exactly_once_per_page;

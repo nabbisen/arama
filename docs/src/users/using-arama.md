@@ -116,3 +116,35 @@ to find near-duplicate images or videos across a large library.
 The scan runs asynchronously and does not block the rest of the
 interface; results appear all at once when the full scan completes, not
 progressively.
+
+## Using arama with the keyboard
+
+Every part of arama can be reached and used without a mouse.
+
+**Tab** and **Shift+Tab** move between the controls on the current
+page, one at a time. **F6** and **Shift+F6** jump straight to the next
+or previous panel instead - useful for skipping from the side nav to
+the gallery, or from the directory tree to the header, without
+stepping through everything in between.
+
+The **folder tree**, the **gallery**, the **Similarity Pairs** list,
+and the **focus view**'s media strip are each a single stop along that
+path, not one stop per item. Once Tab or F6 has reached one of them,
+the **arrow keys** move within it:
+
+- **Directory tree** — Up/Down move between rows; Left/Right
+  collapse/expand a folder; Home/End jump to the first/last row.
+- **Gallery** — the arrows move across and down the grid; Home/End
+  jump to the first/last file.
+- **Similarity Pairs** — Up/Down move between pairs.
+- **Focus view's media strip** — Left/Right move between the
+  similar items shown beside the selected file.
+
+**Enter** or **Space** opens whichever row or thumbnail the arrows
+last left you on - the same as clicking it. Afterward, focus stays on
+the control that was just used, so the next Tab continues from there
+rather than starting over.
+
+**Shift+F10**, or the dedicated **Menu** key, opens the gallery's
+context menu on the current thumbnail - the same menu a right click
+already opens.

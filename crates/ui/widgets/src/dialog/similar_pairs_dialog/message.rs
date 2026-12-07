@@ -1,5 +1,13 @@
 use super::types::EmbeddingsReadyResult;
 
+/// T087 (RFC 054 §3.5, handoff §6.4): the list has no columns, so only
+/// the two ends of the arrow set apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Move {
+    Up,
+    Down,
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     /// Review 162 (T061's second rework): the `u64` is the generation
@@ -30,4 +38,17 @@ pub enum Message {
     /// needed one, so this names a dialog-local reason to close, same as
     /// `media_focus_dialog`'s own `CloseClick`.
     CloseClick,
+    /// T087 (RFC 054 §3.5, handoff §6.4): ↑ ↓ while the current pair's
+    /// control holds focus.
+    Move(Move),
+    /// T087: a single click on either image of a pair makes that pair
+    /// current - `on_release`, not `on_press`, so it answers the click
+    /// without changing what a double click already does (compatibility
+    /// §12).
+    SelectCurrentPair(usize),
+    /// T087: Enter (or Space) on the current pair's control - opens its
+    /// left item, the same as a double click on the left image. Handled
+    /// by the caller (`App::handle_similar_pairs_dialog_message`), the
+    /// same as `MediaItemDoubleClicked` - never a copy of what it does.
+    Activate,
 }

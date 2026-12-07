@@ -37,11 +37,18 @@ pub struct MediaFocusDialog {
     /// state, closed through the engine's single `on_close_menus` message
     /// (snora's form module docs) rather than a second channel.
     cache_lookup_select_open: bool,
+    /// T087 (RFC 054 §3.5, handoff §6.4): which strip item is current -
+    /// the strip's one roving Tab stop. `None` while the strip is empty
+    /// (focus stays on Close); `Some(0)` as soon as a non-empty
+    /// `similar_media` result arrives.
+    current_strip_index: Option<usize>,
 }
 
 impl MediaFocusDialog {
     /// T086 (RFC 054 §3.3): Close is this dialog's own focus-on-open target.
     pub const CLOSE_BUTTON_ID: &'static str = "media-focus-dialog-close-button";
+    /// T087 (RFC 054 §3.5, handoff §6.4): the strip's one roving Tab stop.
+    pub const CURRENT_STRIP_ITEM_ID: &'static str = "media-focus-dialog-current-strip-item";
 
     pub fn new<T: Into<PathBuf>>(
         path: T,
@@ -62,6 +69,7 @@ impl MediaFocusDialog {
             ffmpeg_missing_with_videos: false,
             ffmpeg_toolchain,
             cache_lookup_select_open: false,
+            current_strip_index: None,
         }
     }
 
@@ -77,5 +85,14 @@ impl MediaFocusDialog {
             async move { cloned.similar_media() },
             Message::SimilarMediaReady,
         )
+    }
+
+    /// T087 (handoff §6.4): the current strip item's path, for Enter to
+    /// open - `None` while there is no current item.
+    pub fn current_strip_item_path(&self) -> Option<PathBuf> {
+        let index = self.current_strip_index?;
+        self.similar_media
+            .get(index)
+            .map(|item| PathBuf::from(item.path.clone()))
     }
 }

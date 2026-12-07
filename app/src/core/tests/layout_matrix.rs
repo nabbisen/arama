@@ -531,6 +531,29 @@ fn gallery_empty() {
     });
 }
 
+/// T087 (RFC 054 §3.5): the only other screen state this task's own
+/// change touches - the current item's own `snora::design::control`
+/// wrapper (`Gallery::CURRENT_ITEM_ID`), which `gallery_empty` above
+/// never renders at all (nothing populates `dir_path_thumbnail_path_map`
+/// in that fixture). `.padding(0)` on that wrapper (`gallery/view.rs`'s
+/// `render_cell`) exists specifically so the control never grows the
+/// cell past the slider's own size - this state is what would have
+/// caught a regression there across every locale/theme/window-size/
+/// text-scale combination, had this matrix's own properties (RFC 053
+/// §2.3) covered that one directly; see this file's own module doc
+/// comment for what they do and do not see.
+#[test]
+fn gallery_populated() {
+    run_matrix("gallery_populated", |app, _combo| {
+        app.setup.finished = true;
+        let mut map = std::collections::BTreeMap::new();
+        let mut files = std::collections::BTreeMap::new();
+        files.insert("only.jpg".to_string(), "only-thumb.jpg".to_string());
+        map.insert(missing_test_path(), files);
+        app.gallery.set_dir_path_thumbnail_path_map(map);
+    });
+}
+
 #[test]
 fn settings_page() {
     run_matrix("settings_page", |app, _combo| {

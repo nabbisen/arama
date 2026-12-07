@@ -56,40 +56,72 @@ impl SimilarPairsDialog {
                 absence_message(self.nothing_indexed)
             }
         } else {
-            let pairs_columns = pairs.iter().fold(column![].spacing(10), |c, x| {
-                c.push(column![
-                    text(x.similarity.to_string()),
-                    row![
-                        mouse_area(
-                            image(PathBuf::from(if let Some(x) = &x.left.thumbnail_path {
-                                x.to_owned()
+            // T087 (RFC 054 §3.5, handoff §6.4): only the *current*
+            // pair's row is wrapped in one `snora::design::control`
+            // (`CURRENT_PAIR_ID`) - the list's single roving Tab stop,
+            // never one control per pair (handoff §10). `on_release` on
+            // each image (not `on_press`) makes a click set the pair
+            // current without changing what a double click already does
+            // (compatibility §12) - the same reasoning as the gallery's
+            // `ImageCell` (see that module's doc comment).
+            let pairs_columns =
+                pairs
+                    .iter()
+                    .enumerate()
+                    .fold(column![].spacing(10), |c, (index, x)| {
+                        let row_content = column![
+                            text(x.similarity.to_string()),
+                            row![
+                                mouse_area(
+                                    image(PathBuf::from(if let Some(x) = &x.left.thumbnail_path {
+                                        x.to_owned()
+                                    } else {
+                                        x.left.path.to_owned()
+                                    }))
+                                    .width(MAX_THUMBNAIL_SIZE as u32)
+                                    .height(MAX_THUMBNAIL_SIZE as u32)
+                                    .content_fit(iced::ContentFit::Cover)
+                                )
+                                .on_enter(Message::MediaItemEnter(x.left.path.to_owned()))
+                                .on_release(Message::SelectCurrentPair(index))
+                                .on_double_click(Message::MediaItemDoubleClicked(
+                                    x.left.path.to_owned()
+                                ))
+                                .interaction(iced::mouse::Interaction::Pointer),
+                                mouse_area(
+                                    image(PathBuf::from(
+                                        if let Some(x) = &x.right.thumbnail_path {
+                                            x.to_owned()
+                                        } else {
+                                            x.right.path.to_owned()
+                                        }
+                                    ))
+                                    .width(MAX_THUMBNAIL_SIZE as u32)
+                                    .height(MAX_THUMBNAIL_SIZE as u32)
+                                    .content_fit(iced::ContentFit::Cover)
+                                )
+                                .on_enter(Message::MediaItemEnter(x.right.path.to_owned()))
+                                .on_release(Message::SelectCurrentPair(index))
+                                .on_double_click(Message::MediaItemDoubleClicked(
+                                    x.right.path.to_owned()
+                                ))
+                                .interaction(iced::mouse::Interaction::Pointer),
+                            ]
+                            .spacing(10),
+                        ];
+
+                        let row_element: Element<'_, Message> =
+                            if self.current_pair_index == Some(index) {
+                                snora::design::control(&arama_theme::tokens(), row_content)
+                                    .id(Self::CURRENT_PAIR_ID)
+                                    .on_press(Message::Activate)
+                                    .padding(0)
+                                    .into()
                             } else {
-                                x.left.path.to_owned()
-                            }))
-                            .width(MAX_THUMBNAIL_SIZE as u32)
-                            .height(MAX_THUMBNAIL_SIZE as u32)
-                            .content_fit(iced::ContentFit::Cover)
-                        )
-                        .on_enter(Message::MediaItemEnter(x.left.path.to_owned()))
-                        .on_double_click(Message::MediaItemDoubleClicked(x.left.path.to_owned()))
-                        .interaction(iced::mouse::Interaction::Pointer),
-                        mouse_area(
-                            image(PathBuf::from(if let Some(x) = &x.right.thumbnail_path {
-                                x.to_owned()
-                            } else {
-                                x.right.path.to_owned()
-                            }))
-                            .width(MAX_THUMBNAIL_SIZE as u32)
-                            .height(MAX_THUMBNAIL_SIZE as u32)
-                            .content_fit(iced::ContentFit::Cover)
-                        )
-                        .on_enter(Message::MediaItemEnter(x.right.path.to_owned()))
-                        .on_double_click(Message::MediaItemDoubleClicked(x.right.path.to_owned()))
-                        .interaction(iced::mouse::Interaction::Pointer),
-                    ]
-                    .spacing(10),
-                ])
-            });
+                                row_content.into()
+                            };
+                        c.push(row_element)
+                    });
             mouse_area(scrollable(pairs_columns))
                 .on_exit(Message::MediaExit)
                 .into()

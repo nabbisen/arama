@@ -208,11 +208,57 @@ fn explorer_aside_open_has_stops() {
         app.setup.finished = true;
         app.aside_open = true;
     });
-    // Same count as aside-closed (8): the folder tree itself is T087's
-    // scope (its rows are a collection, not individual Tab stops yet),
-    // so opening it adds no new Tab stop today.
-    assert_exact_stop_count("the explorer (aside open)", &stops, 8);
+    // T087 (handoff §6.5): was 8 before this task - the folder tree had
+    // no Tab stop of its own at all. Now wrapped in one
+    // `snora::design::control` (`aside::TREE_CONTROL_ID`), so opening
+    // the aside adds exactly one stop, regardless of how many rows the
+    // tree currently shows (RFC 048) - 9.
+    assert_exact_stop_count("the explorer (aside open)", &stops, 9);
     assert_rail_is_first_three_stops("the explorer (aside open)", &stops);
+    assert!(
+        stops
+            .iter()
+            .any(|s| s.id.as_ref() == Some(&Id::from(arama_ui_layout::aside::TREE_CONTROL_ID))),
+        "the explorer (aside open) must have a stop at the folder tree's own wrapper \
+         control (TREE_CONTROL_ID)"
+    );
+}
+
+/// T087 (handoff §6.2, §7): the gallery is empty in every other
+/// Explorer fixture above (nothing populates `dir_path_thumbnail_path_map`
+/// in `with_app`'s closures), so `explorer_aside_closed_has_stops`'s
+/// count of 9 never exercises the one new stop this task adds
+/// (`Gallery::CURRENT_ITEM_ID`, wrapping whichever item is current - §10:
+/// never one stop per thumbnail). This fixture populates it with a
+/// single file so that stop is actually present and counted, rather
+/// than assumed by analogy with the empty case.
+#[test]
+fn explorer_gallery_populated_has_a_stop_at_the_current_item() {
+    let stops = with_app("explorer-gallery-populated", |app| {
+        app.setup.finished = true;
+        // Same baseline as `explorer_aside_closed_has_stops` (9, with
+        // Similar pairs enabled) - this test adds only the one new
+        // thing it is about (a populated gallery), not a second,
+        // unrelated baseline to keep track of.
+        app.header.set_similar_pairs_available(true);
+        let mut map = std::collections::BTreeMap::new();
+        let mut files = std::collections::BTreeMap::new();
+        files.insert("only.jpg".to_string(), "only-thumb.jpg".to_string());
+        map.insert(missing_test_path(), files);
+        app.gallery.set_dir_path_thumbnail_path_map(map);
+    });
+    // One more than the empty-gallery fixture's 9 (`explorer_aside_
+    // closed_has_stops`): the current item's own wrapper control.
+    assert_exact_stop_count("the explorer with one gallery item", &stops, 10);
+    assert_rail_is_first_three_stops("the explorer with one gallery item", &stops);
+    assert!(
+        stops.iter().any(|s| s.id.as_ref()
+            == Some(&Id::from(
+                arama_ui_main::views::gallery::Gallery::CURRENT_ITEM_ID
+            ))),
+        "a populated gallery must have a stop at the current item's own wrapper control \
+         (CURRENT_ITEM_ID)"
+    );
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use iced::Task;
+use iced::keyboard::{self, Modifiers, key::Named};
 use iced_swdir_tree::DirectoryTreeEvent;
 
 use super::{
@@ -12,6 +13,22 @@ impl Aside {
             Message::Event(_) => Task::none(),
 
             Message::Internal(Internal::ExpandDone) => self.finish_expand(),
+
+            // T087 (handoff §6.5): the wrapper's own press (Enter or
+            // Space) - resolved to `DirectoryTree`'s `Enter` binding (see
+            // `Internal::TreeConfirm`'s doc comment for why), then routed
+            // through the same `TreeEvent` path as every other tree
+            // event so the `processing` gate and the `Selected` ->
+            // `Event::DirSelect` bridge below still apply to it.
+            Message::Internal(Internal::TreeConfirm) => {
+                match self
+                    .tree
+                    .handle_key(&keyboard::Key::Named(Named::Enter), Modifiers::empty())
+                {
+                    Some(event) => self.update(Message::Internal(Internal::TreeEvent(event))),
+                    None => Task::none(),
+                }
+            }
 
             Message::Internal(Internal::TreeEvent(event)) => {
                 // While indexing is active, let in-flight scan results and

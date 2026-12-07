@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use arama_i18n::t;
 use iced::Length::Fill;
 use iced::widget::{Responsive, column, container, mouse_area, row, scrollable, text, text_input};
@@ -7,7 +5,7 @@ use iced::{Element, Size};
 
 use crate::components::gallery::image_cell::ImageCell;
 
-use super::{Gallery, SPACING, message::Message};
+use super::{Gallery, SPACING, filename_matches, geometry::grid_geometry, message::Message};
 
 impl Gallery {
     pub fn view(&self, thumbnail_size: u16) -> Element<'_, Message> {
@@ -51,14 +49,22 @@ impl Gallery {
         .spacing(8);
 
         // ── Thumbnail grid ────────────────────────────────────────────
+        // T087 (handoff §6.3): `GRID_WIDTH_SENSOR_ID` names exactly the
+        // container `Responsive` measures - the width inside the
+        // scrollable, scrollbar already subtracted. The arrow-key math
+        // (`update.rs`) reads this same width, by this same id, through
+        // an `Operation` - never a second measurement of its own.
         let filter = self.filter.clone();
         let grid = container(Responsive::new(move |size| {
             self.grid(size, thumbnail_size, &filter)
                 .unwrap_or_else(|| text(t("gallery.empty")).into())
-        }));
+        }))
+        .id(Self::GRID_WIDTH_SENSOR_ID);
 
-        let content = mouse_area(scrollable(container(grid).center_x(Fill).center_y(Fill)))
-            .on_exit(Message::CursorExit);
+        let content = mouse_area(
+            scrollable(container(grid).center_x(Fill).center_y(Fill)).id(Self::SCROLLABLE_ID),
+        )
+        .on_exit(Message::CursorExit);
 
         column![filter_row, content].spacing(8).into()
     }
@@ -69,19 +75,19 @@ impl Gallery {
         thumbnail_size: u16,
         filter: &str,
     ) -> Option<Element<'_, Message>> {
-        let total_width = responsive_size.width;
-        let item_width = (thumbnail_size + SPACING) as f32;
-        let num_cols = ((total_width / item_width).floor() as usize).max(1);
-        self.columns_in_rows(num_cols, thumbnail_size, filter)
+        // T087 (handoff §6.3): the view's own column count comes from
+        // `grid_geometry`, the one function the arrow keys also call -
+        // never a second calculation (handoff §10).
+        let geometry = grid_geometry(responsive_size.width, thumbnail_size, SPACING);
+        self.columns_in_rows(geometry.columns, geometry.cell_width as u32, filter)
     }
 
     fn columns_in_rows(
         &self,
         num_of_columns_in_row: usize,
-        thumbnail_size: u16,
+        thumbnail_size: u32,
         filter: &str,
     ) -> Option<Element<'_, Message>> {
-        let thumbnail_size = thumbnail_size as u32;
         let filter_lc = filter.to_lowercase();
         let filter_active = !filter_lc.is_empty();
 
@@ -108,9 +114,7 @@ impl Gallery {
                         row(chunk
                             .iter()
                             .map(|(path, thumbnail_path)| {
-                                ImageCell::new(path, thumbnail_path, thumbnail_size)
-                                    .view()
-                                    .map(Message::ImageCellMessage)
+                                self.render_cell(path, thumbnail_path, thumbnail_size)
                             })
                             .collect::<Vec<_>>())
                         .spacing(SPACING as u32)
@@ -135,13 +139,40 @@ impl Gallery {
             )
         }
     }
-}
 
-/// Case-insensitive filename match: checks only the last path component.
-fn filename_matches(path: &str, filter_lc: &str) -> bool {
-    let filename = Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy())
-        .unwrap_or_default();
-    filename.to_lowercase().contains(filter_lc)
+    /// T087 (RFC 054 §3.5, handoff §6.2, §10): **only the current
+    /// item** is wrapped in one `snora::design::control`, with
+    /// `CURRENT_ITEM_ID` - never one control per cell, whatever the
+    /// library's size. Its own `on_press` is `Activate` (Enter opens
+    /// the current item, the same as a double click) - safe only
+    /// because `ImageCell::view`'s inner `mouse_area` captures a single
+    /// pointer click first with its own `on_release` (`SelectCurrent`),
+    /// so `Activate` is reached by Enter and Space in practice, not by
+    /// a click (see that module's doc comment).
+    fn render_cell<'a>(
+        &self,
+        path: &String,
+        thumbnail_path: &String,
+        thumbnail_size: u32,
+    ) -> Element<'a, Message> {
+        let cell = ImageCell::new(path, thumbnail_path, thumbnail_size)
+            .view()
+            .map(Message::ImageCellMessage);
+
+        if self.current.as_deref() == Some(path.as_str()) {
+            // `.padding(0)`: the control's default padding ([5, 10],
+            // `button`'s own) would grow the cell past the slider's
+            // size, which §5/§10 forbid ("no page-layout change", "no
+            // second calculation of the grid's columns" - a padded cell
+            // would silently disagree with `grid_geometry`'s own
+            // `cell_width`).
+            snora::design::control(&arama_theme::tokens(), cell)
+                .id(iced::widget::Id::from(Self::CURRENT_ITEM_ID))
+                .on_press(Message::Activate)
+                .padding(0)
+                .into()
+        } else {
+            cell
+        }
+    }
 }

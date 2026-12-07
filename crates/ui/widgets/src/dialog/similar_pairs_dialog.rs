@@ -70,6 +70,11 @@ pub struct SimilarPairsDialog {
     /// cache-read phase has nothing to report yet) and while `pairs` is
     /// already `Some` (nothing left to report).
     scan_progress: (usize, usize),
+    /// T087 (RFC 054 §3.5, handoff §6.4): which pair is current - the
+    /// list's one roving Tab stop. `None` while scanning or when the
+    /// result is empty (focus stays on Close in both cases); `Some(0)`
+    /// as soon as a non-empty result arrives.
+    current_pair_index: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -83,6 +88,8 @@ struct VideoEmbedding {
 impl SimilarPairsDialog {
     /// T086 (RFC 054 §3.3): Close is this dialog's own focus-on-open target.
     pub const CLOSE_BUTTON_ID: &'static str = "similar-pairs-dialog-close-button";
+    /// T087 (RFC 054 §3.5, handoff §6.4): the list's one roving Tab stop.
+    pub const CURRENT_PAIR_ID: &'static str = "similar-pairs-dialog-current-pair";
 
     pub fn new<T: Into<DirNode>>(
         dir_node: T,
@@ -91,6 +98,7 @@ impl SimilarPairsDialog {
         ffmpeg_toolchain: Option<FfmpegToolchain>,
     ) -> Self {
         let total_found = pairs.as_ref().map_or(0, Vec::len);
+        let current_pair_index = pairs.as_ref().and_then(|p| (!p.is_empty()).then_some(0));
         Self {
             dir_node: dir_node.into(),
             pairs,
@@ -102,7 +110,16 @@ impl SimilarPairsDialog {
             similarity_threshold,
             ffmpeg_toolchain,
             scan_progress: (0, 0),
+            current_pair_index,
         }
+    }
+
+    /// T087 (handoff §6.4): the current pair's left path, for Enter to
+    /// open - `None` while there is no current pair.
+    pub fn current_pair_left_path(&self) -> Option<String> {
+        let pairs = self.pairs.as_ref()?;
+        let index = self.current_pair_index?;
+        pairs.get(index).map(|pair| pair.left.path.clone())
     }
 
     /// Current `(compared, total)` - for the caller's subscription to

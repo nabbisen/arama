@@ -1,0 +1,141 @@
+//! T087 (RFC 054 §3.5, handoff §6.4, §7): the media focus strip's own
+//! roving-focus state - which item is current, ← → clamped without
+//! wrapping (handoff §10), and the starting-focus rule ("the current
+//! item, or Close if the strip is empty"). Pure `update()` tests, no
+//! rendering - see `similar_pairs_dialog/update/tests.rs`'s own doc
+//! comment for why this layer, rather than the app's tab-stop
+//! inventory, is where these particular properties belong.
+
+use arama_env::cache_lookup_strategy::CacheLookupStrategy;
+
+use super::super::MediaFocusDialog;
+use super::super::message::{Message, Move};
+use super::super::types::SimilarMediaItem;
+use crate::dialog::similarity_read_outcome::SimilarityReadOutcome;
+
+fn item(path: &str, similarity: f32) -> SimilarMediaItem {
+    SimilarMediaItem {
+        path: path.to_string(),
+        thumbnail_path: None,
+        similarity,
+    }
+}
+
+fn ready(items: Vec<SimilarMediaItem>) -> Message {
+    Message::SimilarMediaReady(SimilarityReadOutcome {
+        items,
+        had_errors: false,
+        nothing_indexed: false,
+        ffmpeg_missing_with_videos: false,
+    })
+}
+
+fn dialog() -> MediaFocusDialog {
+    MediaFocusDialog::new(
+        std::path::PathBuf::from("/nonexistent-t087-fixture.png"),
+        CacheLookupStrategy::default(),
+        0.5,
+        None,
+    )
+}
+
+#[test]
+fn starts_with_no_current_item_until_a_result_arrives() {
+    let dialog = dialog();
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        None,
+        "handoff §6.4: focus stays on Close until the strip actually has something in it"
+    );
+}
+
+#[test]
+fn similar_media_ready_sets_current_to_the_first_item_when_non_empty() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![item("a.png", 0.9), item("b.png", 0.8)]));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("a.png")),
+        "handoff §6.4: focus starts on the current (first) item once the strip is populated"
+    );
+}
+
+#[test]
+fn similar_media_ready_leaves_no_current_item_when_empty() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![]));
+    assert_eq!(dialog.current_strip_item_path(), None);
+}
+
+#[test]
+fn move_right_advances_and_clamps_at_the_last_item_without_wrapping() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![
+        item("a.png", 0.9),
+        item("b.png", 0.8),
+        item("c.png", 0.7),
+    ]));
+
+    let _ = dialog.update(Message::Move(Move::Right));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("b.png"))
+    );
+    let _ = dialog.update(Message::Move(Move::Right));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("c.png"))
+    );
+    // handoff §10: clamp at the end, never wrap back to the first item.
+    let _ = dialog.update(Message::Move(Move::Right));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("c.png"))
+    );
+}
+
+#[test]
+fn move_left_retreats_and_clamps_at_the_first_item_without_wrapping() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![item("a.png", 0.9), item("b.png", 0.8)]));
+    let _ = dialog.update(Message::Move(Move::Right));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("b.png"))
+    );
+
+    let _ = dialog.update(Message::Move(Move::Left));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("a.png"))
+    );
+    // handoff §10: clamp at the start, never wrap to the last item.
+    let _ = dialog.update(Message::Move(Move::Left));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("a.png"))
+    );
+}
+
+#[test]
+fn move_does_nothing_when_the_strip_is_empty() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![]));
+    let _ = dialog.update(Message::Move(Move::Right));
+    assert_eq!(dialog.current_strip_item_path(), None);
+}
+
+#[test]
+fn select_current_item_sets_the_index_directly() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![
+        item("a.png", 0.9),
+        item("b.png", 0.8),
+        item("c.png", 0.7),
+    ]));
+    let _ = dialog.update(Message::SelectCurrentItem(2));
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("c.png"))
+    );
+}

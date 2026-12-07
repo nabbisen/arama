@@ -38,7 +38,7 @@ arama-ui-main       = { version = "0", path = "crates/ui/main" }
 arama-ui-widgets    = { version = "0", path = "crates/ui/widgets" }
 
 # UI
-iced                = { version = "0.14", features = ["image-without-codecs", "tokio"] }
+iced                = { version = "0.14", features = ["advanced", "image-without-codecs", "tokio"] }
 snora               = { version = "0.65", default-features = false, features = ["design", "widgets", "lucide-icons"] }
 
 # app control

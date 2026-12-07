@@ -7,6 +7,20 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ## [Unreleased]
 
+### Added
+
+- **The thumbnail grid, the *Similar pairs* list, and the media-focus
+  strip can each now be reached with Tab, as one stop, and moved
+  through with the arrow keys** (Home and End too, for the grid and the
+  strip) - rather than needing one Tab press per item. Enter or Space
+  opens whichever item the arrows last left you on, the same as a
+  double click. The folder tree is one Tab stop the same way; its own
+  arrow, Home, End and Space keys now work from the keyboard exactly as
+  they always did from the mouse.
+- **Shift+F10, or the dedicated Menu key, opens the right-click menu on
+  the thumbnail grid's current item** - the same menu a right click
+  already opens, now reachable without a mouse.
+
 ### Changed
 
 - **Tab now moves between the controls that can take focus,** and **F6 moves
@@ -40,6 +54,9 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ### Fixed
 
+- **Pressing Enter or Space on a Settings tab button no longer drops
+  focus afterward.** The tab button that was just selected keeps focus,
+  the same as every other control that opens something.
 - **The setup screen, the file-system settings and the footer no longer query
   the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while

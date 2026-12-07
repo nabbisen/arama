@@ -125,29 +125,53 @@ impl MediaFocusDialog {
                 absence_message(self.nothing_indexed)
             }
         } else {
-            let similar_media_items = self.similar_media.iter().fold(row![], |r: Row<_>, x| {
-                let handle = Handle::from_path(if let Some(thumbnail_path) = &x.thumbnail_path {
-                    thumbnail_path.to_owned()
-                } else {
-                    x.path.to_owned()
-                });
-                let item = mouse_area(
-                    image(handle)
-                        .width(MAX_THUMBNAIL_SIZE as u32)
-                        .height(MAX_THUMBNAIL_SIZE as u32)
-                        .content_fit(iced::ContentFit::Cover),
-                )
-                .on_enter(Message::MediaItemEnter(x.path.clone()))
-                .on_double_click(Message::SimilarMediaItemDoubleClicked(
-                    x.path.to_owned().into(),
-                ))
-                .interaction(iced::mouse::Interaction::Pointer);
-                r.push(
-                    column![item, similarity_badge(x.similarity)]
-                        .spacing(5)
-                        .padding(10),
-                )
-            });
+            // T087 (RFC 054 §3.5, handoff §6.4): only the *current*
+            // strip item is wrapped in one `snora::design::control`
+            // (`CURRENT_STRIP_ITEM_ID`) - the strip's single roving Tab
+            // stop. `on_release` (not `on_press`) makes a click set an
+            // item current without changing what a double click already
+            // does (compatibility §12) - same reasoning as the gallery's
+            // `ImageCell`.
+            let similar_media_items =
+                self.similar_media
+                    .iter()
+                    .enumerate()
+                    .fold(row![], |r: Row<_>, (index, x)| {
+                        let handle =
+                            Handle::from_path(if let Some(thumbnail_path) = &x.thumbnail_path {
+                                thumbnail_path.to_owned()
+                            } else {
+                                x.path.to_owned()
+                            });
+                        let item = mouse_area(
+                            image(handle)
+                                .width(MAX_THUMBNAIL_SIZE as u32)
+                                .height(MAX_THUMBNAIL_SIZE as u32)
+                                .content_fit(iced::ContentFit::Cover),
+                        )
+                        .on_enter(Message::MediaItemEnter(x.path.clone()))
+                        .on_release(Message::SelectCurrentItem(index))
+                        .on_double_click(Message::SimilarMediaItemDoubleClicked(
+                            x.path.to_owned().into(),
+                        ))
+                        .interaction(iced::mouse::Interaction::Pointer);
+
+                        let cell: Element<'_, Message> = if self.current_strip_index == Some(index)
+                        {
+                            snora::design::control(&tokens, item)
+                                .id(Self::CURRENT_STRIP_ITEM_ID)
+                                .on_press(Message::Activate)
+                                .padding(0)
+                                .into()
+                        } else {
+                            item.into()
+                        };
+                        r.push(
+                            column![cell, similarity_badge(x.similarity)]
+                                .spacing(5)
+                                .padding(10),
+                        )
+                    });
             mouse_area(scrollable(container(similar_media_items)).horizontal())
                 .on_exit(Message::MediaItemExit)
                 .into()

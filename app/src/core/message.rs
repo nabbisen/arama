@@ -14,6 +14,35 @@ use snora::ToastAttention;
 
 use super::NavPage;
 
+/// T087 (RFC 054 §3.5, handoff §6.2-§6.5): which of the four collections
+/// (if any) currently holds focus, found by
+/// `update::keyboard::find_focused_collection` (an `Operation` over the
+/// live tree, by each collection's own roving-focus id) before an arrow
+/// key is routed anywhere. `snora::Control` has no `on_key` of its own
+/// (see `aside/view.rs`'s doc comment) so this one check, rather than
+/// one per collection, is what makes "no arrow handling that does not
+/// check focus first" (handoff §10) true for all four at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FocusedCollection {
+    Gallery,
+    SimilarPairs,
+    MediaStrip,
+    Tree,
+}
+
+/// What `find_focused_collection` found: which collection (if any), the
+/// width `GRID_WIDTH_SENSOR_ID` was last measured at (meaningful only
+/// for `Gallery`, whose arrow math needs it), and the current gallery
+/// item's own bounds (meaningful only to the Shift+F10/Menu
+/// context-menu key, handoff §6.6) - every field read in the same
+/// pass, so none of them is ever stale relative to another.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RoutingResult {
+    pub(crate) focused: Option<FocusedCollection>,
+    pub(crate) grid_width: Option<f32>,
+    pub(crate) current_item_bounds: Option<iced::Rectangle>,
+}
+
 /// T069: named so the `Message` variant and `run_thumbnail_phase`'s own
 /// return type (`app/src/core/update/cache.rs`) stay exactly in sync
 /// without clippy's `type_complexity` lint on the nested
@@ -130,6 +159,21 @@ pub enum Message {
     /// event rather than a pre-decided intent so arama installs exactly
     /// one keyboard subscription for everything this RFC adds.
     KeyPressed(iced::keyboard::Key, iced::keyboard::Modifiers),
+    /// T087 (handoff §6.2-§6.5): the result of asking the live tree
+    /// which collection (if any) holds focus, carried back alongside the
+    /// key that triggered the ask - `update::keyboard::handle_key_pressed`
+    /// issues the `Operation`, `update::keyboard::handle_collection_key_routed`
+    /// decides what the key means once it knows which collection it was for.
+    CollectionKeyRouted(
+        RoutingResult,
+        iced::keyboard::Key,
+        iced::keyboard::Modifiers,
+    ),
+    /// T087 (handoff §6.6): Shift+F10/Menu while the gallery's current
+    /// item holds focus - `update::keyboard::handle_gallery_context_menu_key_routed`
+    /// decides whether to actually open the menu (only when `RoutingResult::
+    /// focused` is `Gallery`) and where (`current_item_bounds`).
+    GalleryContextMenuKeyRouted(RoutingResult),
     /// The keyboard subscription's fallback for events this RFC does not
     /// use (`KeyReleased`, `ModifiersChanged`) - `Subscription::map`
     /// requires producing a `Message` for every event on the stream, and

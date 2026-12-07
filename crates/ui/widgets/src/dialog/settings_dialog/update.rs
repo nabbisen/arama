@@ -1,4 +1,5 @@
 use iced::Task;
+use iced::widget::operation;
 
 use crate::dialog::settings_dialog::tab::general_settings;
 
@@ -36,8 +37,20 @@ impl SettingsDialog {
                 if matches!(tab, super::Tab::FileSystem) {
                     self.file_system_settings.refresh();
                 }
+                // T087 (RFC 054 §3.3, handoff §6.7): refocus the tab
+                // button that was just pressed - every tab now has a
+                // stable id (`Tab::button_id`), so this is the control
+                // that opened the panel below it, restored the same way
+                // every other T086 refocus already is. Without this,
+                // Enter/Space on a tab button leaves nothing focused
+                // (the regression `focus_continuity_after_activation.rs`
+                // proves headlessly, failing before this change).
+                let refocus = tab
+                    .button_id()
+                    .map(operation::focus)
+                    .unwrap_or_else(Task::none);
                 self.tab = tab;
-                if check_ffmpeg {
+                let tab_task = if check_ffmpeg {
                     let refresh = self
                         .ai_settings
                         .update(super::tab::ai_settings::message::Message::RefreshCapabilities)
@@ -52,7 +65,8 @@ impl SettingsDialog {
                     Task::batch([refresh, ffmpeg])
                 } else {
                     Task::none()
-                }
+                };
+                Task::batch([refocus, tab_task])
             }
             Message::GeneralSettingsTabMessage(message) => {
                 let task = self

@@ -87,6 +87,12 @@ impl App {
                 image_cell::message::Message::ImageCellEnter(path) => {
                     self.image_cell_path_update(Some(path));
                 }
+                // T087 (handoff §6.2): a click set `self.gallery.current`
+                // (via `Gallery::update`, already run above, through
+                // `task`) - nothing left to do at this level. Compatibility
+                // §12: this is `on_release`, not `on_press` - it never
+                // opens anything, same as before this task.
+                image_cell::message::Message::SelectCurrent(_) => (),
                 image_cell::message::Message::ImageSelect => {
                     if let Some(path) = &self.image_cell_path {
                         let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
@@ -123,6 +129,35 @@ impl App {
                 },
             },
             gallery::message::Message::CursorExit => self.image_cell_path_update(None),
+            // T087 (handoff §6.2, §6.7): `Gallery::update` already moved
+            // `current` and asked for scroll+refocus (through `task`
+            // above) - nothing to do for a plain arrow/Home/End.
+            gallery::message::Message::Move { .. } => (),
+            // T087 (handoff §6.2): Enter (or Space) on the current item -
+            // opens the same dialog a double click would, reading the
+            // path from `Gallery`'s own current-item state rather than
+            // `self.image_cell_path` (which only `ImageCellEnter`/pointer
+            // hover ever set, and arrow-key navigation never touches).
+            gallery::message::Message::Activate => {
+                if let Some(path) = self.gallery.current_item_path() {
+                    let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
+                        &path,
+                        self.settings.cache_lookup_strategy,
+                        self.settings.similarity_threshold,
+                        self.ffmpeg_authority.toolchain().cloned(),
+                    );
+                    let dialog = Dialog::MediaFocusDialog(media_focus_dialog.clone());
+                    let default_task = media_focus_dialog.default_task();
+
+                    self.dialog = Some(dialog);
+
+                    return Task::batch([
+                        task,
+                        default_task.map(Message::MediaFocusDialogMessage),
+                        operation::focus(media_focus_dialog::MediaFocusDialog::CLOSE_BUTTON_ID),
+                    ]);
+                }
+            }
         }
 
         task
@@ -233,6 +268,15 @@ impl App {
                 .update(message.clone())
                 .map(Message::MediaFocusDialogMessage);
 
+            // T087 (handoff §6.4): Enter (or Space) on the current strip
+            // item - opens it, by re-publishing the same
+            // `SimilarMediaItemDoubleClicked` a double click already
+            // uses, rather than duplicating what it does here.
+            let open_path = match &message {
+                media_focus_dialog::message::Message::Activate => x.current_strip_item_path(),
+                _ => None,
+            };
+
             match message {
                 media_focus_dialog::message::Message::CloseClick => self.dialog = None,
                 media_focus_dialog::message::Message::CacheLookupStrategyChanged(x) => {
@@ -240,6 +284,15 @@ impl App {
                     self.save_settings();
                 }
                 _ => (),
+            }
+
+            if let Some(path) = open_path {
+                return Task::batch([
+                    task,
+                    Task::done(Message::MediaFocusDialogMessage(
+                        media_focus_dialog::message::Message::SimilarMediaItemDoubleClicked(path),
+                    )),
+                ]);
             }
 
             return task;
@@ -303,7 +356,19 @@ impl App {
                 .update(message.clone())
                 .map(Message::SimilarPairsDialogMessage);
 
-            if let similar_pairs_dialog::message::Message::MediaItemDoubleClicked(path) = message {
+            // T087 (handoff §6.4): Enter (or Space) on the current pair -
+            // opens its left item, the same as a double click on the
+            // left image (`x.current_pair_left_path()`'s own doc comment
+            // explains why the left side specifically).
+            let open_path = match &message {
+                similar_pairs_dialog::message::Message::MediaItemDoubleClicked(path) => {
+                    Some(path.clone())
+                }
+                similar_pairs_dialog::message::Message::Activate => x.current_pair_left_path(),
+                _ => None,
+            };
+
+            if let Some(path) = open_path {
                 let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
                     path,
                     self.settings.cache_lookup_strategy,
