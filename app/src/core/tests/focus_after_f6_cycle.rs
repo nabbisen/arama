@@ -89,7 +89,12 @@ fn redraw(renderer: &mut Renderer, raw: &mut UserInterface<'_, Message, iced::Th
 /// consts (`pub(crate)`, unreachable from here), the same way
 /// `tests.rs`'s `snora_skeleton_regions_resolve_to_their_own_identifiers`
 /// already names them.
-const REGIONS: [&str; 4] = ["snora-header", "snora-sidebar", "snora-body", "snora-footer"];
+const REGIONS: [&str; 4] = [
+    "snora-header",
+    "snora-sidebar",
+    "snora-body",
+    "snora-footer",
+];
 
 fn region_name(region: Option<usize>) -> &'static str {
     match region {
@@ -295,23 +300,30 @@ fn f6_four_times_then_shift_f6_from_a_fresh_explorer() {
     // in the same zone - `snora_interaction::zones::zone_focus`'s own
     // doc comment, rule 1.)
     let expected = [
-        (1, "F6", 0usize, Some(1usize)),       // sidebar: rail Explorer item
-        (2, "F6", 3, Some(2)),                 // body: aside toggle button
-        (3, "F6", 7, Some(3)),                 // footer: thumbnail-size slider
-        (4, "F6", 0, Some(1)),                 // wraps: sidebar: rail Explorer item (same as #1)
-        (5, "Shift+F6", 7, Some(3)),           // reverses #4: footer: thumbnail-size slider (same as #3)
+        (1, "F6", 0usize, Some(1usize)), // sidebar: rail Explorer item
+        (2, "F6", 3, Some(2)),           // body: aside toggle button
+        (3, "F6", 7, Some(3)),           // footer: thumbnail-size slider
+        (4, "F6", 0, Some(1)),           // wraps: sidebar: rail Explorer item (same as #1)
+        (5, "Shift+F6", 7, Some(3)),     // reverses #4: footer: thumbnail-size slider (same as #3)
     ];
 
     for ((step, label, found), (expected_step, expected_label, expected_index, expected_region)) in
         after_each_press.iter().zip(expected)
     {
-        assert_eq!(*step, expected_step, "step ordering got out of sync with itself");
-        assert_eq!(*label, expected_label, "step ordering got out of sync with itself");
-        let found = found.as_ref().unwrap_or_else(|| {
-            panic!("press {step} ({label}) must leave something focused")
-        });
         assert_eq!(
-            found.index, expected_index,
+            *step, expected_step,
+            "step ordering got out of sync with itself"
+        );
+        assert_eq!(
+            *label, expected_label,
+            "step ordering got out of sync with itself"
+        );
+        let found = found
+            .as_ref()
+            .unwrap_or_else(|| panic!("press {step} ({label}) must leave something focused"));
+        assert_eq!(
+            found.index,
+            expected_index,
             "press {step} ({label}) must land on stop {expected_index} \
              (region {}) - landed on stop {} (region {}) instead",
             region_name(expected_region),
@@ -319,7 +331,8 @@ fn f6_four_times_then_shift_f6_from_a_fresh_explorer() {
             region_name(found.region)
         );
         assert_eq!(
-            found.region, expected_region,
+            found.region,
+            expected_region,
             "press {step} ({label}) must land in the {} region - landed in {} instead",
             region_name(expected_region),
             region_name(found.region)
