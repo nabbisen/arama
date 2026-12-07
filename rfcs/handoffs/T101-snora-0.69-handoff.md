@@ -1,20 +1,24 @@
-> **AUTHORIZED by the project owner, 2026-12-07** (*"Authorized."*). Written by
-> the architect as the first task of 0.45.0, under
-> [RFC 055](../proposed/055-page-layout.md) §3.5 and §7 (owner, 2026-12-07:
-> *"Accepted."*). Accepting the RFC did not authorize this task; this banner
-> does.
+> **AUTHORIZED by the project owner, 2026-12-07** (*"Authorized."*), for snora
+> 0.68, under [RFC 055](../proposed/055-page-layout.md) §3.5 and §7 (owner,
+> 2026-12-07: *"Accepted."*).
 >
-> **When to start:** after 0.44.0 is tagged (T093 part 3 → T087 → the 0.44.0
-> release candidate). Start from current `main`. One task at a time. **T095
-> starts after this one**, so that the side bar's captures move once, here, and
-> not again during the layout work.
+> **Retargeted to snora 0.69 by the architect, 2026-12-07,** the day 0.69.0 was
+> released. 0.69 fixes the one defect T087 could not fix in arama: after Enter
+> on the Settings rail item, focus was dropped (review 202, R8). **Proposed to
+> the owner: move this task into 0.44.0, before its release candidate,**
+> because 0.44.0's subject is the keyboard, and on snora 0.65 the focus ring
+> cannot be seen on most of arama's buttons. **Awaiting the owner's decision;**
+> the banner will say when to start.
+>
+> One task at a time. **T095 starts after this one**, so that the side bar's
+> captures move once, here, and not again during the layout work.
 
-# T101 Handoff — snora 0.68: a focus ring you can see on every control, and room around the rail's names
+# T101 Handoff — snora 0.69: a focus ring you can see on every control, focus kept on the rail, and room around the rail's names
 
 ## 1. Purpose
 
-Move arama from snora 0.65 to 0.68. This fixes three things arama reported to
-snora, and gives arama a fourth for free:
+Move arama from snora 0.65 to 0.69. This fixes four things arama reported to
+snora, and gives arama a fifth for free:
 
 - **The focus ring on a filled control** (our letter of 2026-12-02). Today, on
   the Light and High-contrast-light presets, a focused `primary` button looks
@@ -24,25 +28,29 @@ snora, and gives arama a fourth for free:
   light page, 1.08:1.
 - **The rail's names pressed against their highlight** (our letter of
   2026-11-16; RFC 055 #14).
+- **Focus dropped after Enter on the Settings rail item** (review 202, R8):
+  snora restored focus after a press only when the page's count of focus
+  targets was unchanged. 0.69 keeps focus on a side bar item or a tab
+  *"whatever the page gained or lost"* (0.68 → 0.69 guide, §6).
 - **Toasts say their kind by shape as well as colour** (WCAG 1.4.1).
 
 The task is to prove each in a real window, make arama's own tests assert the
 new guarantees instead of reporting the old defects, and remove anything arama
-did to work around 0.65 that 0.68 makes unnecessary.
+did to work around 0.65 that 0.69 makes unnecessary.
 
 ## 2. Background
 
 - **Measured by the architect, 2026-12-07,** in a scratch worktree (removed
-  since): `snora = { version = "0.68", … }` in `Cargo.toml:42`, then
-  `cargo update -p snora`. **Exactly six packages moved,** each 0.65.0 →
-  0.68.0: `snora`, `snora-core`, `snora-design`, `snora-interaction`,
-  `snora-style`, `snora-widgets`. Nothing else. `snora` itself no longer
-  depends on `lucide-icons` directly; arama's own dependency on it is
-  unchanged. snora 0.68 declares `rust-version = "1.88"` and `iced = "0.14"`,
-  so neither the baseline (1.94) nor iced moves. `pin-project-lite` is already
-  at 0.2.19 in our lockfile (0.68's guide mentions the 0.2.17 yank).
+  since), on T087's tree (`fcf5b95`): `snora = { version = "0.69", … }` in
+  `Cargo.toml:42` and `snora-interaction = "0.69"` in `app/Cargo.toml`, then
+  `cargo update -p snora -p snora-interaction`. **Exactly six packages moved,**
+  each 0.65.0 → 0.69.0: `snora`, `snora-core`, `snora-design`,
+  `snora-interaction`, `snora-style`, `snora-widgets`. Nothing else, and one
+  copy of `snora-interaction`. snora 0.69 declares `iced = "0.14"`, and its
+  MSRV is still below our 1.94, so neither the baseline nor iced moves.
+  `pin-project-lite` is already at 0.2.19 in our lockfile.
 - **Not built by the architect** (the local build budget). The one compile-time
-  break in 0.66–0.68 is that `snora::Icon` is now `#[non_exhaustive]` (0.67 §1).
+  break in 0.66–0.69 is that `snora::Icon` is now `#[non_exhaustive]` (0.67 §1).
   arama only *constructs* `Icon::Lucide(…)` (`app/src/core/view.rs:95`, `:101`,
   `:107`) and `match`es on no snora enum (checked with `grep`). **Expect no
   compile errors.** If there are any, §6.2 says what to do.
@@ -59,14 +67,23 @@ did to work around 0.65 that 0.68 makes unnecessary.
   | 0.68 §3: a select's chevron keeps its width; a long label wraps | the same select |
   | 0.66 §2: `keeps_focus(id)`; 0.66 §4: focus no longer lands on a control nobody pressed | anything T087 does to keep focus after a press (§6.8) |
   | 0.66 §3, 0.68 §5: radio group in a row; radio and icon-rail targets grow above `targets.min` 24/48 | nothing at arama's default tokens: confirm, do not adopt the row (RFC 055 §3.1 stacks every choice group) |
-  | 0.66, 0.67 §6, 0.68 §8: corrected sentences in snora's book | §6.10 |
+  | 0.69 §6: a side bar item or a tab keeps focus after it switches the view | the rail (review 202, R8); T087's `rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching` (§6.8) |
+  | 0.69 §3: focus moved without the pointer is scrolled into view | T087's `scroll_current_into_view` in `crates/ui/main/src/core/views/gallery/update.rs` (§6.8) |
+  | 0.69 §6: the tick, the chevron and the × are drawn from snora's own font; the × and the chevron are about 3 px wider | the same controls as 0.66 §1 (§6.6) |
+  | 0.69 §1: a toast stack that does not fit shows the newest that fit whole | arama's toasts at the 760 × 520 minimum (§6.7) |
+  | 0.69 §2: a stack just built reports a release for every toast | `App::handle_toast_attention` passes it to `Holds::attend`, which ignores it in 0.69: nothing to change |
+  | 0.69 §5: the high-contrast presets draw no shadow under a raised card or tooltip | tooltips (the aside toggle's), the dialogs' cards: re-check in captures |
+  | 0.66, 0.67 §6, 0.68 §8, 0.69 §7: corrected sentences in snora's book | §6.10 |
 
 - snora's guides, one per step:
   - <https://nabbisen.github.io/snora/guides/migration-0.65-to-0.66.html>
   - <https://nabbisen.github.io/snora/guides/migration-0.66-to-0.67.html>
   - <https://nabbisen.github.io/snora/guides/migration-0.67-to-0.68.html>
-- snora's letter of 2026-12-03 is at
-  `.git-exclude/upstream/snora/receive/0.68.0/snora-0.68.0-to-arama-side-bar-2026-12-03.md`;
+  - <https://nabbisen.github.io/snora/guides/migration-0.68-to-0.69.html>
+- snora's letters of 2026-12-03 and 2026-12-07 are at
+  `.git-exclude/upstream/snora/receive/0.68.0/snora-0.68.0-to-arama-side-bar-2026-12-03.md`
+  and
+  `.git-exclude/upstream/snora/receive/0.69.0/snora-0.69.0-to-app-teams-release-news-2026-12-07.md`;
   our three letters are in `.git-exclude/upstream/snora/send/`.
 
 ## 3. Applicable RFC and requirements
@@ -98,7 +115,7 @@ in their own files (T092).
 ## 5. Explicit non-change scope
 
 - **No layout work.** Spacing, margins, the Settings tab bar, the gallery grid:
-  T095–T098. If a capture shows a layout defect that 0.68 did not cause, record
+  T095–T098. If a capture shows a layout defect that 0.69 did not cause, record
   it for T095; do not fix it here.
 - **No override of snora's ring, rail or toast.** Not the ring's colour, width
   or offset; not the rail's inset; not the toast's width.
@@ -112,19 +129,19 @@ in their own files (T092).
 
 ## 6. Required implementation
 
-1. **The upgrade.** `snora = { version = "0.68", … }`, then
+1. **The upgrade.** `snora = { version = "0.69", … }`, then
    `cargo update -p snora`. **List every package that moves** and compare it
    with §2. **Stop and report if anything differs.** Never a bare
    `cargo update`.
    - **The `snora-interaction` dev-dependency moves with it** (added by T093
      part 3, review 198, note 1, after the architect's measurement in §2). It
      is `snora-interaction = "0.65"` in `app/Cargo.toml`, which does not
-     accept 0.68. Move it into `[workspace.dependencies]` beside `snora`, at
+     accept 0.69. Move it into `[workspace.dependencies]` beside `snora`, at
      the same version, with a comment that the two move together, and use
      `{ workspace = true }` in `app/Cargo.toml`.
-   - **`Cargo.lock` then holds exactly one `snora-interaction`, at 0.68.0**
+   - **`Cargo.lock` then holds exactly one `snora-interaction`, at 0.69.0**
      (`cargo tree -d -e normal,dev` shows no snora crate twice). Two copies
-     would make the focus tests drive 0.65's logic over 0.68's widgets.
+     would make the focus tests drive 0.65's logic over 0.69's widgets.
 
 2. **Build.** `cargo check --workspace --all-targets --locked`. §2 expects no
    errors. If one appears, fix it at that site only (for an `Icon` match, a
@@ -165,33 +182,45 @@ in their own files (T092).
    and on your commit: eight captures. For each, the rail's width, and the
    smallest gap between a name's ink and its highlight's edge. snora's promise
    is 6 px on the design path (logical); say whether every case meets it.
-6. **snora's own marks** (0.66 §1). Before and after captures of: a checked
-   and an unchecked checkbox (Settings → General), the select in the media
-   focus dialog (closed), and a toast's close mark. Confirm each mark draws (no
-   box, no "1", no "3"), and give the select's width before and after.
+6. **snora's own marks** (0.66 §1, 0.69 §6). From 0.69 the tick, the chevron
+   and the × are drawn from a font snora loads itself. Before and after
+   captures of: a checked and an unchecked checkbox (Settings → General), the
+   select in the media focus dialog (closed), and a toast's close mark.
+   Confirm each mark draws (no box, no "1", no "3"), and give the select's
+   width before and after.
 7. **Toast marks stay on** (0.67 §2). arama shows no other non-colour cue for a
    toast's kind; the title's wording is the only one. snora's mark is the
    shape cue WCAG 1.4.1 asks for, so arama keeps it. Capture one error, one
    warning and one success toast. Run the layout matrix's `toast_over_gallery`
    case and confirm it passes at the 760 × 520 minimum with the toast now
-   360 px wide.
-8. **Focus after a press: remove what 0.68 makes unnecessary** (0.66 §2,
-   §4). T087 (§6.7 of its handoff) keeps focus on a rail item and on a Settings
-   tab button after Enter or Space, and may restore it with
-   `operation::focus(id)` as a workaround. On 0.68, for each such restore:
-   - **If the pressed control is one arama builds** with `snora::control` or
-     `snora::design::control` (the Settings tab buttons): give it
-     `.keeps_focus(id)` with an id that names the item (`"settings-tab:ai"`),
-     not its position, and **delete the restore.**
-   - **If it is snora's rail item:** find out, headlessly with `find_focused`,
-     whether 0.68 keeps the focus itself. If it does, delete the restore. If it
-     does not, keep the restore and report it: the architect writes to snora.
-   - **T087's tests that focus stays must pass unchanged.** Do not edit a
-     test's expectation to make it pass. If a keyboard test's expectation was
-     wrong on 0.65 (0.66 §4: focus could land on a control nobody pressed),
-     report the test, what it asserted and why that was wrong, and only then
+   360 px wide. At that size, show three toasts at once: 0.69 §1 shows the
+   newest that fit whole, and none is squeezed.
+8. **Remove what 0.69 makes unnecessary, and assert what it now keeps.** T087
+   (review 202) left three things that depend on snora 0.65's behaviour:
+   - **The Settings tab buttons.** `SettingsDialog::update`'s `TabSelect`
+     returns `operation::focus(tab.button_id())` to keep focus on the tab the
+     user pressed. Give each tab button `.keeps_focus(id)` (0.66 §2) with its
+     existing id, which names the tab, not its position, and **delete the
+     restore.** T087's real-window result (review 202, R11: Enter on *AI*, then
+     Tab reaches *File system*) must still hold.
+   - **The rail.** T087's
+     `rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching`
+     and `focus_after_the_rail_navigates_to_settings_then_one_tab` assert
+     today's snora 0.65 behaviour: focus kept for Cache, dropped for Settings.
+     On 0.69 both pages keep it (0.69 §6). **Change these two tests to assert
+     that focus stays on the rail item for every page, and that one Tab after
+     Enter on Settings reaches the first Settings tab button.** Say in the
+     commit that the expectation changed because snora fixed the behaviour, and
+     cite the guide. Rename them for what they now check.
+   - **`scroll_current_into_view`** in
+     `crates/ui/main/src/core/views/gallery/update.rs` scrolls the gallery's
+     current item into view after an arrow. 0.69 scrolls any focus moved
+     without the pointer into view (0.69 §3: *"Delete any scrolling of your own
+     that did this"*). **Delete it,** and keep a test that the current item is
+     inside the viewport after ↓ past the last visible row.
+   - **Every other T087 focus test passes unchanged.** If one does not, report
+     the test, what it asserted and why that was wrong on 0.65, and only then
      correct it.
-   - If T087 added no restore, say so, and say what keeps focus today.
 9. **The headless checks.** Run the layout matrix and the Tab-stop inventory
    (`app/src/core/tests/layout_matrix.rs`, `tab_stop_inventory.rs`) on
    `origin/main` and on your commit. **List every result that changed, and
@@ -199,7 +228,7 @@ in their own files (T092).
    the toast's width (§6.7). Anything else needs its own reason. No blanket
    re-baseline.
 10. **The book's corrections.** Go through the "Re-check" tables in the three
-    guides (0.66 last section, 0.67 §6, 0.68 §8). For each row, say whether it
+    guides (0.66 last section, 0.67 §6, 0.68 §8, 0.69 §7). For each row, say whether it
     applies to arama, with the evidence (a `grep`, a file and line, or a
     capture). Two to look at closely:
     - *"A clickable card is an `iced::widget::button`"*: is any gallery item
@@ -208,7 +237,7 @@ in their own files (T092).
       `deny.toml` or `audit.toml` rely on it?
     Report findings. Fix only what is in §4's scope; the rest goes to the
     architect.
-11. **`CHANGELOG.md` `[Unreleased]`:** snora 0.68; the focus ring can now be
+11. **`CHANGELOG.md` `[Unreleased]`:** snora 0.69; focus stays on a side-bar item after it opens its page; the focus ring can now be
     seen on every button and on the active side-bar item; the side bar's names
     have room around them; a toast shows its kind by a mark as well as by
     colour. Name only what this task changes.
@@ -246,8 +275,10 @@ only as §4 says. Nothing in `docs/src/users/`.
 - Every rail capture meets snora's inset, or the shortfall is reported.
 - snora's marks draw correctly; toasts carry their mark; the toast case passes
   at 760 × 520.
-- Every focus workaround that 0.68 makes unnecessary is gone; T087's focus
+- Every focus workaround that 0.69 makes unnecessary is gone; T087's focus
   tests pass unchanged, or each change is explained.
+- **In a real window, Enter on each rail item, then Tab, reaches that page's
+  first control,** for Explorer, Cache and Settings. One capture per page.
 - Every changed headless result has its own reason; every row of the book's
   corrections is answered.
 - All gates green, including the 1.94 check.
@@ -257,7 +288,7 @@ only as §4 says. Nothing in `docs/src/users/`.
 - Overriding snora's ring, rail inset, toast width or marks (§5).
 - Keeping the ring-versus-fill test "for information", or weakening the page
   assertion to fit a surface that fails it. A surface that fails is a finding.
-- Keeping a focus restore that 0.68 makes unnecessary, or an unused one behind
+- Keeping a focus restore or a scroll that 0.69 makes unnecessary, or an unused one behind
   `#[allow(dead_code)]`.
 - Changing a test's expectation without §6.8's report.
 - A blanket re-baseline of the matrix.
@@ -295,8 +326,8 @@ address** (RFC 055 §7): open the fixture from a neutral location under
   text size.
 - **The select may open above** in the media focus dialog if it sits low in a
   small window (0.68 §2). That is snora's intended behaviour; record it.
-- **T087 lands first.** Read its review before §6.8; the workaround, if any,
-  is described there.
+- **T087 lands first.** Read review 202 before §6.8; the three things §6.8
+  removes or changes are described there (R8, R9, round 2's "For T101").
 
 ## 15. Required evidence
 

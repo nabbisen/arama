@@ -417,7 +417,7 @@ code; **"Found"** marks what that check changed.
 
 | Task | Content | Depends on |
 |---|---|---|
-| T101 | snora 0.65 → 0.68 (the migration guides 0.65 → 0.68); fixes #14 and the active rail item's ring; first in 0.45.0. Handoff: `rfcs/handoffs/T101-snora-0.68-handoff.md` | RFC accepted |
+| T101 | snora 0.65 → 0.69 (the migration guides 0.65 → 0.69; retargeted from 0.68 on 2026-12-07, when 0.69.0 was released); fixes #14, the active rail item's ring, and focus kept on the rail; proposed for 0.44.0, before its release candidate (awaiting the owner). Handoff: `rfcs/handoffs/T101-snora-0.69-handoff.md` | RFC accepted |
 | T095 | `arama_theme::rhythm`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures. Handoff: `rfcs/handoffs/T095-layout-foundation-handoff.md` | RFC accepted |
 | T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
