@@ -137,7 +137,8 @@ fn enter_activates_a_focused_design_control_same_as_space_cache_delete() {
             settings_dialog::Tab::FileSystem,
         ));
     assert!(
-        app.settings_page.file_system_cache_delete_enabled(),
+        app.settings_page
+            .file_system_cache_delete_enabled(app.cache_activity_blocker()),
         "a fresh scratch profile's cache dir already exists (App::new() creates it up \
          front) - Cache delete must be enabled here, or this test is pressing a disabled \
          control and both halves below would read as a false negative"
