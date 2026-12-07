@@ -34,3 +34,10 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# T087 rework (review 202 round 2, R9): the context menu's own
+# placement test needs the actual laid-out tree, not a guessed-at size -
+# the same technique `crates/ui/main/Cargo.toml`'s own `iced_test`
+# dev-dependency already uses (`gallery/view/tests.rs`). Same pinned
+# version already in `Cargo.lock` via `app`'s and `arama-ui-main`'s
+# existing dev-dependency - no new package.
+iced_test = "0.14"

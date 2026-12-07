@@ -298,16 +298,21 @@ impl App {
         let translation = result.gallery_scroll_translation;
         let on_screen_x = bounds.x - translation.x;
         let on_screen_y = bounds.y - translation.y;
-        // Anchored at the item's own bottom-left corner - inside the
-        // item's own bounds, near where a pointer that had just
-        // right-clicked it would be, rather than at the window origin
-        // (`ContextMenu`'s `point` is an absolute top-left offset - see
-        // `context_menu/view.rs`'s own `space().height(point.y)`/
-        // `space().width(point.x)`).
-        self.context_menu.open_via_keyboard(
-            path,
-            iced::Point::new(on_screen_x, on_screen_y + bounds.height),
-        );
+        // T087 rework (review 202 round 2, R9): anchored at the item's
+        // own top-left corner, inset by one `xs` token from each edge -
+        // not the item's bottom edge (`r2-menu-after-real-scroll.png`
+        // showed that opening downward from the bottom edge can run the
+        // menu off the window). `ContextMenu::view`'s `Placed` widget
+        // (`crates/ui/widgets/src/context_menu/placement.rs`) takes it
+        // from here: it measures the real window and the real menu
+        // content and opens up/left instead, on whichever axis this
+        // anchor does not fit, so this is only ever the *preferred*
+        // corner, not the final one - the same anchor a right click
+        // supplies through `open_via_mouse`'s own point (wherever the
+        // cursor was), handled by the identical placement logic.
+        let xs = arama_theme::tokens().spacing.xs;
+        self.context_menu
+            .open_via_keyboard(path, iced::Point::new(on_screen_x + xs, on_screen_y + xs));
         Task::none()
     }
 

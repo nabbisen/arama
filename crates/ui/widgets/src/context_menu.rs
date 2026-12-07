@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use iced::Point;
 
 pub mod message;
+mod placement;
 mod update;
 mod view;
 

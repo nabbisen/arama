@@ -20,12 +20,25 @@
 //! `tap_enter_at`'s doc comment) - a methodology bug that throws away
 //! *all* `Tree` state, focus included, and made both cases look
 //! broken. Fixed, and rerun: `focus_stays_on_the_rail_item_after_it_
-//! navigates` **passes with no code change at all** - the rail keeps
-//! focus purely through `Tree` reconciliation (the same subtree, same
-//! position, both before and after `NavTo`), which needs no `Task` to
-//! do; review 198's walk most likely caught a toast or some other
-//! transient state, not a real loss (see the review package for the
-//! full account).
+//! navigates` **passes with no code change at all** for the rail's
+//! Cache transition.
+//!
+//! **Correction (review 202 round 2, R8): this is not plain `Tree`
+//! reconciliation, and it is not reliable.** Tracing into
+//! `snora-interaction-0.65.0/src/inert.rs` (prompted by the Settings
+//! rail transition failing in the real window - review 202's round 1
+//! walk) found the actual mechanism: RFC-120's "after a removal, focus
+//! moves to its nearest neighbour", which fires for *any* focused
+//! `Control` press (a rail item's Enter included, since it never calls
+//! `.removes(..)`) and restores focus only when the whole layer's total
+//! focus-target count is unchanged across the press - true for
+//! Explorer→Cache by coincidence (both land on 8), false for
+//! Explorer→Settings (8 → 15). See `rail_focus_restoration_depends_on_
+//! the_whole_layers_total_focus_count_matching` and `focus_after_the_
+//! rail_navigates_to_settings_then_one_tab` below for the full account
+//! and the source citations - review 198's walk did find a real loss,
+//! not a toast, it just didn't reproduce for the one page (Cache) this
+//! module happened to test first.
 //!
 //! The Settings-tab case is different in kind, not just in outcome:
 //! `SettingsDialog::update`'s `TabSelect` arm answers with
@@ -264,6 +277,191 @@ fn apply_focus_then_find(
     current_focus_index(&renderer, &mut raw)
 }
 
+/// T087 rework (review 202 round 2, R8): **the real mechanism behind
+/// both the Cache case passing and the Settings case failing**, traced
+/// into `snora-interaction-0.65.0/src/inert.rs` rather than guessed at.
+///
+/// Every page's `Inert` wrapper (`app/src/core/view.rs`'s whole skeleton
+/// is one `Inert` layer, built by `snora::render`) implements RFC-120:
+/// "after a removal, focus moves to its nearest neighbour". A `Control`
+/// press (Enter/Space, or a click) that was **focused when pressed**
+/// marks itself (`observe`, `inert.rs:605-620`); at the *next*
+/// `RedrawRequested`, `resolve` (`inert.rs:624-674`) surveys the layer's
+/// focus targets again and decides where focus goes. Read literally:
+///
+/// - if the **total count of focus targets in the whole layer** is
+///   unchanged (`after.len() == pending.before.len()`), the press
+///   "removed nothing" and focus is put back at the same position
+///   (`inert.rs:648-650`);
+/// - otherwise it tries to find the pressed control's *own* innermost
+///   group and match the removed span there (`nearest_in_group`,
+///   `inert.rs:354-390`) - but the rail item's group widens outward
+///   until it reaches the one group that is not wholly inside the
+///   declared "removed" span, which - with no `Group` marker anywhere
+///   around the rail (searched: neither `app/src/core/view.rs` nor
+///   `snora-widgets-0.65.0/src/sidebar.rs` calls `.group()`/wraps
+///   `crate::Group`) - is the **whole layer**: so this still ends up
+///   comparing the whole layer's before/after count.
+///
+/// A rail item never calls `.removes(..)` (confirmed by reading
+/// `snora-widgets-0.65.0/src/sidebar.rs`'s `rail_item`/`labelled_rail`),
+/// so it declares "removes nothing" - correct for a `Control` that
+/// deletes a row in place, but **a nav-rail press does not remove
+/// anything; it swaps the entire body for a different page**, which
+/// almost never has the same total focus-target count. This test
+/// proves the count really is what decides it, not luck: Explorer's
+/// body and Cache's land on the **same** total (8, because
+/// `CachePage::load_task()`'s synchronous half happens to leave exactly
+/// one more row in view than Explorer removes a control elsewhere -
+/// not because anything was designed to match), so `resolve` takes the
+/// "nothing went" branch and restores focus - **by coincidence**, not
+/// because arama's tree shape is sound. Settings has 15 (four tab
+/// buttons plus the rest of the dialog), a mismatch `nearest_in_group`
+/// cannot resolve, so RFC-120's own, explicitly documented fallback
+/// applies: "if the counts do not add up to exactly the declared
+/// removal, nothing is focused" (`inert.rs:352-353`).
+///
+/// **This is snora's own mechanism, operating exactly as it documents
+/// itself** (RFC-120, `inert.rs`'s module doc comment) - not arama's
+/// tree shape causing iced to rebuild the rail's state (the handoff's
+/// hypothesis 1: ruled out, nothing in `app/src/core/view.rs` or
+/// `snora-widgets-0.65.0/src/sidebar.rs` makes the rail's own subtree
+/// depend on `nav_page` - `SideBar`'s `active` field changes only a
+/// style closure, never a widget type), and not "kept but invisible"
+/// either (hypothesis 2, literally: `Inert::resolve` really does call
+/// the `Unfocus` operation - `inert.rs:663-665` - on every target in
+/// the layer before conditionally refocusing one). It is closest to
+/// the handoff's third branch ("if it is in snora... stop"): RFC-120's
+/// removal-tracking is being applied, correctly per its own documented
+/// rule, to an ordinary page navigation that is not a removal at all,
+/// and has no way to tell the two apart. Reported here, not worked
+/// around - arama has no stable id on a rail item to restore focus to
+/// even if it tried (the handoff's own explicit prohibition on a
+/// position-based restore in arama's code applies exactly because this
+/// is already how position-based restoration is implemented, one layer
+/// down, and it is not arama's to patch).
+#[test]
+fn rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("rail-focus-restoration-count");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    struct Case {
+        label: &'static str,
+        rail_stop: usize,
+        page: NavPage,
+        /// `Some(true)`: counts must match and focus must be restored
+        /// (Cache's coincidence). `Some(false)`: counts must differ and
+        /// focus must be lost (Settings' real bug).
+        counts_should_match: bool,
+    }
+
+    let cases = [
+        Case {
+            label: "Cache",
+            rail_stop: 1,
+            page: NavPage::Cache,
+            counts_should_match: true,
+        },
+        Case {
+            label: "Settings",
+            rail_stop: 2,
+            page: NavPage::Settings,
+            counts_should_match: false,
+        },
+    ];
+
+    for case in cases {
+        let mut app = App::new().0;
+        app.setup.finished = true;
+
+        let size = Size::new(1280.0, 720.0);
+        let before_total = {
+            let element = app.view();
+            let (mut renderer, mut raw) = build(element, size);
+            redraw(&mut renderer, &mut raw);
+            let mut probe = FocusProbe {
+                index: 0,
+                found: None,
+            };
+            raw.operate(&renderer, &mut probe);
+            probe.index
+        };
+
+        let (messages, mut renderer, cache) = tap_enter_at(&app, case.rail_stop);
+        for message in messages {
+            let _ = app.update(message);
+        }
+        assert_eq!(
+            app.nav_page, case.page,
+            "[{}] pressing rail stop {} must navigate there",
+            case.label, case.rail_stop
+        );
+
+        let element = app.view();
+        let mut raw = UserInterface::build(element, size, cache, &mut renderer);
+        redraw(&mut renderer, &mut raw);
+        let mut after_probe = FocusProbe {
+            index: 0,
+            found: None,
+        };
+        raw.operate(&renderer, &mut after_probe);
+        let after_total = after_probe.index;
+        let found = after_probe.found;
+
+        eprintln!(
+            "=== [{}] total focus targets: Explorer={before_total}, {:?}={after_total}, \
+             focus found={found:?} ===",
+            case.label, case.page
+        );
+
+        if case.counts_should_match {
+            assert_eq!(
+                before_total, after_total,
+                "[{}] this case is only supposed to work *because* the total is \
+                 unchanged - if it now differs, the coincidence broke and this \
+                 assertion, not the one below, is what should be revisited",
+                case.label
+            );
+            assert_eq!(
+                found,
+                Some(case.rail_stop),
+                "[{}] with the total unchanged, `Inert::resolve` must restore focus to \
+                 the rail item's own position (`inert.rs:648-650`) - found {found:?}",
+                case.label
+            );
+        } else {
+            assert_ne!(
+                before_total, after_total,
+                "[{}] this case demonstrates the bug *because* the total changes - if \
+                 it now matches, re-check whether the bug still reproduces at all",
+                case.label
+            );
+            assert_eq!(
+                found, None,
+                "[{}] with the total changed and no `Group` marker around the rail to \
+                 narrow the comparison, `Inert::resolve`'s own documented fallback \
+                 (`inert.rs:352-353`, \"if the counts do not add up... nothing is \
+                 focused\") applies - found {found:?} instead of None",
+                case.label
+            );
+        }
+    }
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// RFC 054 §3.3: "focus stays on the rail item that opened [the page]".
 /// Stop 1 is the rail's Cache item (`assert_rail_is_first_three_stops`,
 /// `tab_stop_inventory.rs`) - Explorer is already active so pressing it
@@ -310,6 +508,137 @@ fn focus_stays_on_the_rail_item_after_it_navigates() {
          {found:?} instead of Some({RAIL_CACHE_ITEM}). This case was found to already \
          pass with no code change (see this file's own module doc comment) - a failure \
          here is a regression, not the known pre-existing gap."
+    );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// Mirrors `focus_after_setup_tab.rs`'s own `drive_to_completion` (see
+/// that file's doc comment for why): `sequential_focus` - the exact
+/// operation `snora::keyboard::traverse`'s own `Task` wraps
+/// (`snora-0.65.0/src/keyboard.rs:239-255`) - is built the two-pass way
+/// (`operation::then`, `snora-interaction-0.65.0/src/sequence.rs:
+/// 138-155`); a single `raw.operate` call only runs the first ("Look")
+/// pass and never actually moves focus. This drives the `Outcome::Chain`
+/// it returns through to completion.
+fn drive_to_completion(
+    renderer: &Renderer,
+    raw: &mut UserInterface<'_, Message, iced::Theme, Renderer>,
+    mut op: impl Operation<()> + 'static,
+) {
+    raw.operate(renderer, &mut op);
+    if let Outcome::Chain(mut next) = op.finish() {
+        loop {
+            raw.operate(renderer, &mut next);
+            match next.finish() {
+                Outcome::Chain(deeper) => next = deeper,
+                _ => break,
+            }
+        }
+    }
+}
+
+/// T087 rework (review 202 round 2, R8): the real-window symptom (one
+/// Tab after Enter on the Settings rail item lands back on Explorer,
+/// stop 0) reproduced headlessly end to end: focus is genuinely lost
+/// right after `NavTo(Settings)` (confirmed `None`, not merely
+/// invisible - see `rail_focus_restoration_depends_on_the_whole_
+/// layers_total_focus_count_matching` above for *why*, traced into
+/// `snora-interaction-0.65.0/src/inert.rs`'s RFC-120 removal-tracking),
+/// and with nothing focused and nothing marked, `snora_interaction::
+/// sequence::target` (`sequence.rs:120-133`) resolves a forward Tab to
+/// stop 0 - exactly what the real window showed. Mirrors `focus_stays_
+/// on_the_rail_item_after_it_navigates` above, but for the Settings
+/// rail item (stop 2, the rail's *last* item, unlike Cache's stop 1),
+/// and goes one step further: after checking whether focus stayed on
+/// the rail item right after `NavTo(Settings)`, it drives one real Tab
+/// (`sequential_focus`, via `drive_to_completion` above - the same
+/// technique `focus_after_setup_tab.rs` already uses, for the same
+/// reason: `app.update`'s returned `Task` cannot be run by this
+/// harness) and reads where focus lands.
+#[test]
+fn focus_after_the_rail_navigates_to_settings_then_one_tab() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("focus-continuity-rail-settings");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    let mut app = App::new().0;
+    app.setup.finished = true;
+    assert_eq!(
+        app.nav_page,
+        NavPage::Explorer,
+        "must start on Explorer, or pressing stop 2 (Settings) is not a real navigation"
+    );
+
+    const RAIL_SETTINGS_ITEM: usize = 2;
+    let (messages, mut renderer, cache) = tap_enter_at(&app, RAIL_SETTINGS_ITEM);
+    eprintln!("=== Enter on rail stop {RAIL_SETTINGS_ITEM} -> {messages:?} ===");
+    assert!(
+        messages
+            .iter()
+            .any(|m| matches!(m, Message::NavTo(NavPage::Settings))),
+        "pressing the rail's Settings item must publish NavTo(Settings) - got {messages:?}"
+    );
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        app.nav_page,
+        NavPage::Settings,
+        "the app must now be on Settings"
+    );
+
+    let size = Size::new(1280.0, 720.0);
+    let element = app.view();
+    let mut raw = UserInterface::build(element, size, cache, &mut renderer);
+    redraw(&mut renderer, &mut raw);
+
+    let focus_right_after_nav = current_focus_index(&renderer, &mut raw);
+    eprintln!(
+        "=== focus right after NavTo(Settings), before any Tab -> {focus_right_after_nav:?} \
+         (rail stop {RAIL_SETTINGS_ITEM} if kept, None if lost) ==="
+    );
+
+    let op = snora_interaction::sequential_focus::<()>(true);
+    drive_to_completion(&renderer, &mut raw, op);
+
+    let focus_after_one_tab = current_focus_index(&renderer, &mut raw);
+    eprintln!(
+        "=== focus after one Tab following NavTo(Settings) -> {focus_after_one_tab:?} \
+         (expected Some({}), the first Settings tab button, if focus had stayed on the \
+         rail item) ===",
+        RAIL_SETTINGS_ITEM + 1
+    );
+
+    assert_eq!(
+        focus_right_after_nav, None,
+        "T087 rework (review 202 round 2, R8): focus is genuinely lost (not merely \
+         invisible) right after NavTo(Settings) replaces the Explorer body with the \
+         Settings page - found {focus_right_after_nav:?} instead of None. This is \
+         `snora-interaction`'s own `Inert::resolve` (RFC-120), not arama's tree shape - \
+         see this file's own `rail_focus_restoration_depends_on_...` test. If this \
+         assertion now fails because snora changed something, update it (and this \
+         test's own doc comment) to match."
+    );
+    assert_eq!(
+        focus_after_one_tab,
+        Some(0),
+        "T087 rework (review 202 round 2, R8): with focus genuinely lost and nothing \
+         marked (Enter, not a click, does not mark a sequential-focus starting point - \
+         `snora-interaction-0.65.0/src/sequence.rs`'s own `target()`), the next Tab must \
+         land at stop 0 (Explorer) - exactly the real-window walk's own symptom. Found \
+         {focus_after_one_tab:?} instead."
     );
 
     unsafe {

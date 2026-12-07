@@ -280,6 +280,7 @@ dependencies = [
  "disk-space",
  "file-handle",
  "iced",
+ "iced_test",
  "lucide-icons",
  "rayon",
  "snora",
