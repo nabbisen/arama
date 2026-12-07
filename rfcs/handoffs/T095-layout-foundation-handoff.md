@@ -1,11 +1,12 @@
 > **AUTHORIZED by the project owner, 2026-12-07** (*"T095 is accepted."*),
-> including the two departures below. Written by the architect as the second
+> including the two departures below. Written by the architect as the first
 > task of 0.45.0, under [RFC 055](../proposed/055-page-layout.md) §1, §2, §4,
 > §5 and §7 (owner, 2026-12-07: *"Accepted."*). Accepting the RFC did not
 > authorize this task; this banner does.
 >
-> **When to start:** after T101 is accepted. Start from current `main`. One task
-> at a time. T096, T097 and T098 each convert pages with what this task builds.
+> **When to start:** after 0.44.0 is tagged (T101, then the 0.44.0 release
+> candidate; owner, 2026-12-08, moved T101 into 0.44.0). Start from current
+> `main`. One task at a time. T096, T097 and T098 each convert pages with what this task builds.
 >
 > **Two places where this handoff departs from the RFC's wording, confirmed by
 > the owner with the authorization** (RFC 055 §2 and §4 now say the same):
@@ -362,7 +363,7 @@ inline modules; files named for what they check, not for a task number).
 
 ## 12. Compatibility constraints
 
-Rust 1.94; iced 0.14 (with `advanced`, §2); snora 0.68 (T101). Linux, macOS and
+Rust 1.94; iced 0.14 (with `advanced`, §2); snora 0.69 (T101). Linux, macOS and
 Windows build in CI. The guard and the shrink check need only Python 3 and
 `git`, on the Ubuntu runner.
 
