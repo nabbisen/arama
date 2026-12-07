@@ -36,11 +36,23 @@ pub(crate) enum FocusedCollection {
 /// item's own bounds (meaningful only to the Shift+F10/Menu
 /// context-menu key, handoff §6.6) - every field read in the same
 /// pass, so none of them is ever stale relative to another.
+///
+/// T087 rework (review 202 R2): `current_item_bounds` is the item's
+/// **unscrolled** bounds - iced 0.14 only applies a scrollable's own
+/// translation through `Operation::scrollable`, never through
+/// `Operation::focusable` (`iced_widget-0.14.2/src/scrollable.rs:
+/// 554-569`). `gallery_scroll_translation` is that translation, read
+/// from the gallery's own scrollable (`Gallery::SCROLLABLE_ID`) in the
+/// same pass - subtract it from `current_item_bounds` to get the
+/// item's real, on-screen position (`handle_gallery_context_menu_key_
+/// routed` does exactly that), the same way `Gallery::update`'s own
+/// `scroll_current_into_view` already reads this scrollable.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct RoutingResult {
     pub(crate) focused: Option<FocusedCollection>,
     pub(crate) grid_width: Option<f32>,
     pub(crate) current_item_bounds: Option<iced::Rectangle>,
+    pub(crate) gallery_scroll_translation: iced::Vector,
 }
 
 /// T069: named so the `Message` variant and `run_thumbnail_phase`'s own

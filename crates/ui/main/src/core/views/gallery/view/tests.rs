@@ -1,0 +1,159 @@
+//! T087 rework (review 202 R1): the real agreement test review 202
+//! asks for, replacing/extending the circular one in
+//! `geometry/tests.rs` ("today's geometry tests compare `grid_geometry`
+//! with a copy of its own formula, which cannot fail for the right
+//! reason"). This one is **not** a second call to [`visual_rows`]
+//! compared against itself - it renders a populated, two-folder
+//! gallery through iced's own real layout engine (the same technique
+//! `app/src/core/tests/tab_stop_inventory.rs` already uses for
+//! `Operation`s), reads each drawn row's actual cell count from the
+//! laid-out tree, and asserts that against calling [`visual_rows`]
+//! independently - two different code paths (iced's real layout engine
+//! driving the production `view()`, versus the pure row-model function)
+//! that can only agree if `columns_in_rows` really draws from the same
+//! model `move_current` moves through.
+//!
+//! Folder A (5 files) + folder B (4 files) is R1's own worked example:
+//! at 4 columns, A's last row has only 1 item, so a folder boundary
+//! falls mid-row - exactly the shape a flat chunking (the bug this
+//! rework fixes) would get wrong.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use iced_test::core::layout::Limits;
+use iced_test::core::renderer::Headless;
+use iced_test::core::widget::Tree;
+use iced_test::core::{Font, Layout, Size};
+
+use super::super::geometry::{grid_geometry, visual_rows};
+use super::super::message::Message;
+use super::super::{Gallery, SPACING};
+
+type Renderer = iced_test::renderer::Renderer;
+
+fn headless_renderer() -> Renderer {
+    iced_test::futures::futures::executor::block_on(Renderer::new(
+        Font::DEFAULT,
+        iced::Pixels(16.0),
+        None,
+    ))
+    .expect("create a new headless renderer")
+}
+
+/// Folder A: 5 files (`a0`..`a4`), folder B: 4 files (`b0`..`b3`) - R1's
+/// own worked example (a short last row in the first folder).
+fn two_folder_gallery() -> Gallery {
+    let dir_a = PathBuf::from("/fixture/dirA");
+    let mut inner_a = BTreeMap::new();
+    for i in 0..5 {
+        inner_a.insert(format!("a{i}"), format!("a{i}-thumb"));
+    }
+    let dir_b = PathBuf::from("/fixture/dirB");
+    let mut inner_b = BTreeMap::new();
+    for i in 0..4 {
+        inner_b.insert(format!("b{i}"), format!("b{i}-thumb"));
+    }
+
+    let mut outer = BTreeMap::new();
+    outer.insert(dir_a, inner_a);
+    outer.insert(dir_b, inner_b);
+
+    let mut gallery = Gallery::new();
+    gallery.set_dir_path_thumbnail_path_map(outer);
+    gallery
+}
+
+/// Walks down from the root layout to `columns_in_rows`' own output
+/// node, through the exact wrapper chain `Gallery::view` builds:
+/// `column![filter_row, content]` (root) -> `content`'s `mouse_area`
+/// (transparent - returns its inner node verbatim, no `Node` of its
+/// own: `iced_widget-0.14.2/src/mouse_area.rs`'s `layout`) -> the
+/// `scrollable` -> the centering `container` (`.center_x(Fill)
+/// .center_y(Fill)`) -> the `GRID_WIDTH_SENSOR_ID` `container` ->
+/// `Responsive` -> the `column(content)` `columns_in_rows` builds.
+fn grid_rows_node(root: Layout<'_>) -> Layout<'_> {
+    root.child(1) // content: mouse_area (transparent) -> scrollable
+        .child(0) // the centering container
+        .child(0) // the `GRID_WIDTH_SENSOR_ID` container
+        .child(0) // `Responsive`
+        .child(0) // `columns_in_rows`' own `column(content)`
+}
+
+/// The width `GRID_WIDTH_SENSOR_ID` was measured at - the exact value
+/// `find_focused_collection` (`app/src/core/update/keyboard.rs`) reads,
+/// by the same id, for the real arrow-key math.
+fn grid_width(root: Layout<'_>) -> f32 {
+    root.child(1).child(0).child(0).bounds().width
+}
+
+/// Every row `columns_in_rows` actually drew, as its cell count - the
+/// folder-heading `text()` leaves between a folder's own rows have no
+/// children at all (`Text` is a leaf), while a row of cells always has
+/// at least one, so filtering on that tells one from the other without
+/// needing any id on a per-cell basis (handoff §10: never one).
+fn rendered_row_lengths(root: Layout<'_>) -> Vec<usize> {
+    grid_rows_node(root)
+        .children()
+        .filter(|child| child.children().len() > 0)
+        .map(|row| row.children().len())
+        .collect()
+}
+
+/// Renders `gallery` at `thumbnail_size` inside a window `window_width`
+/// wide (and generously tall, so nothing here depends on vertical
+/// scrolling), through iced's own layout engine - no part of this
+/// reads `visual_rows` or `grid_geometry`.
+fn render(
+    gallery: &Gallery,
+    thumbnail_size: u16,
+    window_width: f32,
+    renderer: &Renderer,
+) -> (Vec<usize>, f32) {
+    let mut element: iced::Element<'_, Message> = gallery.view(thumbnail_size);
+    let mut tree = Tree::new(element.as_widget());
+    let limits = Limits::new(Size::ZERO, Size::new(window_width, 4000.0));
+    let node = element.as_widget_mut().layout(&mut tree, renderer, &limits);
+    let root = Layout::new(&node);
+    (rendered_row_lengths(root), grid_width(root))
+}
+
+/// Review 202 R1's own requirement: "render a populated, two-folder
+/// gallery headlessly at several widths and slider steps, read each
+/// row's items from the laid-out tree, and assert they equal the row
+/// model the arrows use."
+#[test]
+fn drawn_rows_agree_with_the_row_model_the_arrows_move_through() {
+    let renderer = headless_renderer();
+    let gallery = two_folder_gallery();
+    let dirs: Vec<&PathBuf> = gallery
+        .visible_entries()
+        .iter()
+        .map(|(dir, _, _)| *dir)
+        .collect();
+
+    for &window_width in &[260.0_f32, 460.0, 620.0, 900.0, 1400.0] {
+        for &thumbnail_size in &[
+            arama_env::MIN_THUMBNAIL_SIZE,
+            224,
+            arama_env::MAX_THUMBNAIL_SIZE,
+        ] {
+            let (actual_lengths, measured_grid_width) =
+                render(&gallery, thumbnail_size, window_width, &renderer);
+
+            let geometry = grid_geometry(measured_grid_width, thumbnail_size, SPACING);
+            let expected_lengths: Vec<usize> = visual_rows(&dirs, geometry.columns)
+                .iter()
+                .map(Vec::len)
+                .collect();
+
+            assert_eq!(
+                actual_lengths, expected_lengths,
+                "window {window_width}px, thumbnail {thumbnail_size}px (measured grid \
+                 width {measured_grid_width}px, {} columns): the rendered row shape must \
+                 equal visual_rows' own row model",
+                geometry.columns,
+            );
+        }
+    }
+}

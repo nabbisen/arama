@@ -119,13 +119,22 @@ impl App {
                         ]);
                     }
                 }
+                // T087 rework (review 202 R2): `open_via_mouse`/`close`
+                // rather than setting `state` directly - a right click
+                // never moves keyboard focus in the first place, so it
+                // must not record the keyboard-opened flag either (the
+                // flag is what `handle_close_menus` reads to decide
+                // whether to return focus to the gallery's current
+                // item on close).
                 image_cell::message::Message::ContextMenuOpen => match self.context_menu.state {
                     ContextMenuState::None => {
                         if let Some(path) = &self.image_cell_path {
-                            self.context_menu.state = ContextMenuState::ImageCell(path.to_owned())
+                            self.context_menu.open_via_mouse(path.to_owned());
                         }
                     }
-                    _ => self.context_menu.state = ContextMenuState::None,
+                    _ => {
+                        self.context_menu.close();
+                    }
                 },
             },
             gallery::message::Message::CursorExit => self.image_cell_path_update(None),

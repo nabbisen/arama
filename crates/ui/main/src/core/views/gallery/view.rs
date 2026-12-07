@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use arama_i18n::t;
 use iced::Length::Fill;
 use iced::widget::{Responsive, column, container, mouse_area, row, scrollable, text, text_input};
@@ -5,7 +7,11 @@ use iced::{Element, Size};
 
 use crate::components::gallery::image_cell::ImageCell;
 
-use super::{Gallery, SPACING, filename_matches, geometry::grid_geometry, message::Message};
+use super::{
+    Gallery, SPACING, filename_matches,
+    geometry::{grid_geometry, visual_rows},
+    message::Message,
+};
 
 impl Gallery {
     pub fn view(&self, thumbnail_size: u16) -> Element<'_, Message> {
@@ -54,9 +60,15 @@ impl Gallery {
         // scrollable, scrollbar already subtracted. The arrow-key math
         // (`update.rs`) reads this same width, by this same id, through
         // an `Operation` - never a second measurement of its own.
-        let filter = self.filter.clone();
+        //
+        // T087 rework (review 202 R1): no separate `filter` snapshot is
+        // captured here any more - `grid`/`columns_in_rows` now read
+        // `self.visible_entries()` directly (which already applies
+        // `self.filter`), the same single source the arrow math reads,
+        // rather than a second, parallel filtering of
+        // `dir_path_thumbnail_path_map`.
         let grid = container(Responsive::new(move |size| {
-            self.grid(size, thumbnail_size, &filter)
+            self.grid(size, thumbnail_size)
                 .unwrap_or_else(|| text(t("gallery.empty")).into())
         }))
         .id(Self::GRID_WIDTH_SENSOR_ID);
@@ -69,75 +81,57 @@ impl Gallery {
         column![filter_row, content].spacing(8).into()
     }
 
-    fn grid(
-        &self,
-        responsive_size: Size,
-        thumbnail_size: u16,
-        filter: &str,
-    ) -> Option<Element<'_, Message>> {
+    fn grid(&self, responsive_size: Size, thumbnail_size: u16) -> Option<Element<'_, Message>> {
         // T087 (handoff §6.3): the view's own column count comes from
         // `grid_geometry`, the one function the arrow keys also call -
         // never a second calculation (handoff §10).
         let geometry = grid_geometry(responsive_size.width, thumbnail_size, SPACING);
-        self.columns_in_rows(geometry.columns, geometry.cell_width as u32, filter)
+        self.columns_in_rows(geometry.columns, geometry.cell_width as u32)
     }
 
+    /// T087 rework (review 202 R1): draws from [`visual_rows`] - the
+    /// **same** row model `update.rs`'s `move_current` moves through -
+    /// over `self.visible_entries()`, the same flat, already-filtered
+    /// sequence the arrow math reads. No second chunking of the
+    /// entries, and no second filtering of `dir_path_thumbnail_path_map`,
+    /// happens here any more: a folder heading is drawn exactly once,
+    /// right before that folder's first row (found by comparing each
+    /// row's own folder to the previous row's).
     fn columns_in_rows(
         &self,
         num_of_columns_in_row: usize,
         thumbnail_size: u32,
-        filter: &str,
     ) -> Option<Element<'_, Message>> {
-        let filter_lc = filter.to_lowercase();
-        let filter_active = !filter_lc.is_empty();
-
-        let content = self
-            .dir_path_thumbnail_path_map
-            .iter()
-            .map(|(dir_path, map)| {
-                // Apply filter: keep only entries whose filename matches.
-                let entries: Vec<_> = map
-                    .iter()
-                    .filter(|(path, _)| !filter_active || filename_matches(path, &filter_lc))
-                    .collect();
-
-                if entries.is_empty() {
-                    return vec![];
-                }
-
-                let mut ret: Vec<Element<'_, Message>> =
-                    vec![text(dir_path.to_string_lossy().to_string()).into()];
-
-                let grid = entries
-                    .chunks(num_of_columns_in_row)
-                    .map(|chunk| {
-                        row(chunk
-                            .iter()
-                            .map(|(path, thumbnail_path)| {
-                                self.render_cell(path, thumbnail_path, thumbnail_size)
-                            })
-                            .collect::<Vec<_>>())
-                        .spacing(SPACING as u32)
-                        .into()
-                    })
-                    .collect::<Vec<Element<'_, Message>>>();
-
-                ret.extend(grid);
-                ret
-            })
-            .filter(|x| !x.is_empty())
-            .collect::<Vec<_>>();
-
-        if content.is_empty() {
-            None
-        } else {
-            Some(
-                content
-                    .into_iter()
-                    .fold(column![].spacing(SPACING as u32), |c, x| c.extend(x))
-                    .into(),
-            )
+        let entries = self.visible_entries();
+        if entries.is_empty() {
+            return None;
         }
+
+        let dirs: Vec<&PathBuf> = entries.iter().map(|(dir, _, _)| *dir).collect();
+        let rows = visual_rows(&dirs, num_of_columns_in_row);
+
+        let mut content: Vec<Element<'_, Message>> = Vec::new();
+        let mut last_dir: Option<&PathBuf> = None;
+        for row_indices in rows {
+            // `row_indices` is never empty: `visual_rows` never emits
+            // an empty row.
+            let dir = entries[row_indices[0]].0;
+            if last_dir != Some(dir) {
+                content.push(text(dir.to_string_lossy().to_string()).into());
+                last_dir = Some(dir);
+            }
+
+            let cells = row_indices
+                .iter()
+                .map(|&i| {
+                    let (_, path, thumbnail_path) = entries[i];
+                    self.render_cell(path, thumbnail_path, thumbnail_size)
+                })
+                .collect::<Vec<_>>();
+            content.push(row(cells).spacing(SPACING as u32).into());
+        }
+
+        Some(column(content).spacing(SPACING as u32).into())
     }
 
     /// T087 (RFC 054 §3.5, handoff §6.2, §10): **only the current
@@ -176,3 +170,6 @@ impl Gallery {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

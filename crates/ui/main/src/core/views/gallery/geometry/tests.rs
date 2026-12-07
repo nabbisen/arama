@@ -7,7 +7,7 @@
 //! so "agreement" is structural, not something a test can fail to
 //! notice losing - see this module's own doc comment on that point).
 
-use super::grid_geometry;
+use super::{grid_geometry, move_down, move_up, visual_rows};
 
 /// The exact formula this replaced (`view.rs`'s old inline `num_cols`,
 /// before this task - see the handoff §6.3 and the T087 diff against
@@ -80,4 +80,103 @@ fn exact_multiple_width_fits_the_expected_whole_number_of_columns() {
     let gap = 0u16;
     let geometry = grid_geometry(500.0, thumbnail_size, gap);
     assert_eq!(geometry.columns, 5);
+}
+
+/// T087 rework (review 202 R1): the pure row-model function on its own.
+/// A new row starts both every `columns` entries and whenever the group
+/// key changes, even mid-row, so a folder's short last row never
+/// continues into the next folder's first row.
+mod visual_rows_tests {
+    use super::visual_rows;
+
+    #[test]
+    fn chunks_a_single_group_by_the_column_count() {
+        let keys = [1, 1, 1, 1, 1, 1]; // one folder, 6 entries
+        let rows = visual_rows(&keys, 4);
+        assert_eq!(rows, vec![vec![0, 1, 2, 3], vec![4, 5]]);
+    }
+
+    /// Review 202 R1's own worked example: folder A (5 entries, indices
+    /// 0..5), folder B (4 entries, indices 5..9), 4 columns.
+    fn two_folder_keys() -> Vec<u8> {
+        let mut keys = vec![0u8; 5];
+        keys.extend(vec![1u8; 4]);
+        keys
+    }
+
+    #[test]
+    fn starts_a_new_row_at_a_group_boundary_even_mid_row() {
+        let rows = visual_rows(&two_folder_keys(), 4);
+        assert_eq!(
+            rows,
+            vec![
+                vec![0, 1, 2, 3], // folder A, row0 (full)
+                vec![4],          // folder A, row1 (short - the bug this fixes)
+                vec![5, 6, 7, 8], // folder B, row0 (full)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_slice_produces_no_rows() {
+        let keys: [u8; 0] = [];
+        assert_eq!(visual_rows(&keys, 4), Vec::<Vec<usize>>::new());
+    }
+
+    #[test]
+    fn zero_columns_is_treated_as_one() {
+        let keys = [1, 1, 1];
+        assert_eq!(visual_rows(&keys, 0), vec![vec![0], vec![1], vec![2]]);
+    }
+}
+
+/// T087 rework (review 202 R1): `move_up`/`move_down` on the row model
+/// alone - same column in the neighbouring row, clamped to that row's
+/// last item if it is shorter, and no movement past the first/last row
+/// (handoff §10: clamped means the current item stays).
+mod move_vertically_tests {
+    use super::{move_down, move_up, visual_rows};
+
+    /// Review 202 R1's own worked example, as a row model directly
+    /// (not re-derived through `Gallery`): rows = `[[0,1,2,3], [4],
+    /// [5,6,7,8]]`.
+    fn rows() -> Vec<Vec<usize>> {
+        let mut keys = vec![0u8; 5];
+        keys.extend(vec![1u8; 4]);
+        visual_rows(&keys, 4)
+    }
+
+    #[test]
+    fn down_from_a_short_row_lands_on_the_same_column_in_the_next_row() {
+        // index 4 ("A5"): row1, col0 (the short row's only item).
+        assert_eq!(move_down(&rows(), 4), 5); // folder B's col0 ("B1")
+    }
+
+    #[test]
+    fn up_mirrors_down() {
+        assert_eq!(move_up(&rows(), 5), 4);
+    }
+
+    #[test]
+    fn down_clamps_to_a_shorter_next_row_last_item() {
+        // index 1 ("A2"): row0, col1. The next row (row1) has only one
+        // item, so col1 clamps to its last (and only) item.
+        assert_eq!(move_down(&rows(), 1), 4);
+    }
+
+    #[test]
+    fn up_on_the_first_row_does_nothing() {
+        assert_eq!(move_up(&rows(), 1), 1);
+    }
+
+    #[test]
+    fn down_on_the_last_row_does_nothing() {
+        assert_eq!(move_down(&rows(), 6), 6);
+    }
+
+    #[test]
+    fn an_index_not_in_any_row_is_left_unchanged() {
+        assert_eq!(move_up(&rows(), 99), 99);
+        assert_eq!(move_down(&rows(), 99), 99);
+    }
 }

@@ -260,6 +260,7 @@ dependencies = [
  "chrono",
  "disk-space",
  "iced",
+ "iced_test",
  "lucide-icons",
  "reqwest",
  "snora",

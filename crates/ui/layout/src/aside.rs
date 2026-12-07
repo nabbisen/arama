@@ -151,3 +151,6 @@ fn filesystem_root() -> PathBuf {
         PathBuf::from("C:\\")
     }
 }
+
+#[cfg(test)]
+mod tests;

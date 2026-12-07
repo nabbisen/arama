@@ -229,9 +229,13 @@ fn explorer_aside_open_has_stops() {
 /// in `with_app`'s closures), so `explorer_aside_closed_has_stops`'s
 /// count of 9 never exercises the one new stop this task adds
 /// (`Gallery::CURRENT_ITEM_ID`, wrapping whichever item is current - §10:
-/// never one stop per thumbnail). This fixture populates it with a
-/// single file so that stop is actually present and counted, rather
-/// than assumed by analogy with the empty case.
+/// never one stop per thumbnail).
+///
+/// T087 rework (review 202 R4): a single file cannot tell "one stop for
+/// the whole gallery" apart from "one stop per item" - both give the
+/// same count (10) with only one item to count. Thirty files across
+/// two folders would catch a regression to one control per thumbnail
+/// (31 stops instead of 10) that a one-file fixture cannot.
 #[test]
 fn explorer_gallery_populated_has_a_stop_at_the_current_item() {
     let stops = with_app("explorer-gallery-populated", |app| {
@@ -241,24 +245,50 @@ fn explorer_gallery_populated_has_a_stop_at_the_current_item() {
         // thing it is about (a populated gallery), not a second,
         // unrelated baseline to keep track of.
         app.header.set_similar_pairs_available(true);
-        let mut map = std::collections::BTreeMap::new();
-        let mut files = std::collections::BTreeMap::new();
-        files.insert("only.jpg".to_string(), "only-thumb.jpg".to_string());
-        map.insert(missing_test_path(), files);
-        app.gallery.set_dir_path_thumbnail_path_map(map);
+        app.gallery
+            .set_dir_path_thumbnail_path_map(thirty_files_across_two_folders());
     });
     // One more than the empty-gallery fixture's 9 (`explorer_aside_
-    // closed_has_stops`): the current item's own wrapper control.
-    assert_exact_stop_count("the explorer with one gallery item", &stops, 10);
-    assert_rail_is_first_three_stops("the explorer with one gallery item", &stops);
+    // closed_has_stops`): the current item's own wrapper control - the
+    // count 30 real files would land on if the gallery ever regressed
+    // to one control per thumbnail is called out explicitly in the
+    // assertion message below, so a future failure here says what it
+    // means rather than just "10 != 31".
+    assert_exact_stop_count("the explorer with a populated gallery", &stops, 10);
+    assert_rail_is_first_three_stops("the explorer with a populated gallery", &stops);
     assert!(
         stops.iter().any(|s| s.id.as_ref()
             == Some(&Id::from(
                 arama_ui_main::views::gallery::Gallery::CURRENT_ITEM_ID
             ))),
         "a populated gallery must have a stop at the current item's own wrapper control \
-         (CURRENT_ITEM_ID)"
+         (CURRENT_ITEM_ID), with exactly 30 files across two folders present - 10 stops \
+         total, not 31 (one per thumbnail, handoff §10's own prohibited shortcut)"
     );
+}
+
+/// T087 rework (review 202 R4): thirty files across two folders -
+/// shared by `explorer_gallery_populated_has_a_stop_at_the_current_item`
+/// above and `layout_matrix.rs`'s own `gallery_populated` state, so
+/// R1's per-folder-row layout is exercised wherever a populated gallery
+/// fixture is needed, not just in the gallery crate's own tests.
+pub(crate) fn thirty_files_across_two_folders()
+-> std::collections::BTreeMap<std::path::PathBuf, std::collections::BTreeMap<String, String>> {
+    let mut map = std::collections::BTreeMap::new();
+
+    let mut folder_a = std::collections::BTreeMap::new();
+    for i in 0..17 {
+        folder_a.insert(format!("a{i:02}.jpg"), format!("a{i:02}-thumb.jpg"));
+    }
+    map.insert(missing_test_path().join("a"), folder_a);
+
+    let mut folder_b = std::collections::BTreeMap::new();
+    for i in 0..13 {
+        folder_b.insert(format!("b{i:02}.jpg"), format!("b{i:02}-thumb.jpg"));
+    }
+    map.insert(missing_test_path().join("b"), folder_b);
+
+    map
 }
 
 #[test]

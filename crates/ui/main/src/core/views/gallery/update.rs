@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use iced::advanced::widget::operation::{self, Outcome, scrollable::AbsoluteOffset};
 use iced::advanced::widget::{Id, Operation};
 use iced::widget::operation::focus;
@@ -7,7 +9,7 @@ use crate::components::gallery::image_cell;
 
 use super::{
     Gallery, SPACING,
-    geometry::grid_geometry,
+    geometry::{grid_geometry, move_down, move_up, visual_rows},
     message::{Message, Move},
 };
 
@@ -53,6 +55,13 @@ impl Gallery {
     /// of the six directions, clamped at the ends (never wrapping -
     /// handoff §10), then asks the current item's control to take
     /// focus again and scrolls it into view.
+    ///
+    /// T087 rework (review 202 R1): ↑/↓ move through [`visual_rows`],
+    /// the same row model `view.rs`'s `columns_in_rows` draws from -
+    /// never a flat `± columns` over `entries`, which lands on the
+    /// wrong item whenever a folder's row is not full. ← and → stay a
+    /// flat move over `entries` (reading order across every folder,
+    /// unaffected by row boundaries - handoff §6.2).
     fn move_current(
         &mut self,
         mv: Move,
@@ -75,8 +84,15 @@ impl Gallery {
         let new_index = match mv {
             Move::Left => current_index.saturating_sub(1),
             Move::Right => (current_index + 1).min(last),
-            Move::Up => current_index.saturating_sub(geometry.columns),
-            Move::Down => (current_index + geometry.columns).min(last),
+            Move::Up | Move::Down => {
+                let dirs: Vec<&PathBuf> = entries.iter().map(|(dir, _, _)| *dir).collect();
+                let rows = visual_rows(&dirs, geometry.columns);
+                if mv == Move::Up {
+                    move_up(&rows, current_index)
+                } else {
+                    move_down(&rows, current_index)
+                }
+            }
             Move::Home => 0,
             Move::End => last,
         };

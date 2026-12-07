@@ -27,3 +27,12 @@ chrono                      = { workspace = true }
 disk-space                  = { workspace = true }
 reqwest                     = { workspace = true }
 tokio-stream                = { workspace = true }
+
+[dev-dependencies]
+# T087 rework (review 202 R1): the real-layout agreement test
+# (`gallery/view/tests.rs`) needs the actual laid-out tree, not a second
+# copy of `visual_rows`' own formula - the same technique
+# `app/Cargo.toml`'s own `iced_test` dev-dependency already uses
+# (`tab_stop_inventory.rs`). Same pinned version already in
+# `Cargo.lock` via `app`'s existing dev-dependency - no new package.
+iced_test                    = "0.14"

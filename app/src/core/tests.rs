@@ -1518,10 +1518,14 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
 
 #[path = "tests/cache_activity.rs"]
 mod cache_activity;
+#[path = "tests/collection_key_routing.rs"]
+mod collection_key_routing;
 #[path = "tests/confirm_rechecks_the_activity.rs"]
 mod confirm_rechecks_the_activity;
 #[path = "tests/deferred_indexing.rs"]
 mod deferred_indexing;
+#[path = "tests/dialog_focus_returns_on_close.rs"]
+mod dialog_focus_returns_on_close;
 #[path = "tests/enter_key_activation.rs"]
 mod enter_key_activation;
 #[path = "tests/focus_after_f6_cycle.rs"]

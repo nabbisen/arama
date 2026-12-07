@@ -144,6 +144,115 @@ fn select_current_sets_current_without_opening_anything() {
     assert_eq!(current_key(&gallery), Some("f4".to_string()));
 }
 
+/// T087 rework (review 202 R1): a 4-column gallery across **two**
+/// folders - folder A with 5 files (`a0`..`a4`: a short last row,
+/// `[a0,a1,a2,a3]` then `[a4]`) and folder B with 4 files (`b0`..`b3`:
+/// one full row) - review 202's own worked example.
+/// `(THUMBNAIL_SIZE + SPACING) * 4` exactly - 4 columns with no
+/// fractional slop.
+const AVAILABLE_WIDTH_FOR_FOUR_COLUMNS: f32 = 440.0;
+
+fn two_folder_gallery_with_a_short_last_row() -> Gallery {
+    let dir_a = PathBuf::from("/fixture/dirA");
+    let mut inner_a = BTreeMap::new();
+    for i in 0..5 {
+        inner_a.insert(format!("a{i}"), format!("a{i}-thumb"));
+    }
+    let dir_b = PathBuf::from("/fixture/dirB");
+    let mut inner_b = BTreeMap::new();
+    for i in 0..4 {
+        inner_b.insert(format!("b{i}"), format!("b{i}-thumb"));
+    }
+
+    let mut outer = BTreeMap::new();
+    outer.insert(dir_a, inner_a);
+    outer.insert(dir_b, inner_b);
+
+    let mut gallery = Gallery::new();
+    gallery.set_dir_path_thumbnail_path_map(outer);
+    gallery
+}
+
+fn mv4(gallery: &mut Gallery, mv: Move) {
+    let _ = gallery.update(Message::Move {
+        mv,
+        available_width: AVAILABLE_WIDTH_FOR_FOUR_COLUMNS,
+        thumbnail_size: THUMBNAIL_SIZE,
+    });
+}
+
+fn set_current(gallery: &mut Gallery, key: &str) {
+    let _ = gallery.update(Message::ImageCellMessage(
+        image_cell::message::Message::SelectCurrent(PathBuf::from(key)),
+    ));
+}
+
+/// Review 202 R1's own table, on the exact two-folder shape its worked
+/// example uses - a folder boundary falling mid-row is the one case a
+/// flat `± columns` move (the bug this rework fixes) gets wrong.
+///
+/// Row layout (4 columns): folder A: row0 = `[a0,a1,a2,a3]`, row1 =
+/// `[a4]` (a short last row); folder B: row0 = `[b0,b1,b2,b3]`.
+#[test]
+fn arrows_move_through_the_drawn_row_not_a_flat_index_across_folders() {
+    let cases: &[(&str, Move, &str)] = &[
+        // "Down | A5 (2nd row, col 1) | B4 (col 4) [bug] | B1 (col 1) [right]"
+        ("a4", Move::Down, "b0"),
+        // "Up | B1 | A2 (col 2) [bug] | A5 (col 1) [right]"
+        ("b0", Move::Up, "a4"),
+        // "Down | A2 | B1 [bug] | A5: the next row is shorter, so its
+        // last item [right]"
+        ("a1", Move::Down, "a4"),
+    ];
+    for &(from, mv, expected) in cases {
+        let mut gallery = two_folder_gallery_with_a_short_last_row();
+        set_current(&mut gallery, from);
+        mv4(&mut gallery, mv);
+        assert_eq!(
+            current_key(&gallery),
+            Some(expected.to_string()),
+            "{mv:?} from {from} should land on {expected}, by the row the view actually draws"
+        );
+    }
+}
+
+/// Handoff §10, review 202 R1: "clamped at the ends" means the current
+/// item stays - ↑ on the first row and ↓ on the last row must not jump
+/// sideways within their own row (the `saturating_sub`/`.min()`-over-a-
+/// flat-index bug this rework fixes).
+#[test]
+fn up_on_the_first_row_and_down_on_the_last_row_do_nothing() {
+    let mut gallery = two_folder_gallery_with_a_short_last_row();
+    set_current(&mut gallery, "a1"); // first row, not the first column
+    mv4(&mut gallery, Move::Up);
+    assert_eq!(
+        current_key(&gallery),
+        Some("a1".to_string()),
+        "Up on the first row must do nothing, not jump sideways within it"
+    );
+
+    let mut gallery = two_folder_gallery_with_a_short_last_row();
+    set_current(&mut gallery, "b2"); // last row, not the last column
+    mv4(&mut gallery, Move::Down);
+    assert_eq!(
+        current_key(&gallery),
+        Some("b2".to_string()),
+        "Down on the last row must do nothing, not jump sideways within it"
+    );
+}
+
+/// Handoff §6.2: ← and → stay a flat move in reading order, unaffected
+/// by a folder boundary - only ↑/↓ follow the drawn row.
+#[test]
+fn left_and_right_still_move_in_reading_order_across_a_folder_boundary() {
+    let mut gallery = two_folder_gallery_with_a_short_last_row();
+    set_current(&mut gallery, "a4");
+    mv4(&mut gallery, Move::Right);
+    assert_eq!(current_key(&gallery), Some("b0".to_string()));
+    mv4(&mut gallery, Move::Left);
+    assert_eq!(current_key(&gallery), Some("a4".to_string()));
+}
+
 #[test]
 fn activate_does_not_change_which_item_is_current() {
     let mut gallery = six_file_gallery();
@@ -156,5 +265,133 @@ fn activate_does_not_change_which_item_is_current() {
         Some("f1".to_string()),
         "Activate is handled at the app level (opens the dialog) - it must not itself \
          move or clear `current`"
+    );
+}
+
+// --- T087 rework (review 202 R3.3): "the current item survives a
+// change of collection... kept if still present, else falls back to
+// first, else none when empty" (handoff §6.2's own `reconcile_current`)
+// - each of the three ways the gallery's own collection changes: a new
+// map (`set_dir_path_thumbnail_path_map`), a filter
+// (`FilterChanged`/`FilterClear`), and a clear (`clear_filter` is the
+// gallery's own, but an empty new map is the map-change case's own
+// "gone when empty"). ---
+
+#[test]
+fn current_item_is_kept_across_a_new_map_when_it_still_exists() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    // A new map that still has "f3" in it, alongside different files.
+    let dir = PathBuf::from("/fixture/dir");
+    let mut inner = BTreeMap::new();
+    inner.insert("f3".to_string(), "f3-thumb".to_string());
+    inner.insert("g0".to_string(), "g0-thumb".to_string());
+    let mut outer = BTreeMap::new();
+    outer.insert(dir, inner);
+    gallery.set_dir_path_thumbnail_path_map(outer);
+
+    assert_eq!(
+        current_key(&gallery),
+        Some("f3".to_string()),
+        "the current item must be kept across a new map if it still exists in it"
+    );
+}
+
+#[test]
+fn current_item_falls_back_to_the_first_entry_when_a_new_map_drops_it() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    // A new map that does not have "f3" at all.
+    let dir = PathBuf::from("/fixture/dir");
+    let mut inner = BTreeMap::new();
+    inner.insert("g0".to_string(), "g0-thumb".to_string());
+    inner.insert("g1".to_string(), "g1-thumb".to_string());
+    let mut outer = BTreeMap::new();
+    outer.insert(dir, inner);
+    gallery.set_dir_path_thumbnail_path_map(outer);
+
+    assert_eq!(
+        current_key(&gallery),
+        Some("g0".to_string()),
+        "the current item must fall back to the new map's first entry when the old one \
+         is gone"
+    );
+}
+
+#[test]
+fn current_item_is_none_when_a_new_map_is_empty() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    gallery.set_dir_path_thumbnail_path_map(BTreeMap::new());
+
+    assert_eq!(
+        current_key(&gallery),
+        None,
+        "an empty gallery must have no current item at all"
+    );
+}
+
+#[test]
+fn current_item_is_kept_across_a_filter_when_it_still_matches() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    let _ = gallery.update(Message::FilterChanged("f3".to_string()));
+
+    assert_eq!(
+        current_key(&gallery),
+        Some("f3".to_string()),
+        "the current item must be kept across a filter if it still matches"
+    );
+}
+
+#[test]
+fn current_item_falls_back_to_the_first_match_when_a_filter_excludes_it() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    // "f0" matches every entry's filename ("f0".."f5" all start with
+    // "f") except it excludes "f3" specifically by requiring "f0"'s
+    // own digit - use a filter that keeps f0/f1 only, excluding f3.
+    let _ = gallery.update(Message::FilterChanged("f0".to_string()));
+
+    assert_eq!(
+        current_key(&gallery),
+        Some("f0".to_string()),
+        "the current item must fall back to the filter's first match when the old one \
+         is excluded"
+    );
+}
+
+#[test]
+fn current_item_is_none_when_a_filter_matches_nothing() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f3");
+
+    let _ = gallery.update(Message::FilterChanged("no-such-file".to_string()));
+
+    assert_eq!(
+        current_key(&gallery),
+        None,
+        "a filter that matches nothing must leave no current item"
+    );
+}
+
+#[test]
+fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() {
+    let mut gallery = six_file_gallery();
+    let _ = gallery.update(Message::FilterChanged("no-such-file".to_string()));
+    assert_eq!(current_key(&gallery), None);
+
+    let _ = gallery.update(Message::FilterClear);
+
+    assert_eq!(
+        current_key(&gallery),
+        Some("f0".to_string()),
+        "clearing the filter must reconcile `current` back to the first entry, since \
+         none was current while every entry was filtered out"
     );
 }

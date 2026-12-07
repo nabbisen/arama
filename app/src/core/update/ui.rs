@@ -80,15 +80,27 @@ impl App {
         refocus
     }
 
+    /// T087 rework (review 202 R2): if the context menu this closes was
+    /// opened by Shift+F10/Menu, focus returns to the gallery's current
+    /// item (RFC 054 §3.3) - the same pattern `handle_dialog_close`
+    /// already uses for dialogs. Without this, Escape on a
+    /// keyboard-opened menu left focus nowhere, which review 202 found
+    /// was consistent with (though not proven to be the whole story
+    /// behind) the walk's Down/Right/Shift+F10/Escape/Enter sequence
+    /// producing no visible effect.
     pub(super) fn handle_close_menus(&mut self) -> Task<Message> {
-        self.context_menu.state = ContextMenuState::None;
+        let restore_gallery_focus = self.context_menu.close();
         // T086 (RFC 054 §3.2): the media focus dialog's cache-lookup
         // `select` has no channel of its own - it closes through this one
         // engine-wide `on_close_menus` message, same as the context menu.
         if let Some(Dialog::MediaFocusDialog(dialog)) = &mut self.dialog {
             dialog.close_menus();
         }
-        Task::none()
+        if restore_gallery_focus {
+            operation::focus(arama_ui_main::views::gallery::Gallery::CURRENT_ITEM_ID)
+        } else {
+            Task::none()
+        }
     }
 
     pub(super) fn handle_toast_dismiss(&mut self, id: u64) -> Task<Message> {

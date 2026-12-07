@@ -1,12 +1,12 @@
 use arama_ui_layout::aside;
 use arama_ui_main::views::gallery::{self, Gallery};
 use arama_ui_widgets::dialog::{media_focus_dialog, similar_pairs_dialog};
-use iced::Rectangle;
 use iced::Task;
 use iced::advanced::widget::operation::{self as advanced_operation, Outcome};
 use iced::advanced::widget::{Id, Operation, operate};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use iced::{Rectangle, Vector};
 use snora::focus::Cycle;
 
 use super::super::{
@@ -153,6 +153,12 @@ fn find_focused_collection() -> impl Operation<RoutingResult> {
         focused: Option<FocusedCollection>,
         grid_width: Option<f32>,
         current_item_bounds: Option<Rectangle>,
+        // T087 rework (review 202 R2): the gallery's own scrollable
+        // reports its translation through `Operation::scrollable`,
+        // never through `Operation::focusable` - read here, in the
+        // same pass, so `current_item_bounds` can be turned into the
+        // item's real on-screen bounds without a second `Operation`.
+        gallery_scroll_translation: Vector,
     }
 
     impl Operation<RoutingResult> for Find {
@@ -163,6 +169,26 @@ fn find_focused_collection() -> impl Operation<RoutingResult> {
         fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
             if id.is_some_and(|id| *id == Id::from(Gallery::GRID_WIDTH_SENSOR_ID)) {
                 self.grid_width = Some(bounds.width);
+            }
+        }
+
+        // T087 rework (review 202 R2): called before `focusable` ever
+        // sees the gallery's current item - the item is a descendant
+        // of this same scrollable, and `iced_widget::scrollable::
+        // Scrollable::operate` always calls `operation.scrollable(..)`
+        // before recursing into its content (`iced_widget-0.14.2/src/
+        // scrollable.rs:536-548`) - so this translation is always
+        // known by the time `focusable` below runs.
+        fn scrollable(
+            &mut self,
+            id: Option<&Id>,
+            _bounds: Rectangle,
+            _content_bounds: Rectangle,
+            translation: Vector,
+            _state: &mut dyn advanced_operation::Scrollable,
+        ) {
+            if id.is_some_and(|id| *id == Id::from(Gallery::SCROLLABLE_ID)) {
+                self.gallery_scroll_translation = translation;
             }
         }
 
@@ -198,6 +224,7 @@ fn find_focused_collection() -> impl Operation<RoutingResult> {
                 focused: self.focused,
                 grid_width: self.grid_width,
                 current_item_bounds: self.current_item_bounds,
+                gallery_scroll_translation: self.gallery_scroll_translation,
             })
         }
     }
@@ -206,6 +233,7 @@ fn find_focused_collection() -> impl Operation<RoutingResult> {
         focused: None,
         grid_width: None,
         current_item_bounds: None,
+        gallery_scroll_translation: Vector::new(0.0, 0.0),
     }
 }
 
@@ -247,6 +275,13 @@ impl App {
     /// pressing this key while, say, a Settings control is focused must
     /// not reach across the app and open a menu over an unrelated
     /// screen.
+    ///
+    /// T087 rework (review 202 R2): `result.current_item_bounds` is the
+    /// item's **unscrolled** bounds - once the gallery is scrolled, the
+    /// menu must open at the item's real, on-screen position, which is
+    /// `current_item_bounds` minus `gallery_scroll_translation` (both
+    /// read in the same `Operation` pass - see `RoutingResult`'s own
+    /// doc comment).
     pub(super) fn handle_gallery_context_menu_key_routed(
         &mut self,
         result: RoutingResult,
@@ -260,15 +295,19 @@ impl App {
         let Some(path) = self.gallery.current_item_path() else {
             return Task::none();
         };
+        let translation = result.gallery_scroll_translation;
+        let on_screen_x = bounds.x - translation.x;
+        let on_screen_y = bounds.y - translation.y;
         // Anchored at the item's own bottom-left corner - inside the
         // item's own bounds, near where a pointer that had just
         // right-clicked it would be, rather than at the window origin
         // (`ContextMenu`'s `point` is an absolute top-left offset - see
         // `context_menu/view.rs`'s own `space().height(point.y)`/
         // `space().width(point.x)`).
-        self.context_menu
-            .update_point(iced::Point::new(bounds.x, bounds.y + bounds.height));
-        self.context_menu.state = arama_ui_widgets::context_menu::ContextMenuState::ImageCell(path);
+        self.context_menu.open_via_keyboard(
+            path,
+            iced::Point::new(on_screen_x, on_screen_y + bounds.height),
+        );
         Task::none()
     }
 

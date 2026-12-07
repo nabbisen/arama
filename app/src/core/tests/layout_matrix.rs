@@ -542,15 +542,21 @@ fn gallery_empty() {
 /// text-scale combination, had this matrix's own properties (RFC 053
 /// §2.3) covered that one directly; see this file's own module doc
 /// comment for what they do and do not see.
+/// T087 rework (review 202 R4): the same two-folder, thirty-file
+/// fixture `tab_stop_inventory.rs`'s own populated-gallery test uses
+/// (`thirty_files_across_two_folders`), not a single file - so R1's
+/// per-folder-row layout (a folder's own heading, and a short last row
+/// when one folder's count is not a multiple of the column count) is
+/// exercised across every locale/theme/window-size/text-scale
+/// combination this matrix covers, not only in the gallery crate's own
+/// narrower tests.
 #[test]
 fn gallery_populated() {
     run_matrix("gallery_populated", |app, _combo| {
         app.setup.finished = true;
-        let mut map = std::collections::BTreeMap::new();
-        let mut files = std::collections::BTreeMap::new();
-        files.insert("only.jpg".to_string(), "only-thumb.jpg".to_string());
-        map.insert(missing_test_path(), files);
-        app.gallery.set_dir_path_thumbnail_path_map(map);
+        app.gallery.set_dir_path_thumbnail_path_map(
+            super::tab_stop_inventory::thirty_files_across_two_folders(),
+        );
     });
 }
 

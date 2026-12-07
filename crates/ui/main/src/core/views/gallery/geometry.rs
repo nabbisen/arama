@@ -6,6 +6,15 @@
 //! change"): cells at the slider's own size, and the leftover space at
 //! the end of each row. A later task (RFC 055, T097) may change this
 //! function's body; it must not grow a second caller of its own math.
+//!
+//! T087 rework (review 202 R1): `grid_geometry` alone is not enough -
+//! the gallery draws **one grid per folder**, a new row starting at
+//! each folder heading, not one flat grid across every folder. This
+//! module also owns [`visual_rows`] (the one function that turns the
+//! column count and the entries' own folders into that row layout) and
+//! [`move_up`]/[`move_down`] (the one place that moves through it) -
+//! so the view and the arrow keys share one row model exactly as they
+//! already share one column count.
 
 /// The grid's layout, for a given available width, thumbnail size and
 /// gap: how many columns fit, and how wide each cell is drawn.
@@ -42,6 +51,81 @@ pub fn grid_geometry(available_width: f32, thumbnail_size: u16, gap: u16) -> Gri
     GridGeometry {
         columns,
         cell_width: thumbnail_size,
+    }
+}
+
+/// T087 rework (review 202 R1): the grid's **visual rows**, exactly as
+/// `view.rs`'s `columns_in_rows` draws them - the gallery is **one grid
+/// per folder**, under the folder's own heading, not one flat grid
+/// across every folder. A new row starts both every `columns` entries
+/// *and* whenever `group_key` (the entry's folder) changes from the
+/// previous entry, so a folder's last row, even when it is not full,
+/// never continues into the next folder's first row.
+///
+/// `group_keys` is one key per entry, in the exact order
+/// `Gallery::visible_entries()` returns them (folder by folder, each
+/// folder's own files in map order) - typically each entry's own `dir`.
+/// Each returned row is a list of **indices into that same slice**, so
+/// `rows[r][c]` names the entry drawn at row `r`, column `c`.
+///
+/// This is the **one** function that decides where a row boundary
+/// falls. `view.rs`'s `columns_in_rows` draws from it, and
+/// `update.rs`'s `move_current` (through [`move_up`] / [`move_down`])
+/// moves through it - never a second chunking of the entries anywhere
+/// (handoff §10).
+pub(crate) fn visual_rows<K: PartialEq>(group_keys: &[K], columns: usize) -> Vec<Vec<usize>> {
+    let columns = columns.max(1);
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    let mut index = 0;
+    while index < group_keys.len() {
+        let group_key = &group_keys[index];
+        let mut row = Vec::new();
+        while index < group_keys.len() && &group_keys[index] == group_key && row.len() < columns {
+            row.push(index);
+            index += 1;
+        }
+        rows.push(row);
+    }
+    rows
+}
+
+/// Finds `index`'s own row and column within `rows` (as built by
+/// [`visual_rows`]). `None` only if `index` is not in `rows` at all,
+/// which should not happen for a `current_index` drawn from the same
+/// entries `rows` was built from.
+fn locate(rows: &[Vec<usize>], index: usize) -> Option<(usize, usize)> {
+    rows.iter().enumerate().find_map(|(row_i, row)| {
+        row.iter()
+            .position(|&i| i == index)
+            .map(|col_i| (row_i, col_i))
+    })
+}
+
+/// T087 rework (review 202 R1): ↑ within the row model `rows` - the
+/// same column in the previous row, or that row's last item if it is
+/// shorter (a folder's short last row). **The first row does nothing**
+/// (handoff §10: "clamped... never wrapping" - the current item stays,
+/// it does not jump sideways within its own row, which is the bug this
+/// rework fixes).
+pub(crate) fn move_up(rows: &[Vec<usize>], current_index: usize) -> usize {
+    match locate(rows, current_index) {
+        Some((row_i, col_i)) if row_i > 0 => {
+            let previous_row = &rows[row_i - 1];
+            previous_row[col_i.min(previous_row.len() - 1)]
+        }
+        _ => current_index,
+    }
+}
+
+/// T087 rework (review 202 R1): ↓ within the row model `rows` - the
+/// mirror of [`move_up`]. **The last row does nothing.**
+pub(crate) fn move_down(rows: &[Vec<usize>], current_index: usize) -> usize {
+    match locate(rows, current_index) {
+        Some((row_i, col_i)) if row_i + 1 < rows.len() => {
+            let next_row = &rows[row_i + 1];
+            next_row[col_i.min(next_row.len() - 1)]
+        }
+        _ => current_index,
     }
 }
 

@@ -4,6 +4,14 @@
 # "Start every real-UI session with the project's shared session script
 # (isolation, window or viewport size, capture, teardown)."
 #
+# Review 202 R5: never run this script itself (or any task script that
+# sources it) under `scripts/guarded-run.sh`. The guard's heat-throttling
+# pauses a running command with `SIGSTOP`; a key physically held down
+# (or mid-repeat) when that happens stays down for as long as the pause
+# lasts in this nested session, since nothing is left running to deliver
+# its release. Only builds and test runs go through the guard - a GUI
+# session never does.
+#
 # It does not drive the app: clicks, AT-SPI actions and key sequences stay
 # in each task's own script, which sources this one. This script only
 # answers "is it safe to start", "where does the app run, isolated from
@@ -411,6 +419,26 @@ gui_session_start() {
     cat >"$nested_config" <<'EOF'
 window-rule {
     open-fullscreen true
+}
+
+// Review 202 R5: this config set no repeat delay/rate, so the nested
+// niri announced Wayland's own compositor defaults to its one client
+// (arama) - the client, not the compositor, is what repeats a held
+// key under Wayland. Under load (a build running, CPU busy), a key's
+// release event can arrive late enough that the default repeat timer
+// fires first, and arama sees the same key several times over for one
+// physical press (this is what produced a typed 15-character marker
+// as 11-12x each character, reproducibly). `repeat-rate 0` disables
+// repeat entirely, per the Wayland protocol's own meaning for that
+// value - never run `gui-session.sh` itself under `scripts/guarded-
+// run.sh` even so: a SIGSTOP while a key is physically down would
+// hold that key down in this nested session for as long as the pause
+// lasts. Only builds/tests go through the guard; GUI sessions never
+// do.
+input {
+    keyboard {
+        repeat-rate 0
+    }
 }
 EOF
 
@@ -1000,7 +1028,17 @@ gui_session_decoy_start() {
     gui_session__install_exit_trap
 
     local nested_config="$GUI_SESSION_DECOY_DIR/niri-nested.kdl"
-    : >"$nested_config"
+    # Review 202 R5: the same `repeat-rate 0` the real session's config
+    # gets above, and for the same reason - this decoy session is a
+    # real nested niri too, so it inherits the same Wayland client-side
+    # key-repeat default otherwise.
+    cat >"$nested_config" <<'EOF'
+input {
+    keyboard {
+        repeat-rate 0
+    }
+}
+EOF
     local nested_log="$GUI_SESSION_DECOY_DIR/niri-nested.log"
     (
         cd "$GUI_SESSION_DECOY_DIR"
