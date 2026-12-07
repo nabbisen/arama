@@ -2,13 +2,14 @@
 > 0.68, under [RFC 055](../proposed/055-page-layout.md) §3.5 and §7 (owner,
 > 2026-12-07: *"Accepted."*).
 >
-> **Retargeted to snora 0.69 by the architect, 2026-12-07,** the day 0.69.0 was
-> released. 0.69 fixes the one defect T087 could not fix in arama: after Enter
-> on the Settings rail item, focus was dropped (review 202, R8). **Proposed to
-> the owner: move this task into 0.44.0, before its release candidate,**
-> because 0.44.0's subject is the keyboard, and on snora 0.65 the focus ring
-> cannot be seen on most of arama's buttons. **Awaiting the owner's decision;**
-> the banner will say when to start.
+> **Retargeted to snora 0.69 and RE-AUTHORIZED by the project owner,
+> 2026-12-08** (*"T101 is accepted."*). 0.69 fixes the one defect T087 could
+> not fix in arama: after Enter on the Settings rail item, focus was dropped
+> (review 202, R8). **This task is now part of 0.44.0, before its release
+> candidate,** because 0.44.0's subject is the keyboard, and on snora 0.65 the
+> focus ring cannot be seen on most of arama's buttons.
+>
+> **When to start:** now, from current `main` (T087 is merged).
 >
 > One task at a time. **T095 starts after this one**, so that the side bar's
 > captures move once, here, and not again during the layout work.
