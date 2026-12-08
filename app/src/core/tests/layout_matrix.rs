@@ -606,11 +606,22 @@ fn confirm_dialog() {
     });
 }
 
+/// T101 (snora 0.69 §6.7, handoff §6.7): three toasts, not one - at the
+/// 760 x 520 minimum, with the toast now 360 px wide (was 340, 0.67 §2),
+/// this is enough to need more height than the window has for every one
+/// at full size. 0.69 §1 ("A stack that does not fit") shows the newest
+/// that fit whole and holds the rest back, rather than squeezing an
+/// older one to nothing (0.69's own fix) - this matrix case's existing
+/// assertions (`assert_property_1`) already fail a real toast label
+/// starved to zero area, which is exactly the shape a squeezed toast
+/// used to take.
 #[test]
 fn toast_over_gallery() {
     run_matrix("toast_over_gallery", |app, _combo| {
         app.setup.finished = true;
+        app.push_error_toast("Could not save", "Disk is full");
         app.push_warning_toast("Indexed with warnings", "3 files skipped");
+        app.push_success_toast("Indexing complete", "128 files indexed");
     });
 }
 

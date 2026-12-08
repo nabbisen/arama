@@ -234,11 +234,22 @@ fn text_scale_round_trips_through_settings_json_without_rescaling_live() {
 /// Isolated from every other focusable target on the explorer screen
 /// (a header dropdown and the aside/filter area, confirmed by a
 /// one-off diagnostic run to measure far wider and sit further right)
-/// by `x + width` staying within the rail's own strip - snora's
-/// `RAIL_WIDTH` is 64 logical px (`snora-widgets-0.57.0/src/
-/// sidebar.rs`, not public, so not referenced directly); 70 gives a
-/// small margin without being so loose it could catch an unrelated
-/// widget.
+/// by `x` alone staying within the rail's own strip - not `x + width`
+/// (T101, snora 0.69): since 0.68's "control floor" change
+/// (`snora-widgets-0.69.0/src/sidebar.rs`'s own module doc and
+/// `labelled_rail`'s doc comment - "the item is `max(48, name + 2 x
+/// label_gap)` wide"), a `Beneath`-labelled rail item's width grows
+/// with its own label's text width plus an inset, so the three items
+/// here are no longer close to the same width (observed directly:
+/// 65.3/50.0/63.3 logical px for Explorer/Cache/Settings - the
+/// `x + width <= 70.0` filter this test used through 0.65 caught only
+/// Cache, the shortest label, once two of the three grew past it).
+/// Every rail item still starts at the same small `x` near the rail's
+/// own left edge regardless of width, so filtering on `x` alone keeps
+/// isolating exactly the three rail items from the header dropdown and
+/// aside/filter area (next closest focusable target starts at
+/// `x = 81.3`, confirmed in this test's own failure output) without
+/// depending on a width this task found is no longer fixed.
 #[test]
 fn side_bar_items_are_focusable_and_clear_wcag_2_5_5_targets() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
@@ -260,7 +271,7 @@ fn side_bar_items_are_focusable_and_clear_wcag_2_5_5_targets() {
     let side_bar_items: Vec<iced::Rectangle> = found
         .iter()
         .map(|t| t.bounds())
-        .filter(|b| b.x + b.width <= 70.0)
+        .filter(|b| b.x < 70.0)
         .collect();
 
     assert_eq!(
@@ -1534,6 +1545,8 @@ mod focus_after_f6_cycle;
 mod focus_after_setup_tab;
 #[path = "tests/focus_continuity_after_activation.rs"]
 mod focus_continuity_after_activation;
+#[path = "tests/gallery_current_item_scroll.rs"]
+mod gallery_current_item_scroll;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]

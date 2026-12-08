@@ -1,24 +1,32 @@
-//! T086 §6.7: the focus ring's own measured contrast, per control style
-//! and preset - against the fill inside the control it draws around,
-//! and against the page outside it.
+//! T086 §6.7, rewritten by T101 (snora 0.69): the focus ring's own
+//! measured contrast, per preset, against every surface arama puts a
+//! focusable control on.
 //!
-//! **Ring vs page is a hard `assert!` (>= 3:1):** this is the property
-//! arama itself relies on - the ring must read against whatever page
-//! background a control sits on, and nothing arama's own style
-//! functions do affects that pairing.
+//! **Both assertions below are hard (`assert!`), on every preset - no
+//! "reported only" left in this file.** Until snora 0.68, a ring drawn
+//! flush with its control had two neighbours: the page outside it and
+//! the control's own fill inside it, and no one colour could clear 3:1
+//! against both - measured here, on 0.65, at exactly 1.00:1 for a
+//! focused `primary` button in Light (review 192/T085 F1; review 196/
+//! T086's own rework; this file's own prior revision, deleted below,
+//! asserted nothing about it and only reported it). 0.68 fixed this by
+//! giving the ring a band of the surface between itself and its control
+//! (`FocusTokens::ring_offset >= ring_width + 2`, the 0.68 guide §1) -
+//! with the band, the ring has exactly one neighbour, the surface, which
+//! is what its colour is chosen against. The two tests below assert that
+//! the band is actually kept, and that the ring clears 3:1 against every
+//! surface arama puts a control on - the page, and the dialog card
+//! (`Settings, media focus, Confirm` per handoff T101 §6.3, though as of
+//! this task `NavPage::Settings` is a page, not a dialog: see
+//! `SURFACES`'s own doc below).
 //!
-//! **Ring vs fill stays reported only (`eprintln!`), never asserted.**
-//! Review 192 (T085 F1) and review 196 (T086's own rework) both measured
-//! a focused filled `primary` control in Light at exactly 1.00:1 ring-vs-
-//! fill - the ring's own colour (`tokens().focus.ring_color`) and the
-//! style's own fill are the same colour, so a focused filled button
-//! reads as the same button, 2px larger, rather than a visibly
-//! outlined one. The ring's colour is snora's own
-//! (`FocusTokens::ring_color`), untouched by any style function this
-//! task edited - this task's own §10 prohibits overriding it - so a
-//! hard assertion here would fail on every run for a defect arama
-//! cannot fix from its own side, or have to skip the exact cases §6.7
-//! asks this test to report.
+//! `focus_ring_contrast_against_each_control_styles_own_fill_reported`
+//! (this file's prior revision) is deleted: with the band, the ring
+//! never touches a control's own fill, so ring-versus-fill no longer
+//! measures anything a user sees. Its last output, run against 0.65
+//! (before this task moved `Cargo.lock` to 0.69), is kept in the review
+//! package's evidence (`evidence/6.3-ring-vs-fill-deleted-test-0.65-output.txt`),
+//! not reproduced here.
 use super::THEME_TEST_LOCK;
 use crate::*;
 use snora::design::contrast::contrast_ratio;
@@ -27,29 +35,42 @@ fn as_design_color(c: iced::Color) -> snora::design::Color {
     snora::design::Color::rgba(c.r, c.g, c.b, c.a)
 }
 
-type ButtonStyleFn = fn(&iced::Theme, button::Status) -> button::Style;
-
-/// Every style measured here paints a real fill in its `Active` state
-/// (confirmed by running this test: `ghost` is not transparent against
-/// the page, contrary to its name) - `None` is kept as a possibility
-/// only for a future style that genuinely paints nothing, not expected
-/// among the four used by this task's own conversions.
-fn active_fill(style: ButtonStyleFn, theme: &iced::Theme) -> Option<snora::design::Color> {
-    style(theme, button::Status::Active)
-        .background
-        .map(|bg| match bg {
-            iced::Background::Color(c) => as_design_color(c),
-            iced::Background::Gradient(_) => {
-                // No style this task converts paints a gradient fill;
-                // if one ever did, this reports it as unmeasured rather
-                // than silently comparing against the wrong colour.
-                snora::design::Color::rgba(0.0, 0.0, 0.0, 0.0)
-            }
-        })
+/// A surface arama puts a focusable control on, and where its colour is
+/// read from - the same place the real UI reads it, named so a reader
+/// does not have to trust this file's own arithmetic.
+struct Surface {
+    name: &'static str,
+    color: fn(&iced::Theme, &snora::design::Tokens) -> snora::design::Color,
 }
 
+/// Only two surfaces, not three: `NavPage::Settings` is a page now
+/// (`app/src/core/view.rs:180`'s `container(..).padding(20)` carries no
+/// `.style()` override), not a `SnoraDialog` - it sits on `page` below,
+/// already covered there. Only `MediaFocusDialog` and `Confirm` route
+/// through `layout.dialog(SnoraDialog::new(elem))`
+/// (`app/src/core/view.rs:242`) and so sit on `dialog card`.
+const SURFACES: [Surface; 2] = [
+    Surface {
+        name: "page",
+        color: |theme, _tokens| as_design_color(theme.extended_palette().background.base.color),
+    },
+    Surface {
+        name: "dialog card (MediaFocusDialog, Confirm)",
+        // The same field snora's own dialog reads for the card's fill:
+        // `snora_style::container::card_raised`
+        // (snora-style-0.69.0/src/container.rs:95,
+        // `background: Some(to_iced_color(tokens.palette.surface_raised)...)`),
+        // called by `dialog_card_style`
+        // (snora-0.69.0/src/design/render.rs:256-267), which is what
+        // `render_dialog`'s `Some(card)` branch
+        // (snora-0.69.0/src/overlay/dialog.rs) styles the card
+        // `container` with.
+        color: |_theme, tokens| tokens.palette.surface_raised,
+    },
+];
+
 #[test]
-fn focus_ring_meets_wcag_1_4_11_against_the_page_every_preset() {
+fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
     let _guard = THEME_TEST_LOCK.lock().unwrap();
 
     for preset in ThemePreset::all() {
@@ -57,73 +78,58 @@ fn focus_ring_meets_wcag_1_4_11_against_the_page_every_preset() {
         let theme = iced_theme();
         let t = tokens();
         let ring = t.focus.ring_color;
-        let page = as_design_color(theme.extended_palette().background.base.color);
-        let ring_vs_page = contrast_ratio(ring, page);
 
-        eprintln!(
-            "=== T086 ring contrast, {preset:?}: ring vs page = {ring_vs_page:.2}:1 (WCAG 1.4.11 floor 3.0) ==="
-        );
+        for surface in &SURFACES {
+            let surface_color = (surface.color)(&theme, &t);
+            let ring_vs_surface = contrast_ratio(ring, surface_color);
 
-        assert!(
-            ring_vs_page >= 3.0,
-            "{preset:?}: the focus ring contrasts {ring_vs_page:.2}:1 against the \
-             page background, below WCAG 1.4.11's 3:1 floor for non-text UI \
-             components - this is arama's own page background, so this one is \
-             arama's to fix"
-        );
-    }
-
-    set_theme(ThemePreset::default());
-}
-
-#[test]
-fn focus_ring_contrast_against_each_control_styles_own_fill_reported() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
-
-    let styles: [(&str, ButtonStyleFn); 4] = [
-        ("primary", primary),
-        ("secondary", secondary),
-        ("danger", danger),
-        ("ghost", ghost),
-    ];
-
-    let mut under_floor: Vec<String> = Vec::new();
-
-    for preset in ThemePreset::all() {
-        set_theme(*preset);
-        let theme = iced_theme();
-        let t = tokens();
-        let ring = t.focus.ring_color;
-
-        for (name, style) in styles {
-            let Some(fill) = active_fill(style, &theme) else {
-                eprintln!(
-                    "  {preset:?} {name}: no fill of its own (ring is only ever against the page)"
-                );
-                continue;
-            };
-            let ring_vs_fill = contrast_ratio(ring, fill);
             eprintln!(
-                "=== T086 ring contrast, {preset:?} {name}: ring vs its own fill = {ring_vs_fill:.2}:1 ==="
+                "=== T101 ring contrast, {preset:?} / {}: ring vs surface = {ring_vs_surface:.2}:1 \
+                 (WCAG 1.4.11 floor 3.0) ===",
+                surface.name
             );
-            if ring_vs_fill < 3.0 {
-                under_floor.push(format!(
-                    "{preset:?} {name} ring-vs-fill = {ring_vs_fill:.2}:1"
-                ));
-            }
+
+            assert!(
+                ring_vs_surface >= 3.0,
+                "{preset:?}: the focus ring contrasts {ring_vs_surface:.2}:1 against the \
+                 {} surface, below WCAG 1.4.11's 3:1 floor for non-text UI components - \
+                 a surface that fails this is a finding, not something to re-baseline \
+                 away (handoff T101 §10)",
+                surface.name
+            );
         }
     }
 
     set_theme(ThemePreset::default());
+}
 
-    eprintln!(
-        "=== T086: {} pair(s) under WCAG 1.4.11's 3:1 floor against their own fill: {:?} ===",
-        under_floor.len(),
-        under_floor
-    );
-    // Per §6.7/§10: report under-floor pairs, don't assert them away.
-    // The ring's own colour (`tokens().focus.ring_color`, read above)
-    // is snora's, untouched by any style function this task edited -
-    // so every pair reported here, if any, is snora's to fix, not
-    // arama's.
+#[test]
+fn focus_ring_keeps_its_band_from_every_control_every_preset() {
+    let _guard = THEME_TEST_LOCK.lock().unwrap();
+
+    for preset in ThemePreset::all() {
+        set_theme(*preset);
+        let t = tokens();
+
+        eprintln!(
+            "=== T101 ring band, {preset:?}: ring_offset={:.1}, ring_width={:.1} ===",
+            t.focus.ring_offset, t.focus.ring_width
+        );
+
+        assert!(
+            t.focus.ring_offset >= t.focus.ring_width + 2.0,
+            "{preset:?}: ring_offset {:.1} must be at least ring_width {:.1} + 2.0 - this is \
+             the property 0.68 relies on to give the ring exactly one neighbour, the \
+             surface (`FocusTokens::ring_offset`'s own doc, \
+             snora-design-0.69.0/src/focus.rs:39-52). A ring without this band touches \
+             the control's own fill, which is what made a focused `primary` button read \
+             as the same button, 2px larger, on 0.65 (1.00:1, this file's own module doc) - \
+             not a property arama's own style functions control (handoff T101 §5, §10): \
+             this asserts snora's own token, not arama's.",
+            t.focus.ring_offset,
+            t.focus.ring_width
+        );
+    }
+
+    set_theme(ThemePreset::default());
 }

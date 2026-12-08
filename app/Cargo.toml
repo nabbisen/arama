@@ -48,16 +48,29 @@ iced_test                   = "0.14"
 # the same comparison), so this adds a usage edge, not a new package.
 png                         = "0.18"
 # Review 198 (T093 rework, H1): `snora::keyboard::focus_zone`/`traverse`
-# (F6/Tab) each wrap exactly one call to `snora_interaction::zone_focus`/
+# (F6/Tab) each wrap one call to `snora_interaction::zone_focus`/
 # `sequential_focus` in an opaque `iced::Task` (confirmed by reading
-# `snora-0.65.0/src/keyboard.rs:124-131,251-254`) - a `Task` that
+# `snora-0.69.0/src/keyboard.rs:153-159,301-316`) - a `Task` that
 # `iced_test::Simulator` has no way to run in-process (see
 # `tests.rs`'s own note above `tier_2_f6_moves_focus_zone_through_real_app_update`'s
 # removal). Calling the same two `pub fn`s directly against a real
 # `UserInterface` built from `App::view()` - the exact technique
 # `tab_stop_inventory.rs`/`enter_key_activation.rs` already use for
-# `Operation`s - runs the real, pinned (`=0.65.0` already in
+# `Operation`s - runs the real, pinned (`=0.69.0` already in
 # `Cargo.lock` via `snora`'s own dependency) focus-moving code without
 # needing an executor at all. Test-only: nothing in `arama`'s own
 # production code names this crate.
-snora-interaction            = "0.65"
+#
+# T101 (snora 0.69): the Task each now wraps also chains a redraw action
+# (0.69's guide §3; `then_redraw` in `keyboard.rs`), so that focus moved by
+# a task with no message in front of it is still drawn, ringed and
+# scrolled into view (RFC-147). This test technique calls `zone_focus`/
+# `sequential_focus` as a plain `Operation`, bypassing the `Task`
+# entirely (as it already did on 0.65), so the added redraw action does
+# not change what these tests exercise.
+#
+# Moves with `snora` in lockstep, at the same version, from
+# `[workspace.dependencies]` - the two are never let drift apart; two
+# copies in `Cargo.lock` would make the focus tests drive one version's
+# logic over the other's widgets (handoff T101 §6.1).
+snora-interaction            = { workspace = true }

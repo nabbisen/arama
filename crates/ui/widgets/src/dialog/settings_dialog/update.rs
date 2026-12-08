@@ -1,5 +1,4 @@
 use iced::Task;
-use iced::widget::operation;
 
 use crate::dialog::settings_dialog::tab::general_settings;
 
@@ -37,20 +36,22 @@ impl SettingsDialog {
                 if matches!(tab, super::Tab::FileSystem) {
                     self.file_system_settings.refresh();
                 }
-                // T087 (RFC 054 §3.3, handoff §6.7): refocus the tab
-                // button that was just pressed - every tab now has a
-                // stable id (`Tab::button_id`), so this is the control
-                // that opened the panel below it, restored the same way
-                // every other T086 refocus already is. Without this,
-                // Enter/Space on a tab button leaves nothing focused
-                // (the regression `focus_continuity_after_activation.rs`
-                // proves headlessly, failing before this change).
-                let refocus = tab
-                    .button_id()
-                    .map(operation::focus)
-                    .unwrap_or_else(Task::none);
+                // T101 (snora 0.69 §6.8): this used to restore focus to
+                // the tab button by hand after the press replaced the
+                // panel below it (T087, RFC 054 §3.3, handoff §6.7),
+                // because snora 0.65 dropped focus whenever a press
+                // changed the page's total count of focus targets - the
+                // four tabs' panels differ in that count. `view.rs` now
+                // declares each tab button `.keeps_focus(id)` (0.66
+                // §2), so snora itself keeps focus on the pressed tab
+                // button "whatever the page gained or lost" (0.69
+                // guide §6); a restore here would be dead code behind
+                // nothing (handoff §10). Still proven by
+                // `focus_continuity_after_activation.rs`'s
+                // `focus_after_the_rail_navigates_to_settings_then_one_tab`,
+                // unchanged in what it asserts.
                 self.tab = tab;
-                let tab_task = if check_ffmpeg {
+                if check_ffmpeg {
                     let refresh = self
                         .ai_settings
                         .update(super::tab::ai_settings::message::Message::RefreshCapabilities)
@@ -65,8 +66,7 @@ impl SettingsDialog {
                     Task::batch([refresh, ffmpeg])
                 } else {
                     Task::none()
-                };
-                Task::batch([refocus, tab_task])
+                }
             }
             Message::GeneralSettingsTabMessage(message) => {
                 let task = self

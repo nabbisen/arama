@@ -5158,13 +5158,12 @@ dependencies = [
 
 [[package]]
 name = "snora"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84fe42c3bdd734cc0489c41598ba1380aa52de9b5f6c8e471306b5796144e557"
+checksum = "9e37d48460eef3b65a8be9506488644b0165deecfab76a6f9d03e2788fa4ebf5"
 dependencies = [
  "iced",
  "iced_runtime",
- "lucide-icons",
  "snora-core",
  "snora-design",
  "snora-interaction",
@@ -5174,34 +5173,35 @@ dependencies = [
 
 [[package]]
 name = "snora-core"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53ef6e7134309a16a9ed147a1775dadd16c40335ccb8d9451a468694ac40cfa9"
+checksum = "50576e558879d85e5567c12e3082b1065816431b889c82ee9b6922dadb36527a"
 dependencies = [
  "lucide-icons",
 ]
 
 [[package]]
 name = "snora-design"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57538c73d076a57b275b2b0d4d1be22d2bcf4f8f4faf81d808eaff54c5c1012b"
+checksum = "a8bade6d2000bb5ee1dfdc5a31a7f25d29ba92d310019674964336c82a770750"
 
 [[package]]
 name = "snora-interaction"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d08b5fc5f2a35e7b7eb683c1382f63a79d0ecca59add1812ee9cb77adf500cd6"
+checksum = "02836ebe896de86d1f0e784e94125cc1ed977efdebcf972940fb57bf51b425f8"
 dependencies = [
  "iced",
  "iced_core",
+ "iced_graphics",
 ]
 
 [[package]]
 name = "snora-style"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ddb9cc6584a6a12d312f5cfe01ff6f1542636509c98ab061301245db24b295a"
+checksum = "9f2fdfee60e7cc2027fb8d1975d5a8fb48894c293f7f4862d3cf31d864ded2fd"
 dependencies = [
  "iced",
  "snora-design",
@@ -5209,9 +5209,9 @@ dependencies = [
 
 [[package]]
 name = "snora-widgets"
-version = "0.65.0"
+version = "0.69.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3b7d46bdbee15016da01e76cc07dd498c39c7c955ad032ea7da326eac4c81bc"
+checksum = "eea32bf86db9575ce7af1578ae2c6eda86cf720325bfccda78d1974c14dc91f2"
 dependencies = [
  "iced",
  "lucide-icons",

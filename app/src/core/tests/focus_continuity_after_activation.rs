@@ -62,6 +62,25 @@
 //! run `operation::focus` with that same id in the real app - is not
 //! provable headlessly; it is what the real-window walk (RFC 054 §6,
 //! this package's evidence) checks instead.
+//!
+//! **T101 (snora 0.69): the expectation below changed because snora
+//! fixed the behaviour, not because arama's tree shape changed.** The
+//! 0.68 → 0.69 guide §6: *"A tab or side bar item keeps focus after it
+//! switches the view … whatever the page gained or lost. Before, if the
+//! new view had another number of controls, nothing was focused."* That
+//! is RFC-120's count-matching restore, read literally above - 0.69
+//! replaces it for exactly this case. `rail_focus_restoration_depends_
+//! on_the_whole_layers_total_focus_count_matching` is renamed
+//! `focus_stays_on_the_rail_item_after_it_navigates_to_any_page` and no
+//! longer branches on whether the before/after counts match - on 0.69
+//! both land `found == Some(rail_stop)`. `focus_after_the_rail_
+//! navigates_to_settings_then_one_tab` keeps its name (it still
+//! describes exactly this scenario) but now asserts focus is kept right
+//! after `NavTo(Settings)`, and that one Tab reaches the first Settings
+//! tab button (stop 3, General) - not that focus is lost and Tab falls
+//! back to stop 0. Both were run unmodified against 0.69 first, to
+//! confirm they actually fail with the old (0.65-era) expectations
+//! before being rewritten - see the review package's evidence.
 
 use super::*;
 use iced::keyboard::{Key, key::Named};
@@ -340,8 +359,23 @@ fn apply_focus_then_find(
 /// position-based restore in arama's code applies exactly because this
 /// is already how position-based restoration is implemented, one layer
 /// down, and it is not arama's to patch).
+///
+/// **T101 (snora 0.69): renamed, and no longer branches on the
+/// coincidence.** Run unmodified against 0.69 first (review package
+/// evidence) to confirm it still failed with the 0.65-era expectation
+/// below (`found == None` for Settings) - it did, because focus is now
+/// kept (`Some(2)`) even though the before/after counts still differ
+/// (Explorer=8, Settings=15, observed directly). The 0.68 → 0.69 guide
+/// §6 - *"A tab or side bar item keeps focus after it switches the view
+/// … whatever the page gained or lost. Before, if the new view had
+/// another number of controls, nothing was focused."* - is exactly
+/// RFC-120's count-matching restore, described above, being replaced.
+/// Both cases (Cache's coincidental match and Settings' real mismatch)
+/// now land on the same outcome, so the per-case branch above is gone:
+/// this asserts only `found == Some(rail_stop)`, regardless of whether
+/// the counts match.
 #[test]
-fn rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching() {
+fn focus_stays_on_the_rail_item_after_it_navigates_to_any_page() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -355,10 +389,6 @@ fn rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching
         label: &'static str,
         rail_stop: usize,
         page: NavPage,
-        /// `Some(true)`: counts must match and focus must be restored
-        /// (Cache's coincidence). `Some(false)`: counts must differ and
-        /// focus must be lost (Settings' real bug).
-        counts_should_match: bool,
     }
 
     let cases = [
@@ -366,13 +396,11 @@ fn rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching
             label: "Cache",
             rail_stop: 1,
             page: NavPage::Cache,
-            counts_should_match: true,
         },
         Case {
             label: "Settings",
             rail_stop: 2,
             page: NavPage::Settings,
-            counts_should_match: false,
         },
     ];
 
@@ -416,41 +444,24 @@ fn rail_focus_restoration_depends_on_the_whole_layers_total_focus_count_matching
 
         eprintln!(
             "=== [{}] total focus targets: Explorer={before_total}, {:?}={after_total}, \
-             focus found={found:?} ===",
+             focus found={found:?} (T101: the counts no longer have to match for focus \
+             to be kept) ===",
             case.label, case.page
         );
 
-        if case.counts_should_match {
-            assert_eq!(
-                before_total, after_total,
-                "[{}] this case is only supposed to work *because* the total is \
-                 unchanged - if it now differs, the coincidence broke and this \
-                 assertion, not the one below, is what should be revisited",
-                case.label
-            );
-            assert_eq!(
-                found,
-                Some(case.rail_stop),
-                "[{}] with the total unchanged, `Inert::resolve` must restore focus to \
-                 the rail item's own position (`inert.rs:648-650`) - found {found:?}",
-                case.label
-            );
-        } else {
-            assert_ne!(
-                before_total, after_total,
-                "[{}] this case demonstrates the bug *because* the total changes - if \
-                 it now matches, re-check whether the bug still reproduces at all",
-                case.label
-            );
-            assert_eq!(
-                found, None,
-                "[{}] with the total changed and no `Group` marker around the rail to \
-                 narrow the comparison, `Inert::resolve`'s own documented fallback \
-                 (`inert.rs:352-353`, \"if the counts do not add up... nothing is \
-                 focused\") applies - found {found:?} instead of None",
-                case.label
-            );
-        }
+        assert_eq!(
+            found,
+            Some(case.rail_stop),
+            "[{}] T101 (snora 0.69 guide §6): \"A tab or side bar item keeps focus after \
+             it switches the view … whatever the page gained or lost.\" This replaces \
+             0.65's RFC-120 count-matching restore for exactly this case - focus must be \
+             kept on the rail item that was pressed, whether or not the before/after \
+             total (Explorer={before_total} vs {:?}={after_total}) matches. Found \
+             {found:?} instead of Some({}).",
+            case.label,
+            case.page,
+            case.rail_stop
+        );
     }
 
     unsafe {
@@ -546,22 +557,31 @@ fn drive_to_completion(
 
 /// T087 rework (review 202 round 2, R8): the real-window symptom (one
 /// Tab after Enter on the Settings rail item lands back on Explorer,
-/// stop 0) reproduced headlessly end to end: focus is genuinely lost
-/// right after `NavTo(Settings)` (confirmed `None`, not merely
-/// invisible - see `rail_focus_restoration_depends_on_the_whole_
-/// layers_total_focus_count_matching` above for *why*, traced into
+/// stop 0) reproduced headlessly end to end on 0.65: focus was
+/// genuinely lost right after `NavTo(Settings)` (confirmed `None`, not
+/// merely invisible - see `focus_stays_on_the_rail_item_after_it_
+/// navigates_to_any_page` above for *why*, traced into
 /// `snora-interaction-0.65.0/src/inert.rs`'s RFC-120 removal-tracking),
 /// and with nothing focused and nothing marked, `snora_interaction::
-/// sequence::target` (`sequence.rs:120-133`) resolves a forward Tab to
-/// stop 0 - exactly what the real window showed. Mirrors `focus_stays_
-/// on_the_rail_item_after_it_navigates` above, but for the Settings
-/// rail item (stop 2, the rail's *last* item, unlike Cache's stop 1),
-/// and goes one step further: after checking whether focus stayed on
-/// the rail item right after `NavTo(Settings)`, it drives one real Tab
+/// sequence::target` (`sequence.rs:120-133`) resolved a forward Tab to
+/// stop 0 - exactly what the real window showed. Goes one step further
+/// than the test above: after checking whether focus stayed on the
+/// rail item right after `NavTo(Settings)`, it drives one real Tab
 /// (`sequential_focus`, via `drive_to_completion` above - the same
 /// technique `focus_after_setup_tab.rs` already uses, for the same
 /// reason: `app.update`'s returned `Task` cannot be run by this
 /// harness) and reads where focus lands.
+///
+/// **T101 (snora 0.69): both assertions below now expect the opposite
+/// of 0.65's behaviour, because snora fixed it, not because arama's
+/// tree shape changed.** Run unmodified against 0.69 first (review
+/// package evidence) to confirm it still failed with the 0.65-era
+/// expectations below - it did: `focus_right_after_nav` came back
+/// `Some(2)` where the old assertion required `None`. The 0.68 → 0.69
+/// guide §6's unconditional "keeps focus … whatever the page gained or
+/// lost" means focus now stays on the rail's Settings item right after
+/// the navigation, so the next Tab reaches the first Settings tab
+/// button (stop 3, General) instead of falling back to stop 0.
 #[test]
 fn focus_after_the_rail_navigates_to_settings_then_one_tab() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
@@ -607,7 +627,7 @@ fn focus_after_the_rail_navigates_to_settings_then_one_tab() {
     let focus_right_after_nav = current_focus_index(&renderer, &mut raw);
     eprintln!(
         "=== focus right after NavTo(Settings), before any Tab -> {focus_right_after_nav:?} \
-         (rail stop {RAIL_SETTINGS_ITEM} if kept, None if lost) ==="
+         (expected Some({RAIL_SETTINGS_ITEM}) on 0.69 - kept, not lost) ==="
     );
 
     let op = snora_interaction::sequential_focus::<()>(true);
@@ -616,29 +636,29 @@ fn focus_after_the_rail_navigates_to_settings_then_one_tab() {
     let focus_after_one_tab = current_focus_index(&renderer, &mut raw);
     eprintln!(
         "=== focus after one Tab following NavTo(Settings) -> {focus_after_one_tab:?} \
-         (expected Some({}), the first Settings tab button, if focus had stayed on the \
-         rail item) ===",
+         (expected Some({}), the first Settings tab button) ===",
         RAIL_SETTINGS_ITEM + 1
     );
 
     assert_eq!(
-        focus_right_after_nav, None,
-        "T087 rework (review 202 round 2, R8): focus is genuinely lost (not merely \
-         invisible) right after NavTo(Settings) replaces the Explorer body with the \
-         Settings page - found {focus_right_after_nav:?} instead of None. This is \
-         `snora-interaction`'s own `Inert::resolve` (RFC-120), not arama's tree shape - \
-         see this file's own `rail_focus_restoration_depends_on_...` test. If this \
-         assertion now fails because snora changed something, update it (and this \
-         test's own doc comment) to match."
+        focus_right_after_nav,
+        Some(RAIL_SETTINGS_ITEM),
+        "T101 (snora 0.69 guide §6): focus must now be KEPT on the rail's Settings item \
+         right after NavTo(Settings) replaces the Explorer body - snora's own RFC-120 \
+         count-matching restore (0.65's behaviour, this test's own prior expectation) is \
+         replaced by 0.69's unconditional \"keeps focus … whatever the page gained or \
+         lost\". Found {focus_right_after_nav:?} instead of Some({RAIL_SETTINGS_ITEM}). If \
+         this now fails, snora changed something again; update this test and its doc \
+         comment to match, per handoff T101 §6.8."
     );
     assert_eq!(
         focus_after_one_tab,
-        Some(0),
-        "T087 rework (review 202 round 2, R8): with focus genuinely lost and nothing \
-         marked (Enter, not a click, does not mark a sequential-focus starting point - \
-         `snora-interaction-0.65.0/src/sequence.rs`'s own `target()`), the next Tab must \
-         land at stop 0 (Explorer) - exactly the real-window walk's own symptom. Found \
-         {focus_after_one_tab:?} instead."
+        Some(RAIL_SETTINGS_ITEM + 1),
+        "with focus kept on the rail's Settings item, the next Tab must reach the first \
+         Settings tab button (stop {}, General) - the real-window walk's own acceptance \
+         criterion (handoff T101 §9: \"Enter on each rail item, then Tab, reaches that \
+         page's first control\"). Found {focus_after_one_tab:?} instead.",
+        RAIL_SETTINGS_ITEM + 1
     );
 
     unsafe {

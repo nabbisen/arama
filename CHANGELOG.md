@@ -29,6 +29,13 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   act on whatever F6 or Tab last reached.
 - **Visual refinements** from the snora design system (0.57 → 0.65): colour
   corrections to several interface states.
+- **The snora design system moves from 0.65 to 0.69.** The focus ring can now
+  be seen on a focused button and on the active side-bar item - before, a
+  focused filled button's ring read as the same colour as its own fill, and
+  the active side-bar item's ring read as white against the page. The side
+  bar's names now keep room between their own ink and the active highlight's
+  edge. A toast now shows its kind (error, warning, success) by a mark, not
+  only by colour.
 - **Stop now also stops ffmpeg reading a video, at once.** If arama is already
   analysing that video, the analysis finishes first. Either way the video is
   not marked as failed, and it is indexed again next time. A video that hangs
@@ -57,6 +64,11 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 - **Pressing Enter or Space on a Settings tab button no longer drops
   focus afterward.** The tab button that was just selected keeps focus,
   the same as every other control that opens something.
+- **Pressing Enter on a side-bar item (Explorer, Cache or Settings) no
+  longer drops focus afterward, whichever page it opens.** Tab from it
+  now reaches that page's first control, every time - before, it only
+  worked when the new page happened to have the same number of focusable
+  controls as the one it replaced.
 - **The setup screen, the file-system settings and the footer no longer query
   the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while

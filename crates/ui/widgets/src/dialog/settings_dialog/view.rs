@@ -27,10 +27,15 @@ impl SettingsDialog {
             let mut menu = snora::design::control(&tokens, text(x.label()))
                 .style(arama_theme::primary)
                 .on_press(Message::TabSelect(x.to_owned()));
-            // T100 (RFC 054 §3.3, handoff §6.6): a stable id only on the
-            // one tab button anything outside this dialog refocuses to.
+            // T101 (snora 0.69 §6.8; 0.66 §2's `keeps_focus(id)`): each
+            // tab button names itself as the control a press on it must
+            // not drop focus from, replacing `.id(id)` (which
+            // `keeps_focus` already sets, per `Control::keeps_focus`'s
+            // own doc) plus `update.rs`'s former `operation::focus`
+            // restore. `update.rs`'s `TabSelect` arm no longer restores
+            // focus by hand - see its own comment.
             if let Some(id) = x.button_id() {
-                menu = menu.id(id);
+                menu = menu.keeps_focus(id);
             }
             acc.push(menu)
         });
