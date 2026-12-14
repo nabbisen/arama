@@ -1,9 +1,8 @@
-> **AWAITING THE PROJECT OWNER'S AUTHORIZATION.** Written by the architect,
-> 2026-12-15, after snora 0.72.0 was released (its letter:
+> **AUTHORIZED by the project owner, 2026-12-15** (*"Yes on both.
+> Authorized."*), **§6.5 included**: arama's text-size setting goes through
+> snora's `with_text_scale`. Written by the architect after snora 0.72.0 was
+> released (its letter:
 > `.git-exclude/upstream/snora/receive/0.72.0/snora-0.72.0-to-app-teams-release-news.md`).
-> The owner's *"Proceed on the T102."* asked for this handoff; the banner will
-> say when it is authorized. **§6.5 is a decision for the owner**, named
-> separately so it can be authorized or struck on its own.
 >
 > **When to start:** first task of 0.45.0, after 0.44.0 is tagged (T101, then
 > the 0.44.0 release candidate). Start from current `main`. One task at a
@@ -30,7 +29,7 @@ code:
   stays where the reader put it.
 - **The text-size setting also grows targets, icons and the focus ring**
   (0.71), through snora's own `Tokens::with_text_scale`. Today arama scales
-  the type alone (§6.5, the owner's decision).
+  the type alone (§6.5, authorized by the owner).
 
 0.71's behaviour changes and 0.72's are checked against arama. Nothing in 0.72
 is adopted (§5).
@@ -113,7 +112,7 @@ is adopted (§5).
 - A control's id, made once from its row's key, where §6.4 finds a warning
   on a control arama builds.
 - `crates/theme/src/lib.rs`, and `env/src/config/settings.rs` if `factor`
-  becomes unused (§6.5, if authorized).
+  becomes unused (§6.5).
 - Tests under the existing `tests.rs` and `tests/` files; `CHANGELOG.md`.
 
 ## 5. Explicit non-change scope
@@ -198,7 +197,7 @@ is adopted (§5).
      - focus is still on `CURRENT_ITEM_ID`;
      - the current key is unchanged.
    - **Real window:** the same, with one capture before and one after.
-5. **The text-size setting through snora (the owner's decision).** In
+5. **The text-size setting through snora (authorized by the owner, 2026-12-15).** In
    `arama_theme::tokens()`, replace `scale_typography(..)` with
    `tokens_for_preset(..).with_text_scale(step)`:
    - `TextScale::Default` → `Percent100`;
@@ -227,8 +226,6 @@ is adopted (§5).
      - a focused gallery thumbnail at the grid's edge (the inset from
        T101's R7 follows `ring_offset`, so it grows with the ring);
      - a toast.
-   - **If the owner strikes §6.5:** leave the text-size code as it is, and
-     say so in the package.
 6. **0.71's behaviour changes, checked.**
    - `similarity_slider_left_arrow.rs` passes unchanged.
    - **Add a test:** the slider at its minimum, Left arrow, publishes no
@@ -246,7 +243,7 @@ is adopted (§5).
      test, what it asserted, and why, before changing it.**
 8. **The headless checks.** Run the layout matrix and the Tab-stop
    inventory on `main` and on your commit. **List every result that
-   changed, and why.** No blanket re-baseline. With §6.5 authorized, the
+   changed, and why.** No blanket re-baseline. With §6.5, the
    matrix's Large and Larger rows are expected to change; anything at
    Default needs its own reason.
 9. **The book's corrections.** Go through the "Re-check" rows of the three
@@ -259,7 +256,7 @@ is adopted (§5).
     - a toast now waits while you are on it, as before, kept by snora;
     - focus stays on the item you chose while the gallery fills during
       indexing;
-    - with §6.5, larger text sizes also make buttons, icons and the focus
+    - larger text sizes also make buttons, icons and the focus
       ring larger.
 
     Plain words, as the existing entries are.
@@ -309,7 +306,7 @@ is adopted (§5).
   arrive before it, headless and in a real window. Every snora warning on
   arama's own controls is answered with an id from the row's key, or
   reported.
-- **Text size (if authorized):** each step's type is unchanged; targets,
+- **Text size:** each step's type is unchanged; targets,
   icons and the ring grow; the ring keeps its band at every step. Every
   matrix change has its reason.
 - **0.71's changes:** each is confirmed or tested (§6.6, §6.7).
