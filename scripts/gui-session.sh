@@ -531,8 +531,18 @@ for w in json.load(sys.stdin):
     outer_width="$(python3 -c "print(round($width / $scale))")"
     outer_height="$(python3 -c "print(round($height / $scale))")"
 
-    niri msg action focus-window --id "$outer_window_id" >/dev/null
-    niri msg action set-column-width -- "$outer_width" >/dev/null
+    # Review 203 R1: `set-column-width` (niri 26.04) has no `--id` - it acts
+    # on whatever column is *focused* when it runs, and on a crowded
+    # workspace (20+ tiled windows elsewhere) focus can move between this
+    # call and the one before it, so the resize does not reliably land on
+    # this window. A tiled window's size is the scrolling layout's to
+    # decide; a floating one is sized by id, which is what every command
+    # here now uses. `move-window-to-floating --id` is safe to call every
+    # time (unlike `toggle-window-floating`, which would re-tile a window
+    # already floating from a previous session's leftover state). Never
+    # act on "the focused" window or column from here on.
+    niri msg action move-window-to-floating --id "$outer_window_id" >/dev/null
+    niri msg action set-window-width --id "$outer_window_id" -- "$outer_width" >/dev/null
     niri msg action set-window-height --id "$outer_window_id" -- "$outer_height" >/dev/null
     sleep 0.3
 

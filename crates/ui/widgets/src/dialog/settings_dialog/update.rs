@@ -46,10 +46,17 @@ impl SettingsDialog {
                 // §2), so snora itself keeps focus on the pressed tab
                 // button "whatever the page gained or lost" (0.69
                 // guide §6); a restore here would be dead code behind
-                // nothing (handoff §10). Still proven by
+                // nothing (handoff §10). Proven by
                 // `focus_continuity_after_activation.rs`'s
+                // `focus_stays_on_the_settings_tab_button_after_it_is_selected`
+                // (review 203 R3: rewritten to read focus after the next
+                // frame with nothing applied by hand, so it actually
+                // tests `keeps_focus`, not just that the id is
+                // reachable) - not
                 // `focus_after_the_rail_navigates_to_settings_then_one_tab`,
-                // unchanged in what it asserts.
+                // which is a rail test and proves a different claim
+                // (that the rail item itself, not a Settings tab button,
+                // keeps focus).
                 self.tab = tab;
                 if check_ffmpeg {
                     let refresh = self

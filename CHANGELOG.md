@@ -35,7 +35,8 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   the active side-bar item's ring read as white against the page. The side
   bar's names now keep room between their own ink and the active highlight's
   edge. A toast now shows its kind (error, warning, success) by a mark, not
-  only by colour.
+  only by colour. When there are more toasts than the window can hold, the
+  newest ones that fully fit are shown, and the rest wait.
 - **Stop now also stops ffmpeg reading a video, at once.** If arama is already
   analysing that video, the analysis finishes first. Either way the video is
   not marked as failed, and it is indexed again next time. A video that hangs
@@ -69,6 +70,10 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   now reaches that page's first control, every time - before, it only
   worked when the new page happened to have the same number of focusable
   controls as the one it replaced.
+- **Focus moved with the keyboard is now scrolled into view on every page,
+  not only the thumbnail grid.** Before, Tab could move focus to a control
+  outside a scrolled area - on Settings in a small window, for example - and
+  leave it off screen, unseen.
 - **The setup screen, the file-system settings and the footer no longer query
   the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while

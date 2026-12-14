@@ -81,13 +81,33 @@
 //! back to stop 0. Both were run unmodified against 0.69 first, to
 //! confirm they actually fail with the old (0.65-era) expectations
 //! before being rewritten - see the review package's evidence.
+//!
+//! **Review 203 R3: `focus_stays_on_the_settings_tab_button_after_it_is_
+//! selected` rewritten again.** Its first T101 pass kept calling
+//! `operation::focusable::focus(AI_TAB_BUTTON_ID)` on the carried-forward
+//! frame itself (via `apply_focus_then_find`, described above) and then
+//! checking that focus landed there - which only proves the id exists
+//! and is reachable by that operation, and would pass even if
+//! `.keeps_focus(id)` (this task's own fix, replacing the deleted
+//! `operation::focus(tab.button_id())` restore `Task`) did nothing at
+//! all, since the test was doing the restoring itself, not observing
+//! whether the widget tree did. Rewritten the way the rail tests above
+//! actually work: press Enter, apply the resulting messages, build the
+//! next frame from the carried cache, and read focus with **nothing
+//! applied afterward** - `apply_focus_then_find` is no longer called by
+//! anything in this file and is deleted, along with the now-unused
+//! `focusable::focus`/`operation::black_box` imports it alone used.
+//! Proven to actually test something, not merely to exist: swapping
+//! `.keeps_focus(id)` back to `.id(id)` in `settings_dialog/view.rs`
+//! made the rewritten test fail (review package evidence), then
+//! restoring it made it pass again.
 
 use super::*;
 use iced::keyboard::{Key, key::Named};
 use iced_test::core::Rectangle;
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::Id;
-use iced_test::core::widget::operation::{self, Focusable, Operation, Outcome, focusable};
+use iced_test::core::widget::operation::{Focusable, Operation, Outcome};
 use iced_test::core::{Font, Size};
 use iced_test::runtime::{UserInterface, user_interface};
 use iced_test::simulator::{press_key, release_key};
@@ -266,33 +286,6 @@ fn focus_index_after_next_frame(
     let element = app.view();
     let mut raw = UserInterface::build(element, size, cache, &mut renderer);
     redraw(&mut renderer, &mut raw);
-    current_focus_index(&renderer, &mut raw)
-}
-
-/// Builds the *next* frame's `UserInterface` from `cache`, same as
-/// `focus_index_after_next_frame`, but first applies `target` as focus
-/// directly via `operation::focusable::focus` (the same technique
-/// `enter_key_activation.rs` uses) rather than trusting a `Task` this
-/// harness cannot run - see this file's own module doc comment for why
-/// the Settings-tab case needs this and the rail case does not.
-fn apply_focus_then_find(
-    app: &App,
-    mut renderer: Renderer,
-    cache: user_interface::Cache,
-    target: Id,
-) -> Option<usize> {
-    let size = Size::new(1280.0, 720.0);
-    let element = app.view();
-    let mut raw = UserInterface::build(element, size, cache, &mut renderer);
-    redraw(&mut renderer, &mut raw);
-
-    let mut focus_op = focusable::focus::<Message>(target);
-    raw.operate(
-        &renderer,
-        &mut operation::black_box::<Message, _>(&mut focus_op),
-    );
-    redraw(&mut renderer, &mut raw);
-
     current_focus_index(&renderer, &mut raw)
 }
 
@@ -675,6 +668,23 @@ fn focus_after_the_rail_navigates_to_settings_then_one_tab() {
 /// (rail 0-2, then `Tab::all()`'s order - General=3, Ai=4, FileSystem=5,
 /// About=6 - `settings_general_tab_has_stops` establishes 15 stops
 /// total with the rail first).
+///
+/// **Review 203 R3: rewritten to observe `keeps_focus`, not to restore
+/// focus itself.** The previous version called
+/// `operation::focusable::focus(AI_TAB_BUTTON_ID)` on the carried-forward
+/// frame and then checked focus landed there - proving only that the id
+/// exists, which would hold even if `settings_dialog/view.rs`'s
+/// `.keeps_focus(id)` did nothing at all. This version presses Enter,
+/// applies the resulting `TabSelect(Ai)` message, builds the *next*
+/// frame from the carried cache (exactly `focus_stays_on_the_rail_item_
+/// after_it_navigates`'s own pattern above), and reads focus with
+/// nothing applied afterward - if `keeps_focus` is doing nothing, this
+/// must fail. It then drives one more Tab (the same
+/// `drive_to_completion`/`sequential_focus` technique
+/// `focus_after_the_rail_navigates_to_settings_then_one_tab` uses above)
+/// and confirms it reaches File system (stop 5) - T087's R11 real-window
+/// result (review 202), now held by `keeps_focus` rather than the
+/// deleted `operation::focus(tab.button_id())` restore.
 #[test]
 fn focus_stays_on_the_settings_tab_button_after_it_is_selected() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
@@ -691,7 +701,8 @@ fn focus_stays_on_the_settings_tab_button_after_it_is_selected() {
     app.nav_page = NavPage::Settings;
 
     const AI_TAB_BUTTON: usize = 4;
-    let (messages, renderer, cache) = tap_enter_at(&app, AI_TAB_BUTTON);
+    const FILE_SYSTEM_TAB_BUTTON: usize = AI_TAB_BUTTON + 1;
+    let (messages, mut renderer, cache) = tap_enter_at(&app, AI_TAB_BUTTON);
     eprintln!("=== Enter on Settings stop {AI_TAB_BUTTON} -> {messages:?} ===");
     assert!(
         messages.iter().any(|m| matches!(
@@ -708,25 +719,45 @@ fn focus_stays_on_the_settings_tab_button_after_it_is_selected() {
         let _ = app.update(message);
     }
 
-    // `app.update`'s own returned `Task` (the one that actually carries
-    // `operation::focus(Tab::AI_TAB_BUTTON_ID)`) was just discarded above,
-    // same as every other message in this loop - this harness cannot run
-    // it. What is checked here instead: trusting iced's runtime to run
-    // that `Task` in the real app, does focusing that same id land on
-    // the stop this test expects, once the Ai tab's own content has
-    // replaced General's below the tab row? See this file's own module
-    // doc comment.
-    let target = Id::from(arama_ui_widgets::dialog::settings_dialog::Tab::AI_TAB_BUTTON_ID);
-    let found = apply_focus_then_find(&app, renderer, cache, target.clone());
+    // Build the next frame from the carried-forward cache and read focus
+    // with NOTHING applied by hand - unlike the previous version of this
+    // test, nothing here re-focuses `AI_TAB_BUTTON_ID` itself. If
+    // `.keeps_focus(id)` (`settings_dialog/view.rs`) is not doing its
+    // job, `found` comes back `None` or wrong, not `Some(AI_TAB_BUTTON)`.
+    let size = Size::new(1280.0, 720.0);
+    let element = app.view();
+    let mut raw = UserInterface::build(element, size, cache, &mut renderer);
+    redraw(&mut renderer, &mut raw);
+
+    let found = current_focus_index(&renderer, &mut raw);
     eprintln!(
-        "=== focusing {target:?} after TabSelect(Ai) -> {found:?} (expected Some({AI_TAB_BUTTON})) ==="
+        "=== focus after TabSelect(Ai), nothing applied -> {found:?} (expected \
+         Some({AI_TAB_BUTTON})) ==="
     );
     assert_eq!(
         found,
         Some(AI_TAB_BUTTON),
-        "RFC 054 §3.3: Tab::AI_TAB_BUTTON_ID must still exist and still be at stop \
-         {AI_TAB_BUTTON} once the Ai tab's own content has replaced General's below it - \
-         found {found:?} instead of Some({AI_TAB_BUTTON})"
+        "T101 (0.66 §2 keeps_focus; review 203 R3): the Ai tab button must keep focus on \
+         its own, once its own content has replaced General's below the tab row, with \
+         nothing applied after the carried-forward frame is rebuilt. Found {found:?} \
+         instead of Some({AI_TAB_BUTTON})."
+    );
+
+    let op = snora_interaction::sequential_focus::<()>(true);
+    drive_to_completion(&renderer, &mut raw, op);
+
+    let found_after_tab = current_focus_index(&renderer, &mut raw);
+    eprintln!(
+        "=== focus after one Tab following TabSelect(Ai) -> {found_after_tab:?} (expected \
+         Some({FILE_SYSTEM_TAB_BUTTON}), File system) ==="
+    );
+    assert_eq!(
+        found_after_tab,
+        Some(FILE_SYSTEM_TAB_BUTTON),
+        "with focus kept on the Ai tab button, the next Tab must reach the File system \
+         tab button (stop {FILE_SYSTEM_TAB_BUTTON}) - T087's R11 real-window result \
+         (review 202: Enter on AI, then Tab, reaches File system), now held by \
+         `keeps_focus` instead of the deleted restore. Found {found_after_tab:?} instead."
     );
 
     unsafe {

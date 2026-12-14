@@ -203,8 +203,44 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
     // reads real bounds before anything has been drawn.
     redraw(&mut renderer, &mut raw);
 
-    // The same technique `focus_continuity_after_activation.rs`'s
-    // `apply_focus_then_find` uses: `app.update`'s own returned `Task`
+    // Review 203 R4: prove there is something to scroll, before
+    // focusing anything - a test that only checks the end state would
+    // pass even if nothing ever moved (e.g. if the last item already
+    // started inside the viewport). Probe once right here, before the
+    // focus op below.
+    let mut before = ViewportProbe::default();
+    raw.operate(&renderer, &mut before);
+    let before_viewport = before
+        .viewport
+        .expect("the gallery's own scrollable (SCROLLABLE_ID) must be in the tree");
+    let before_item = before.item.expect(
+        "the current item's own control (CURRENT_ITEM_ID) must be in the tree, focused or not",
+    );
+    let before_item_on_screen_y = before_item.y - before.translation.y;
+    eprintln!(
+        "=== T101 R4 gallery scroll, BEFORE focusing: viewport={before_viewport:?}, \
+         item={before_item:?}, translation={:?}, item_on_screen_y={before_item_on_screen_y} ===",
+        before.translation
+    );
+    assert_eq!(
+        before.translation,
+        Vector::new(0.0, 0.0),
+        "before anything is focused, the gallery's scrollable must not already be scrolled \
+         - translation={:?} instead of zero; this test's own premise (there is something \
+         to scroll) needs an unscrolled starting point",
+        before.translation
+    );
+    assert!(
+        before_item_on_screen_y + before_item.height > before_viewport.y + before_viewport.height,
+        "before anything is focused, the last item (about to be focused) must be OUTSIDE \
+         the viewport - otherwise there would be nothing to prove was scrolled. item \
+         bottom={}, viewport bottom={}",
+        before_item_on_screen_y + before_item.height,
+        before_viewport.y + before_viewport.height
+    );
+
+    // The same technique `focus_continuity_after_activation.rs` uses
+    // elsewhere in this directory: `app.update`'s own returned `Task`
     // (`focus(Gallery::CURRENT_ITEM_ID)`) cannot be run by this harness,
     // so the `Operation` it carries is applied directly - this is what
     // actually moves focus "without the pointer", the case 0.69's guide
@@ -226,6 +262,17 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
         .expect("the gallery's own scrollable (SCROLLABLE_ID) must be in the tree");
     let item = probe.item.expect(
         "the current item's own control (CURRENT_ITEM_ID) must be in the tree, focused or not",
+    );
+
+    // Review 203 R4: prove the viewport actually moved, not just that
+    // the item ended up inside it (which could pass even with zero
+    // scrolling, if the item had started inside already - ruled out
+    // above, but assert the mechanism too).
+    assert!(
+        probe.translation.y > 0.0,
+        "focusing the current item must actually scroll the viewport - translation.y={} is \
+         not greater than zero, so nothing here proves a scroll happened",
+        probe.translation.y
     );
 
     // `Operation::focusable`'s own `bounds` is reported in the
@@ -265,6 +312,38 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
          mechanism (0.69 guide §3) must be doing this instead. viewport={viewport:?}, \
          item={item:?}, translation={:?}, item_on_screen_y={item_on_screen_y}",
         probe.translation
+    );
+
+    // Review 203 R4: measure the ring, not just the item. The ring is
+    // drawn *outside* the item's own layout box (`FocusTokens::
+    // ring_offset`'s own doc, `snora-design-0.69.0/src/focus.rs`: "how
+    // far out the ring's outer edge is from the control's edge" -
+    // already `ring_width + FOCUS_GAP` folded in, confirmed against the
+    // registry source, not assumed). Read live from the current tokens
+    // (the default/Light preset, which this test's window uses), not a
+    // hard-coded constant.
+    let focus = arama_theme::tokens().focus;
+    let ring_reach = focus.ring_offset;
+    let slack_below_item = (viewport.y + viewport.height) - (item_on_screen_y + item.height);
+    eprintln!(
+        "=== T101 R4 ring-cutoff check: ring_width={:.1}, ring_offset={:.1} (Light preset, \
+         read from arama_theme::tokens(), not assumed). Per snora-design-0.69.0's own doc \
+         (focus.rs, presets.rs), the ring's outer edge sits at ring_offset alone from the \
+         control (ring_width + FOCUS_GAP already folded in) - so the ring's real reach here \
+         is {ring_reach:.1}px, NOT ring_offset + ring_width ({:.1}px) as review 203 R4's text \
+         names it; flagging that mismatch against the source rather than silently picking \
+         one. slack between the item's on-screen bottom edge and the viewport's bottom edge \
+         after the scroll = {slack_below_item:.2}px (the test above tolerates the item itself \
+         up to {EPSILON}px past the viewport). At the real {ring_reach:.1}px reach: the \
+         ring's lower edge is {} the viewport. ===",
+        focus.ring_width,
+        focus.ring_offset,
+        focus.ring_offset + focus.ring_width,
+        if slack_below_item < ring_reach {
+            "CUT OFF beyond"
+        } else {
+            "within"
+        }
     );
 
     unsafe {
