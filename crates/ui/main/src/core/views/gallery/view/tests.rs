@@ -88,11 +88,14 @@ fn two_folder_gallery() -> Gallery {
 /// (transparent - returns its inner node verbatim, no `Node` of its
 /// own: `iced_widget-0.14.2/src/mouse_area.rs`'s `layout`) -> the
 /// `scrollable` -> the centering `container` (`.center_x(Fill)
-/// .center_y(Fill)`) -> the `GRID_WIDTH_SENSOR_ID` `container` ->
-/// `Responsive` -> the `column(content)` `columns_in_rows` builds.
+/// .center_y(Fill)`) -> review 203 R7's ring-room `container`
+/// (`.padding(ring_reach)`, wrapping the grid so an edge cell's focus
+/// ring has somewhere to go) -> the `GRID_WIDTH_SENSOR_ID` `container`
+/// -> `Responsive` -> the `column(content)` `columns_in_rows` builds.
 fn grid_rows_node(root: Layout<'_>) -> Layout<'_> {
     root.child(1) // content: mouse_area (transparent) -> scrollable
         .child(0) // the centering container
+        .child(0) // review 203 R7's ring-room container
         .child(0) // the `GRID_WIDTH_SENSOR_ID` container
         .child(0) // `Responsive`
         .child(0) // `columns_in_rows`' own `column(content)`
@@ -100,9 +103,11 @@ fn grid_rows_node(root: Layout<'_>) -> Layout<'_> {
 
 /// The width `GRID_WIDTH_SENSOR_ID` was measured at - the exact value
 /// `find_focused_collection` (`app/src/core/update/keyboard.rs`) reads,
-/// by the same id, for the real arrow-key math.
+/// by the same id, for the real arrow-key math. One `.child(0)` deeper
+/// than the centering container since review 203 R7's ring-room
+/// container (see `grid_rows_node` above) now sits between them.
 fn grid_width(root: Layout<'_>) -> f32 {
-    root.child(1).child(0).child(0).bounds().width
+    root.child(1).child(0).child(0).child(0).bounds().width
 }
 
 /// Every row `columns_in_rows` actually drew, as its cell count - the

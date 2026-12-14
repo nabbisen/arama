@@ -66,14 +66,18 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   focus afterward.** The tab button that was just selected keeps focus,
   the same as every other control that opens something.
 - **Pressing Enter on a side-bar item (Explorer, Cache or Settings) no
-  longer drops focus afterward, whichever page it opens.** Tab from it
-  now reaches that page's first control, every time - before, it only
-  worked when the new page happened to have the same number of focusable
-  controls as the one it replaced.
+  longer drops focus, whichever page it opens.** Focus stays on the item,
+  and Tab continues from it. Before, focus was lost whenever the new page
+  had a different number of controls, and Tab started again at the top of
+  the window.
 - **Focus moved with the keyboard is now scrolled into view on every page,
   not only the thumbnail grid.** Before, Tab could move focus to a control
   outside a scrolled area - on Settings in a small window, for example - and
   leave it off screen, unseen.
+- **The focus ring on a thumbnail at the grid's edge is no longer cut off.**
+  Before, the last row, the first column, the top row at scroll zero, and
+  the last column (when the grid fills the width) each left the ring with
+  no room outside the cell, so part of it went unseen.
 - **The setup screen, the file-system settings and the footer no longer query
   the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while

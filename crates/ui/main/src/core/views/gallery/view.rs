@@ -73,8 +73,28 @@ impl Gallery {
         }))
         .id(Self::GRID_WIDTH_SENSOR_ID);
 
+        // Review 203 R7: the grid used to sit flush against the
+        // scrollable on every side, leaving no room outside an edge
+        // cell (bottom of the last row, left of the first column, top
+        // of the first row at scroll-zero, right of the last column
+        // when the grid fills the width) for that cell's own focus
+        // ring - snora's `into_view` already expands the area it
+        // scrolls into view by the ring's reach
+        // (`snora-interaction-0.69.0/src/into_view.rs:217`,
+        // `.expand(focused.reach)`), but it cannot scroll past the end
+        // of the content, so a ring with nowhere to go there was simply
+        // clipped. This inset gives every edge that room, read from the
+        // live tokens (not a literal) so it follows whatever preset is
+        // active, and is wrapped **outside** the `GRID_WIDTH_SENSOR_ID`
+        // container so the width `find_focused_collection` reads for
+        // the arrow-key math already excludes it - nothing else about
+        // the geometry changes.
+        let ring_reach = arama_theme::tokens().focus.ring_offset;
+        let grid_with_ring_room = container(grid).padding(ring_reach);
+
         let content = mouse_area(
-            scrollable(container(grid).center_x(Fill).center_y(Fill)).id(Self::SCROLLABLE_ID),
+            scrollable(container(grid_with_ring_room).center_x(Fill).center_y(Fill))
+                .id(Self::SCROLLABLE_ID),
         )
         .on_exit(Message::CursorExit);
 

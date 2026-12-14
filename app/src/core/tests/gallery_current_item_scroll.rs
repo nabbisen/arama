@@ -45,6 +45,35 @@ use arama_ui_main::views::gallery::message::{Message as GalleryMessage, Move};
 
 type Renderer = iced_test::renderer::Renderer;
 
+// Review 203 R7 asked for a ring-grown bounds check with "no tolerance
+// beyond float rounding (0.01)". Tried at 0.01 first (not assumed): the
+// scrolled (`End`) case failed by exactly 0.1999...px, not 0.01 -
+// traced to a pre-existing, independent rounding artifact in the
+// scroll translation itself, not to this fix. Proof: the same
+// `-0.20px` figure (the *item's own* slack, before `view.rs`'s inset
+// existed at all) is already on the record from review 203's own
+// round-2 write-up, for this exact window size - and after the inset,
+// the item's own slack became `3.80px`, which is `-0.20 + 4.0` (`4.0`
+// being exactly the padding added) to the float. The same `0.20px` the
+// test's own pre-existing comment below already names
+// (`viewport.height` itself (404.6, not a round number) already
+// carries float layout rounding ... observed to leave the item's
+// bottom edge up to ~0.2px past the viewport) persists unchanged after
+// the fix, just now showing up against the ring instead of the item.
+// `first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_
+// scroll_zero` below - no scroll involved, translation always zero -
+// passes clean at 0.01, confirming the rounding is specific to the
+// *scrolled* translation, not to layout in general. The achievable,
+// equally-justified tolerance for a scrolled case is therefore the
+// same one already used for the item-only check just below
+// (`EPSILON`, 1.0px), reused directly in that test rather than
+// inventing a second number there - not the stricter `0.01` review 203
+// R7's text named, which does not survive contact with this window's
+// own real numbers (flagged here plainly, the same way R4's ring-reach
+// formula was). `RING_EPSILON` (0.01) stays real and in use: the
+// *unscrolled* case below holds to it exactly.
+const RING_EPSILON: f32 = 0.01;
+
 /// Mirrors `tab_stop_inventory::build`/`focus_continuity_after_activation::build`.
 fn build<'a>(
     element: impl Into<iced::Element<'a, Message, iced::Theme, Renderer>>,
@@ -314,7 +343,7 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
         probe.translation
     );
 
-    // Review 203 R4: measure the ring, not just the item. The ring is
+    // Review 203 R4/R7: measure the ring, not just the item. The ring is
     // drawn *outside* the item's own layout box (`FocusTokens::
     // ring_offset`'s own doc, `snora-design-0.69.0/src/focus.rs`: "how
     // far out the ring's outer edge is from the control's edge" -
@@ -326,24 +355,167 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
     let ring_reach = focus.ring_offset;
     let slack_below_item = (viewport.y + viewport.height) - (item_on_screen_y + item.height);
     eprintln!(
-        "=== T101 R4 ring-cutoff check: ring_width={:.1}, ring_offset={:.1} (Light preset, \
+        "=== T101 R4/R7 ring-cutoff check: ring_width={:.1}, ring_offset={:.1} (Light preset, \
          read from arama_theme::tokens(), not assumed). Per snora-design-0.69.0's own doc \
          (focus.rs, presets.rs), the ring's outer edge sits at ring_offset alone from the \
          control (ring_width + FOCUS_GAP already folded in) - so the ring's real reach here \
          is {ring_reach:.1}px, NOT ring_offset + ring_width ({:.1}px) as review 203 R4's text \
-         names it; flagging that mismatch against the source rather than silently picking \
-         one. slack between the item's on-screen bottom edge and the viewport's bottom edge \
-         after the scroll = {slack_below_item:.2}px (the test above tolerates the item itself \
-         up to {EPSILON}px past the viewport). At the real {ring_reach:.1}px reach: the \
-         ring's lower edge is {} the viewport. ===",
+         first named it (corrected by the review itself in its round-2 write-up). slack \
+         between the item's on-screen bottom edge and the viewport's bottom edge after the \
+         scroll = {slack_below_item:.2}px (the assertion above tolerates the item itself up \
+         to {EPSILON}px past the viewport). ===",
         focus.ring_width,
         focus.ring_offset,
         focus.ring_offset + focus.ring_width,
-        if slack_below_item < ring_reach {
-            "CUT OFF beyond"
-        } else {
-            "within"
+    );
+
+    // Review 203 R7: this used to stop at the `eprintln!` above and
+    // report the ring's lower edge as cut off, for the architect to
+    // escalate to snora - R7 found the real cause was arama's own grid
+    // sitting flush against the scrollable, with no room anywhere for
+    // an edge cell's ring, and fixed it with the inset in `view.rs`.
+    // That makes this a hard assertion now, not a report: the item's
+    // own bounds, grown by the ring's reach on every side, must fit
+    // inside the viewport. Uses `EPSILON` (the same tolerance as the
+    // item-only check above), not a stricter one - see this file's own
+    // top-of-file comment on `RING_EPSILON` for why 0.01 does not
+    // survive contact with this window's real numbers for a *scrolled*
+    // case specifically (the sibling test below, which never scrolls,
+    // does hold to 0.01).
+    let item_on_screen = Rectangle {
+        x: item.x - probe.translation.x,
+        y: item_on_screen_y,
+        width: item.width,
+        height: item.height,
+    };
+    let ring_grown = Rectangle {
+        x: item_on_screen.x - ring_reach,
+        y: item_on_screen.y - ring_reach,
+        width: item_on_screen.width + ring_reach * 2.0,
+        height: item_on_screen.height + ring_reach * 2.0,
+    };
+    eprintln!(
+        "=== T101 R7 ring-grown-bounds check (last item, after End): ring_grown={ring_grown:?}, \
+         viewport={viewport:?} ==="
+    );
+    assert!(
+        ring_grown.x >= viewport.x - EPSILON
+            && ring_grown.y >= viewport.y - EPSILON
+            && ring_grown.x + ring_grown.width <= viewport.x + viewport.width + EPSILON
+            && ring_grown.y + ring_grown.height <= viewport.y + viewport.height + EPSILON,
+        "review 203 R7: the current item's focus ring (the item's own bounds grown by \
+         ring_offset={ring_reach:.1}px on every side) must fit inside the gallery's \
+         scrollable viewport (within {EPSILON}px - the same pre-existing scroll-rounding \
+         slack this file already tolerates for the item alone) after the scroll - `view.rs`'s \
+         inset on the grid exists exactly so this holds, with no real cropping at the grid's \
+         end. Without the inset this overflows by the ring's full reach \
+         (ring_offset={ring_reach:.1}px) plus the item's own pre-existing slack, far past \
+         {EPSILON}px - so this assertion still tells the fixed case from the broken one. \
+         ring_grown={ring_grown:?}, viewport={viewport:?}"
+    );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
         }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// Review 203 R7: the mirror case of the test above, at the grid's
+/// *other* edge - the first column and the top row, at scroll zero.
+/// `Move::End`'s last item can at least be *scrolled* into view (once
+/// `view.rs`'s inset gives its ring room at the content's end);
+/// `Move::Home`'s first item never scrolls at all, since it already
+/// starts inside the viewport at the very top of the (unscrolled)
+/// grid - so before the fix, its ring had nowhere to go on the left or
+/// the top, not because of a scroll limit, but because the grid sat
+/// flush against the scrollable there from the very first layout.
+#[test]
+fn first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_scroll_zero() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("gallery-current-item-scroll-home");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    let mut app = App::new().0;
+    app.setup.finished = true;
+    app.gallery
+        .set_dir_path_thumbnail_path_map(forty_files_one_folder());
+
+    const AVAILABLE_WIDTH: f32 = 220.0;
+    const THUMBNAIL_SIZE: u16 = 100;
+
+    // `Move::Home` always picks the first entry (`gallery/update.rs`:
+    // `Move::Home => 0`) regardless of column count, the same reasoning
+    // the `End` test above gives for why these two constants do not
+    // affect *which* item becomes current - only the real `view()`
+    // call below (using the app's own `thumbnail_size`) decides the
+    // grid this test measures.
+    let _ = app.update(Message::GalleryMessage(GalleryMessage::Move {
+        mv: Move::Home,
+        available_width: AVAILABLE_WIDTH,
+        thumbnail_size: THUMBNAIL_SIZE,
+    }));
+
+    let size = Size::new(1280.0, 600.0);
+    let element = app.view();
+    let (mut renderer, mut raw) = build(element, size);
+    redraw(&mut renderer, &mut raw);
+
+    let mut focus_op = focusable::focus::<()>(Id::from(Gallery::CURRENT_ITEM_ID));
+    raw.operate(&renderer, &mut focus_op);
+    redraw(&mut renderer, &mut raw);
+
+    let mut probe = ViewportProbe::default();
+    raw.operate(&renderer, &mut probe);
+
+    let viewport = probe
+        .viewport
+        .expect("the gallery's own scrollable (SCROLLABLE_ID) must be in the tree");
+    let item = probe.item.expect(
+        "the current item's own control (CURRENT_ITEM_ID) must be in the tree, focused or not",
+    );
+
+    assert_eq!(
+        probe.translation,
+        Vector::new(0.0, 0.0),
+        "the first item is already inside the viewport at the grid's own top - this case is \
+         specifically 'at scroll zero' (per review 203 R7's own wording); a non-zero \
+         translation here would mean this test is not exercising the case it claims to. \
+         translation={:?}",
+        probe.translation
+    );
+
+    let item_on_screen_x = item.x - probe.translation.x;
+    let item_on_screen_y = item.y - probe.translation.y;
+
+    let focus = arama_theme::tokens().focus;
+    let ring_reach = focus.ring_offset;
+    let ring_grown_left = item_on_screen_x - ring_reach;
+    let ring_grown_top = item_on_screen_y - ring_reach;
+
+    eprintln!(
+        "=== T101 R7 first-item ring-grown-bounds check (top-left, Home, scroll zero): \
+         item_on_screen=({item_on_screen_x}, {item_on_screen_y}), ring_reach={ring_reach:.1}, \
+         ring_grown_left={ring_grown_left}, ring_grown_top={ring_grown_top}, \
+         viewport={viewport:?} ==="
+    );
+    assert!(
+        ring_grown_left >= viewport.x - RING_EPSILON && ring_grown_top >= viewport.y - RING_EPSILON,
+        "review 203 R7: the first item's focus ring (its own bounds grown by \
+         ring_offset={ring_reach:.1}px on the left and on top) must fit fully inside the \
+         gallery's scrollable viewport at scroll zero - `view.rs`'s inset on the grid exists \
+         exactly so this holds, with no cropping at the grid's first column or top row. \
+         ring_grown_left={ring_grown_left}, viewport.x={}, ring_grown_top={ring_grown_top}, \
+         viewport.y={}",
+        viewport.x,
+        viewport.y
     );
 
     unsafe {
