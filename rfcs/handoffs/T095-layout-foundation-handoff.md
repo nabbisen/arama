@@ -8,6 +8,15 @@
 > candidate; owner, 2026-12-08, moved T101 into 0.44.0). Start from current
 > `main`. One task at a time. T096, T097 and T098 each convert pages with what this task builds.
 >
+>
+> **Added 2026-12-15, authorized by the owner** (*"Yes. Authorized."*):
+> **room for the focus ring in every scroll area** (§6.2 `scroll_area`, §6.6's
+> fifth rule). T101 (review 203) found that a scroll area clips the ring of a
+> control at its edge: the gallery was fixed there by hand, and four more were
+> found (the Cache list, the *Similar pairs* list, the Settings page, the media
+> focus strip). One rule in the foundation fixes them all, instead of four
+> separate fixes.
+>
 > **Two places where this handoff departs from the RFC's wording, confirmed by
 > the owner with the authorization** (RFC 055 §2 and §4 now say the same):
 > 1. **The module is `arama_theme::rhythm`, not `arama_theme::space`.** Views
@@ -144,6 +153,10 @@ files (T092).
    - **Nothing else.** If a later page needs a use that is not here, its task
      adds one named function, with its reason. A view never computes a gap
      (`row_gap() * 2.0`).
+   - **`focus_room()`**: the room a focus ring needs outside its control,
+     `tokens().focus.ring_offset` (the ring's **outer** edge, measured from
+     the control's bounds; not `ring_offset + ring_width`). It grows with
+     the text size once T102 scales the ring.
 2. **`arama_ui_widgets::layout`.** Each helper takes `&Tokens` (or reads
    `arama_theme::tokens()`), and a `LayoutDirection`; none knows any page.
    - **`page(width: PageWidth, blocks)`**, with
@@ -155,6 +168,20 @@ files (T092).
    - **`section(title, content)`**: a heading in the title role, then the
      content, `row_gap()` apart.
    - **`form(rows)` and `form_row(label, control)`**: §6.3.
+   - **`scroll_area(id, content)`**: a scrollable whose content is inset by
+     `focus_room()` on every side, so the ring of a control at any edge is
+     inside the viewport, whichever edge it is scrolled to. `page()`'s scroll
+     area is one. **Every scrollable in arama's views is one**, and nothing
+     else: §6.5's guard fails a bare `scrollable(` outside this module.
+     - **Convert the gallery** in this task. T101's hand-made inset
+       (`container(grid).padding(arama_theme::tokens().focus.ring_offset)`,
+       outside `GRID_WIDTH_SENSOR_ID`) becomes `scroll_area`, and the width
+       sensor still measures the inset grid. T101's ring tests must still pass
+       unchanged.
+     - **The other four** (the Cache list, the *Similar pairs* list, the
+       Settings page, the media focus strip) are converted by the tasks that
+       own those pages: T096 the Settings page, T098 the rest. Until then they
+       are on the guard's known list and on the matrix's (§6.7).
    - **Measurable by the matrix:** `page` gives each block a widget id
      (`"page-block-0"`, `"page-block-1"`, …) and `form` gives each row's control
      one (`"form-control-0"`, …). The ids exist for §6.6's rules; nothing else
@@ -221,6 +248,8 @@ files (T092).
      else fails, **unless** the file and the argument are in the script's
      allow-list, each entry with its reason (for example: a thumbnail is as
      large as the slider says).
+   - **`scrollable(` outside `arama_ui_widgets::layout` fails** (§6.2
+     `scroll_area`), counted like any other failure.
    - **The known list.** Today's views fail by the dozen. They are listed in
      `scripts/layout-literals-known.txt`, one line per file:
      `<repo-relative path> <count>`. The script fails if a file has **more**
@@ -230,7 +259,7 @@ files (T092).
    - **Output:** each failure as `path:line: <the call>`, then a total.
    - The script's header says what it catches and what it cannot, as
      `check-untranslated-strings.sh` does.
-6. **The matrix's four rules** (RFC 055 §5.1–§5.4). Checked on the same render
+6. **The matrix's five rules** (RFC 055 §5.1–§5.4 and §5.6). Checked on the same render
    the matrix already makes for each combination; no second render.
    - **One left edge (§5.1):** on each page state, every `page-block-N` starts
      at the page's start edge plus `page_margin()`'s start.
@@ -244,12 +273,18 @@ files (T092).
      `Reading` page.
    - **The label column (§5.4):** in a form, every `form-control-N` starts at
      the same x, or, where the form stacks, every label is above its control.
+   - **Room for the ring (fifth rule, added 2026-12-15):** in each state, for
+     each scroll area, focus the **first** and the **last** focusable control
+     in it (Tab, or Shift+Tab from the end), let it scroll into view, and
+     check that the control's bounds grown by `focus_room()` lie inside the
+     scroll area's viewport, on every side. Today's failures (the four in
+     §6.2) go on the known list by name, with their owning task.
    - **A page that is not built with `page()`** has no `page-block-N`. That is
      a failure of §5.1 and §5.3, named as *"not on the page frame"*, not a pass
      with nothing to check.
-   - **The four rules apply to the page states** (`setup_wizard`,
+   - **The five rules apply to the page states** (`setup_wizard`,
      `gallery_empty`, `settings_page`, `cache_page`, and any page state added
-     later). The dialog and toast states keep property 1 and §5.2 only. Say
+     later). The dialog and toast states keep property 1, §5.2 and room for the ring (the *Similar pairs* list and the media focus strip are in dialogs). Say
      which states got which rules.
    - **Time:** report the matrix's wall time before and after. RFC 053 §2.5's
      60 s budget holds.
@@ -299,9 +334,13 @@ inline modules; files named for what they check, not for a task number).
 - The guard: a test fixture for each of its cases (a multi-line call, a
   constant, `0`, `FillPortion(3)`, an allow-listed size, a file over and under
   its count). Run it from a test or a small script check in CI; say which.
-- The matrix: each of the four rules **fails on a plant** in a scratch
+- `scroll_area`: a control at each edge, focused, has its ring inside the
+  viewport, at Default and Larger text, in light and high contrast; scrolled
+  to the end, the last control's ring is inside too.
+- The matrix: each of the five rules **fails on a plant** in a scratch
   worktree, and the plant is not committed (an extra 20 px margin on one
-  block; a fixed-width form label column). Report the failure messages.
+  block; a fixed-width form label column; the gallery's `scroll_area` without
+  its inset). Report the failure messages.
 - Gates, all `--locked`: `fmt --check`, `check`, `clippy --all-targets -D warnings`,
   `test` of the changed crates (with `ARAMA_DATA_HOME` and the four `XDG_*`
   homes in `.git-exclude/tmp/`), `audit --deny warnings`, `deny check`, T066's
@@ -314,7 +353,7 @@ inline modules; files named for what they check, not for a task number).
 
 ## 8. Required documentation updates
 
-- `docs/src/dev/testing.md`: the four rules, the guard, the two lists, how a
+- `docs/src/dev/testing.md`: the five rules, the guard, the two lists, how a
   task removes its own entries, the release gate.
 - Doc comments on `rhythm` and each helper: what it is for, with RFC 055's
   principle number.
@@ -322,15 +361,18 @@ inline modules; files named for what they check, not for a task number).
 
 ## 9. Acceptance criteria
 
-- `rhythm` and the four helpers exist, take tokens and a direction, and know no
+- `rhythm` and the five helpers (with `scroll_area`) exist, take tokens and a direction, and know no
   page.
 - The form's label column is measured, and stacks by measurement; Tab order
   inside a form is reading order.
 - The footer shows each page's own status; the wait reason can only reach the
   Explorer's footer, by type.
 - The guard runs in CI; its known list is exact; the footer is not on it.
-- The four rules run on every page state in the matrix, on the same render,
+- The five rules run on every page state in the matrix, on the same render,
   within the 60 s budget. Each one fails on a plant.
+- Every scrollable is a `scroll_area`, or is on both known lists with its
+  owning task; the gallery is converted, and T101's ring tests pass
+  unchanged.
 - Both lists hold today's failures by name, with their owning task, and CI
   fails if either grows.
 - All gates green.
@@ -396,7 +438,7 @@ or e-mail address (RFC 055 §7).
 | Is the label column measured, and stacked by measurement? | headless | §7's side-by-side and stacked tests, and the longer-label test |
 | Does Tab reach every control in a form, in order? | headless | §7's keyboard test |
 | Does the footer show each page's own status? | headless, real UI | §7's footer test; one capture each of the Explorer, Cache and Settings footers (fixture path, no home path) |
-| Does each rule catch what it is for? | headless | the four plants' failure messages |
+| Does each rule catch what it is for? | headless | the five plants' failure messages |
 | Are the lists exact and today's? | machine | both lists, each entry with its owning task; the guard's total vs the architect's 84 |
 | Can a list grow unnoticed? | machine | the shrink check failing on a plant that adds a line |
 | Is the budget kept? | machine | the matrix's time before and after |

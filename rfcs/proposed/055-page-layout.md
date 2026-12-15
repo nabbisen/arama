@@ -293,7 +293,16 @@ theme × window size headlessly on every CI run:
      slider says.
 
    The matrix's §5.3 catches a fixed box the script misses.
-6. **Eyes, once:** every page, in English and Japanese, Light and Dark, at the
+6. **Room for the focus ring** (added 2026-12-15 with the owner's
+   authorization, from T101's review 203). A scroll area clips the ring of a
+   control at its edge. Every scroll area insets its content by the ring's
+   reach (`FocusTokens::ring_offset`, its outer edge), through one helper. The
+   matrix focuses the first and the last control in each scroll area and
+   checks that the ring is inside the viewport; the guard fails a bare
+   scrollable outside the helper. This catches the gallery (fixed by hand in
+   T101) and four more: the Cache list, the *Similar pairs* list, the Settings
+   page and the media focus strip.
+7. **Eyes, once:** every page, in English and Japanese, Light and Dark, at the
    launch size and at the minimum size, before and after.
    - The owner reviews these before 0.45.0. Layout is partly taste, and the
      tests can prove the rules but not the taste.
@@ -419,12 +428,12 @@ code; **"Found"** marks what that check changed.
 |---|---|---|
 | T101 | snora 0.65 → 0.69 (the migration guides 0.65 → 0.69; retargeted from 0.68 on 2026-12-07, when 0.69.0 was released); fixes #14, the active rail item's ring, and focus kept on the rail; in 0.44.0, before its release candidate (owner, 2026-12-08). Handoff: `rfcs/handoffs/T101-snora-0.69-handoff.md` | RFC accepted |
 | T102 | snora 0.69 → 0.72, first in 0.45.0, before T095, so the layout work is measured on the snora arama keeps; toasts keep their own time, focus follows the reader's control, and the text size grows targets and the ring too. Handoff: `rfcs/handoffs/T102-snora-0.72-handoff.md` | authorized 2026-12-15 |
-| T095 | `arama_theme::rhythm`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5) and the matrix assertions (§5.1–§5.4), with today's views listed as known failures. Handoff: `rfcs/handoffs/T095-layout-foundation-handoff.md` | RFC accepted |
+| T095 | `arama_theme::rhythm`, the `page`/`form`/`section` helpers, the footer by page, the literal-spacing guard (§5.5), the matrix assertions (§5.1–§5.4) and room for the focus ring (§5.6), with today's views listed as known failures. Handoff: `rfcs/handoffs/T095-layout-foundation-handoff.md` | RFC accepted |
 | T096 | Settings (§3.1): the tab bar, the form, Language as a select, plain labels | T095 |
 | T097 | Explorer and the footer (§3.2, §2): the margin, the toggle's selected look, the gallery grid, thumbnails stored at the measured size (Q2), the path shortened in the middle | T095, T087 |
 | T098 | Cache, Setup and the dialogs (§3.3, §3.4); **the whole cache move in one change** (Q5: out of Settings, into Cache, the File system tab removed, the cache's own disk figure); the footprint's loading state (#21); the rail measurement (§3.5); plurals (#11) | T095, T100 |
 | T100 | **Not layout; in 0.44.0 (owner, 2026-12-02: "Yes.")**: one cache activity at a time. *Cache delete* and *Prune* are guarded against every kind of indexing, including runs started from Settings, which *Prune* misses today (Q5, #19). Where the buttons are today. Handoff: `rfcs/handoffs/T100-one-cache-activity-at-a-time-handoff.md` | T092 |
-| T099 | The 0.45.0 release candidate: §5.6's captures, the store screenshots, and the metainfo URLs pinned to the tag | T096–T098 |
+| T099 | The 0.45.0 release candidate: §5.7's captures, the store screenshots, and the metainfo URLs pinned to the tag | T096–T098 |
 
 T095's matrix assertions start with each of today's failures recorded by name.
 Each later task removes its own entries.

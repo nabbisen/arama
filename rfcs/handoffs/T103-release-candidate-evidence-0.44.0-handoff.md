@@ -1,5 +1,6 @@
-> **AWAITING THE PROJECT OWNER'S AUTHORIZATION.** Written 2026-12-15 by the
-> architect, as the 0.44.0 release candidate (`.git-exclude/schedule/README.md`).
+> **AUTHORIZED by the project owner, 2026-12-15** (*"Yes. Authorized."*).
+> Written by the architect as the 0.44.0 release candidate
+> (`.git-exclude/schedule/README.md`). **Start now**, on `ad895e4`.
 >
 > **The release commit is `ad895e4`** ("0.44.0 release preparation"). Every
 > pass below runs **on that commit**: check out exactly it, in a worktree with
