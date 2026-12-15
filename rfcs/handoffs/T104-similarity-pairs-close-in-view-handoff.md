@@ -1,5 +1,6 @@
-> **AWAITING THE PROJECT OWNER'S AUTHORIZATION.** Written 2026-12-16 by the
-> architect. **A fix before 0.44.0 is tagged:** T103's real-window walk
+> **AUTHORIZED by the project owner, 2026-12-16** (*"Yes. Authorized."*),
+> including the percentage score (§6.3). Written 2026-12-16 by the
+> architect. **Start now.** **A fix before 0.44.0 is tagged:** T103's real-window walk
 > (review 204, round 2) found that the *Similarity pairs* dialog's *Close*
 > button, new in 0.44.0, is not on screen at 1280 × 720. Start from current
 > `main`. One task at a time: T103 waits for this, then runs its last round on
