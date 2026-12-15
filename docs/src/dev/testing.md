@@ -451,8 +451,13 @@ rather than an inferred pass.
   ```sh
   ARAMA_FFMPEG_SMOKE_DIR=/usr/bin \
     cargo test -p arama-sidecar --test external_ffmpeg_smoke \
-    -- --ignored --exact selected_external_pair_generates_probes_and_extracts_real_video
+    -- --ignored --exact selected_pair::selected_external_pair_generates_probes_and_extracts_real_video
   ```
+
+  The name includes its module (`selected_pair::`), as in
+  `.github/workflows/native-smoke.yaml`. With `--exact`, a name that matches
+  no test runs nothing and still passes: check that the output says
+  `1 passed`.
 - **`SMOKE-MACOS-FFMPEG-PREFIX`** — On macOS, launch from Finder or an environment whose
   `PATH` omits Homebrew. Re-check finds the native prefix pair
   (`/opt/homebrew/bin` on Apple Silicon, `/usr/local/bin` on Intel) and a short
