@@ -45,7 +45,7 @@
         <p>
           Every control can now be reached with Tab or F6 and used with Enter,
           Space or the arrows. Focus stays where you leave it, is scrolled into
-          view, and its ring can be seen on every control.
+          view, and can be seen on every control.
         </p>
       </description>
     </release>

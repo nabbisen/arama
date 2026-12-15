@@ -14,8 +14,9 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 **A release for the keyboard.** Before it, Tab and F6 did nothing in arama, or
 only moved a ring with nothing behind it, so most controls needed the pointer.
 Now every control can be reached with Tab or F6 and used with Enter, Space or
-the arrows. Focus stays where you leave it, it
-is scrolled into view, and its ring can be seen on every control.
+the arrows. Focus stays where you leave it, is scrolled into view, and can
+be seen on every control: a ring around a button or a choice, and a coloured
+border around a text field.
 
 ### Added
 
@@ -24,7 +25,7 @@ is scrolled into view, and its ring can be seen on every control.
   footer. Enter and Space act on the control that has focus. Every button,
   checkbox, slider and choice can be reached this way. Language, Theme and
   Text size are now one choice group each, chosen with the arrows.
-- **The thumbnail grid, the *Similar pairs* list and the media-focus strip
+- **The thumbnail grid, the *Similarity pairs* list and the media-focus strip
   are each one Tab stop, moved through with the arrow keys** (Home and End
   too, for the grid and the strip), rather than one Tab press per item.
   Enter or Space opens the item the arrows last left you on, the same as a
