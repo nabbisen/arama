@@ -88,7 +88,7 @@ entries from the lists.
 (the frame, the footer), §4 (how it is built), §5.1–§5.5 (proof), §6 Q1 (the
 reading width and the label column, as accepted), §7 (the known-failure lists).
 [RFC 053](../done/053-headless-layout-matrix.md) (the matrix; its §2.5 budget).
-[RFC 054](../proposed/054-keyboard-reach.md) §3.1 (Tab order follows reading
+[RFC 054](../done/054-keyboard-reach.md) §3.1 (Tab order follows reading
 order). The handoffs README rules: isolation; binaries only through
 `cargo test`, `cargo run` or `scripts/gui-session.sh`; tests in their own
 files (T092).

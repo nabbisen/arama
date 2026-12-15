@@ -82,7 +82,7 @@ is adopted (§5).
 
 ## 3. Applicable RFC and requirements
 
-- [RFC 054](../proposed/054-keyboard-reach.md) §3.3 (focus stays where the
+- [RFC 054](../done/054-keyboard-reach.md) §3.3 (focus stays where the
   reader left it).
 - [RFC 052](../done/052-text-size-and-reach.md) §2 (text size; restart to
   apply, §2.4).

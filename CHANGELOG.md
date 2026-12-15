@@ -7,36 +7,55 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ## [Unreleased]
 
+---
+
+## [0.44.0]
+
+**A release for the keyboard.** Before it, Tab and F6 did nothing in arama, or
+only moved a ring with nothing behind it, so most controls needed the pointer.
+Now every control can be reached with Tab or F6 and used with Enter, Space or
+the arrows. Focus stays where you leave it, it
+is scrolled into view, and its ring can be seen on every control.
+
 ### Added
 
-- **The thumbnail grid, the *Similar pairs* list, and the media-focus
-  strip can each now be reached with Tab, as one stop, and moved
-  through with the arrow keys** (Home and End too, for the grid and the
-  strip) - rather than needing one Tab press per item. Enter or Space
-  opens whichever item the arrows last left you on, the same as a
-  double click. The folder tree is one Tab stop the same way; its own
-  arrow, Home, End and Space keys now work from the keyboard exactly as
-  they always did from the mouse.
-- **Shift+F10, or the dedicated Menu key, opens the right-click menu on
-  the thumbnail grid's current item** - the same menu a right click
-  already opens, now reachable without a mouse.
+- **Tab and Shift+Tab move between the controls that can take focus,** and
+  **F6 and Shift+F6 move between the panels**: the side bar, the page and the
+  footer. Enter and Space act on the control that has focus. Every button,
+  checkbox, slider and choice can be reached this way. Language, Theme and
+  Text size are now one choice group each, chosen with the arrows.
+- **The thumbnail grid, the *Similar pairs* list and the media-focus strip
+  are each one Tab stop, moved through with the arrow keys** (Home and End
+  too, for the grid and the strip), rather than one Tab press per item.
+  Enter or Space opens the item the arrows last left you on, the same as a
+  double click. The folder tree is one Tab stop the same way; its arrow,
+  Home, End and Space keys work from the keyboard as they always did from
+  the mouse.
+- **Shift+F10, or the Menu key, opens the right-click menu on the thumbnail
+  grid's current item.** The menu stays inside the window, wherever the item
+  is.
+- **Focus stays where you leave it.**
+  - After Enter on a side-bar item or a Settings tab, focus stays on it, and
+    Tab continues from it.
+  - A confirmation opens on *Cancel*, never on the action it is confirming,
+    and closing it returns you to the button that opened it.
+  - *Similarity pairs* does the same, and now has its own *Close* button.
+- **Focus is scrolled into view and can be seen.**
+  - Focus moved with the keyboard is scrolled into view on every page.
+  - Its ring is drawn clear of the control, so it can be seen on a filled
+    button, on the active side-bar item, and on a thumbnail at the grid's
+    edge.
 
 ### Changed
 
-- **Tab now moves between the controls that can take focus,** and **F6 moves
-  focus into the next panel** (Shift+Tab and Shift+F6, backward) - both used to
-  do nothing, or only move a visual ring with nothing behind it. Enter and Space
-  act on whatever F6 or Tab last reached.
-- **Visual refinements** from the snora design system (0.57 → 0.65): colour
-  corrections to several interface states.
-- **The snora design system moves from 0.65 to 0.69.** The focus ring can now
-  be seen on a focused button and on the active side-bar item - before, a
-  focused filled button's ring read as the same colour as its own fill, and
-  the active side-bar item's ring read as white against the page. The side
-  bar's names now keep room between their own ink and the active highlight's
-  edge. A toast now shows its kind (error, warning, success) by a mark, not
-  only by colour. When there are more toasts than the window can hold, the
-  newest ones that fully fit are shown, and the rest wait.
+- **The snora design system moves from 0.57 to 0.69.**
+  - The side bar's names keep room between their text and the edges of the
+    highlight.
+  - A toast shows its kind (error, warning, success) by a mark as well as
+    by colour.
+  - When there are more toasts than the window can hold, the newest that
+    fit whole are shown, and the rest wait.
+  - Colour corrections to several interface states.
 - **Stop now also stops ffmpeg reading a video, at once.** If arama is already
   analysing that video, the analysis finishes first. Either way the video is
   not marked as failed, and it is indexed again next time. A video that hangs
@@ -51,40 +70,34 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   `arama`, which did not change. If you had pinned the old launcher entry
   to a dock or taskbar, it will appear unpinned after upgrading; pin the
   new one in its place.
-- **arama no longer ships AUR package files.** `packaging/linux/PKGBUILD`
-  and `packaging/linux/arama-bin/` are removed.
-- **Every button, checkbox, slider and choice can now be reached with Tab and
-  used with Enter, Space or the arrows.** Language, Theme and Text size are now
-  one choice group each, not a row of separate buttons. The *Similarity pairs*
-  dialog now has its own *Close* button. A confirmation always opens on
-  *Cancel*, never on the action it is confirming, and returns you to the button
-  that opened it when you close it; so does *Similarity pairs*.
 
 ### Fixed
 
-- **Pressing Enter or Space on a Settings tab button no longer drops
-  focus afterward.** The tab button that was just selected keeps focus,
-  the same as every other control that opens something.
-- **Pressing Enter on a side-bar item (Explorer, Cache or Settings) no
-  longer drops focus, whichever page it opens.** Focus stays on the item,
-  and Tab continues from it. Before, focus was lost whenever the new page
-  had a different number of controls, and Tab started again at the top of
-  the window.
-- **Focus moved with the keyboard is now scrolled into view on every page,
-  not only the thumbnail grid.** Before, Tab could move focus to a control
-  outside a scrolled area - on Settings in a small window, for example - and
-  leave it off screen, unseen.
-- **The focus ring on a thumbnail at the grid's edge is no longer cut off.**
-  Before, the last row, the first column, the top row at scroll zero, and
-  the last column (when the grid fills the width) each left the ring with
-  no room outside the cell, so part of it went unseen.
-- **The setup screen, the file-system settings and the footer no longer query
-  the disk on every redraw.**
 - ***Cache delete* now waits for indexing and pruning: it is disabled while
   either runs, and says why. A folder chosen while the cache is being deleted
   starts indexing when the deletion finishes.** Wherever you made the choice
   that is waiting - the folder view, *Settings → General*, or the Cache
   page - that screen now says it is waiting, for as long as it is.
+- **The setup screen, the file-system settings and the footer no longer query
+  the disk on every redraw.**
+
+### Security
+
+Every vulnerability reported against arama's dependencies during this cycle is
+fixed: two in `serde_json` (RUSTSEC-2026-0649 and RUSTSEC-2026-0650), and one in
+`url` (RUSTSEC-2026-0592). Two yanked crates (`pin-project-lite`,
+`owned_ttf_parser`) were replaced. Seven warnings remain tracked, each with its
+reason and the condition for revisiting it, in
+[the advisory ledger](rfcs/notes/audit-warning-burn-down.md).
+
+### For packagers
+
+- **arama no longer ships AUR package files.** `packaging/linux/PKGBUILD`
+  and `packaging/linux/arama-bin/` are removed.
+- **Every dependency's licence is checked in CI** (`cargo deny`). arama is
+  Apache-2.0; a dependency must be compatible with it (MPL-2.0 is accepted),
+  and GPL and LGPL are never accepted.
+- The Rust baseline stays at 1.94.
 
 ---
 

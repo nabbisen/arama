@@ -16,7 +16,7 @@ ugly. Elements were not arranged neatly in the space."*
 - [RFC 053](../done/053-headless-layout-matrix.md): the layout matrix, which
   this RFC extends with new assertions;
 - [RFC 052](../done/052-text-size-and-reach.md): text size;
-- [RFC 054](./054-keyboard-reach.md): keyboard reach (Tab order follows the
+- [RFC 054](../done/054-keyboard-reach.md): keyboard reach (Tab order follows the
   layout);
 - [RFC 051](./051-flatpak-distribution.md): Flathub. The store screenshots are
   taken after this RFC lands.

@@ -8,7 +8,7 @@
 
 > **AUTHORIZED 2026-11-18 — owner:** *"Authorized."* Written 2026-11-18 by the architect, as item 2 of the
 > 0.44.0 plan (`.git-exclude/schedule/README.md`, owner: *"Authorized."*) under
-> [RFC 054](../proposed/054-keyboard-reach.md) (owner: *"Accepted."*). Neither was
+> [RFC 054](../done/054-keyboard-reach.md) (owner: *"Accepted."*). Neither was
 > authorization of this task; this banner is.
 >
 > **First of three keyboard tasks** (T085 → T086 → T087). Independent of T088 and
@@ -62,7 +62,7 @@ decide how T086 and T087 are built. No widget is replaced here.
 
 ## 3. Applicable RFC and requirements
 
-[RFC 054](../proposed/054-keyboard-reach.md) §1 (principles), §2, §3.1, §4
+[RFC 054](../done/054-keyboard-reach.md) §1 (principles), §2, §3.1, §4
 (Phase 0), §7. [RFC 044](../done/044-keyboard-operability.md): RFC 054 §3.1
 replaces its §2.2 ring. The handoffs README rules: isolation; binaries only
 through `cargo test`, `cargo run` or `scripts/gui-session.sh`; probes only in a

@@ -90,7 +90,7 @@ did to work around 0.65 that 0.69 makes unnecessary.
 ## 3. Applicable RFC and requirements
 
 [RFC 055](../proposed/055-page-layout.md) §3.5 (the rail, #14) and §7.
-[RFC 054](../proposed/054-keyboard-reach.md) §3.1 (a visible focus on every
+[RFC 054](../done/054-keyboard-reach.md) §3.1 (a visible focus on every
 control) and §3.3 (focus stays where the user left it). WCAG 2.2: 1.4.1 (use of
 colour), 1.4.11 (non-text contrast, 3:1), 2.4.7 (focus visible). The handoffs
 README rules: isolation; binaries only through `cargo test`, `cargo run` or

@@ -15,7 +15,6 @@ permanent; implemented and archived RFCs are never deleted.
 | 048 | [Library scale — rendering cost and ordering](./proposed/048-library-scale.md) | High — external audit 2026-09-01; phased 2026-10-21, §3 moved to RFC 047 |
 | 050 | [Which device is actually running the model, and saying so](./proposed/050-compute-device-visibility.md) | Medium — portfolio review 2026-10-21; lifted out of RFC 042 |
 | 051 | [Flatpak distribution, and what a sandbox changes](./proposed/051-flatpak-distribution.md) | **High** — accepted 2026-10-22; **2026-11-22: the owner's Linux channel now that the AUR is dropped. Gated by Flathub's generative-AI policy (§0), owner to decide** |
-| 054 | [Keyboard reach — everything a pointer does, the keyboard does](./proposed/054-keyboard-reach.md) | **High** — **accepted 2026-11-18**; 0.44.0 headline; Tab does nothing and F6 moves only a ring today |
 | 055 | [Page layout — one frame, one rhythm, nothing cut or repeated](./proposed/055-page-layout.md) | **High** — **accepted 2026-12-07**; 0.45.0 theme (T101, T095–T099); the pages are not arranged neatly in the space |
 
 ## Implemented
@@ -69,6 +68,7 @@ permanent; implemented and archived RFCs are never deleted.
 | 049 | [Advisory maintenance as a standing policy](./done/049-advisory-maintenance-policy.md) | 0.43.0 |
 | 052 | [A text-size setting, and reach for older readers](./done/052-text-size-and-reach.md) | 0.43.0 |
 | 053 | [A headless layout matrix](./done/053-headless-layout-matrix.md) | 0.43.0 |
+| 054 | [Keyboard reach — everything a pointer does, the keyboard does](./done/054-keyboard-reach.md) | 0.44.0 |
 
 ## Archive
 

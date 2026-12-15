@@ -1,12 +1,12 @@
 # RFC 054: Keyboard reach — everything a pointer does, the keyboard does
 
-**Status:** **Accepted by the project owner, 2026-11-18** (*"Accepted."*). Written 2026-11-18 by the architect, as item 1 of the
+**Status:** Implemented (0.44.0). **Accepted by the project owner, 2026-11-18** (*"Accepted."*). Written 2026-11-18 by the architect, as item 1 of the
 0.44.0 plan (owner: *"Authorized."*). Acceptance of this RFC is not authorization
 of T085–T087; each has its own banner.
 **Raised by:** the snora 0.65.0 notice (`.git-exclude/upstream/snora/receive/0.65.0/`)
 and the architect's check of arama against it, 2026-11-18
 **Relates to:** [RFC 044](../done/044-keyboard-operability.md) (amends its §2.2
-and answers its §3.2 and §3.3), [RFC 048](./048-library-scale.md) (the gallery's
+and answers its §3.2 and §3.3), [RFC 048](../proposed/048-library-scale.md) (the gallery's
 scale), [RFC 052](../done/052-text-size-and-reach.md)
 
 ## Summary

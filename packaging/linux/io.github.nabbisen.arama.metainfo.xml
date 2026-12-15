@@ -39,27 +39,16 @@
     <color type="primary" scheme_preference="light">#E0BFAE</color>
     <color type="primary" scheme_preference="dark">#683E27</color>
   </branding>
-  <screenshots>
-    <screenshot type="default">
-      <caption>Explorer, with a folder indexed</caption>
-      <caption xml:lang="ja">エクスプローラー（フォルダーのインデックス作成後）</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-en.png</image>
-      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/explorer-ja.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Similarity pairs, with results</caption>
-      <caption xml:lang="ja">類似ペア（結果表示）</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similarity-pairs-en.png</image>
-      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/similarity-pairs-ja.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Settings</caption>
-      <caption xml:lang="ja">設定</caption>
-      <image>https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-en.png</image>
-      <image xml:lang="ja">https://raw.githubusercontent.com/nabbisen/arama/0.44.0/packaging/linux/screenshots/settings-ja.png</image>
-    </screenshot>
-  </screenshots>
   <releases>
+    <release version="0.44.0" date="2026-12-15">
+      <description>
+        <p>
+          Every control can now be reached with Tab or F6 and used with Enter,
+          Space or the arrows. Focus stays where you leave it, is scrolled into
+          view, and its ring can be seen on every control.
+        </p>
+      </description>
+    </release>
     <release version="0.43.0" date="2026-11-18">
       <description>
         <p>
@@ -73,6 +62,7 @@
   </releases>
   <supports>
     <control>pointing</control>
+    <control>keyboard</control>
   </supports>
   <provides>
     <binary>arama</binary>
