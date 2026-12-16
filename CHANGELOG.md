@@ -71,6 +71,8 @@ border around a text field.
   `arama`, which did not change. If you had pinned the old launcher entry
   to a dock or taskbar, it will appear unpinned after upgrading; pin the
   new one in its place.
+- The *Similarity pairs* list shows each pair's similarity as a percentage,
+  as the media-focus strip does.
 
 ### Fixed
 

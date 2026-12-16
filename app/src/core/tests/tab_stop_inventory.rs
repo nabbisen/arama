@@ -463,3 +463,32 @@ fn similar_pairs_dialog_has_stops() {
          where §6.5 sends initial focus"
     );
 }
+
+/// T104 (handoff §6.2, §7): the searching state (`pairs == None`, before
+/// `EmbeddingsReady` arrives) must have a Close stop too, with the same
+/// id as the result state above - not a second, forgotten footer with
+/// no Tab stop at all, which is what T103's capture found.
+#[test]
+fn similar_pairs_dialog_has_a_stop_at_close_while_searching() {
+    use arama_ui_widgets::dialog::similar_pairs_dialog::SimilarPairsDialog;
+    use swdir::DirNode;
+
+    let stops = with_app("similar-pairs-searching", |app| {
+        app.setup.finished = true;
+        let dir_node = DirNode {
+            path: missing_test_path(),
+            sub_dirs: vec![],
+            files: vec![],
+        };
+        app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
+            dir_node, None, 0.0, None,
+        )));
+    });
+    assert_exact_stop_count("the similar pairs dialog while searching", &stops, 1);
+    assert_eq!(
+        stops[0].id,
+        Some(Id::from(SimilarPairsDialog::CLOSE_BUTTON_ID)),
+        "the similar pairs dialog's only Tab stop while searching must be its own Close \
+         button, the same id as once a result arrives"
+    );
+}

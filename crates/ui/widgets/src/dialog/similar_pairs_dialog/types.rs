@@ -39,6 +39,45 @@ impl Default for EmbeddingsReadyResult {
     }
 }
 
+impl EmbeddingsReadyResult {
+    /// Test-only (T104, RFC 053's cross-crate layout matrix): `count`
+    /// synthetic pairs, each with a distinct path and a fixed
+    /// similarity - real content to lay out and scroll, which
+    /// `Default`'s empty list cannot exercise. `SimilarPair` stays
+    /// private to this crate (only this already-public result type
+    /// crosses the boundary, same reasoning as T061 review 162's own
+    /// `EmbeddingsReadyResult` re-export) - this lets `app`'s matrix
+    /// drive a long-list state through the real `EmbeddingsReady`
+    /// message, without widening `SimilarPair`'s own visibility for
+    /// production code. Same pattern as `arama-sidecar`'s
+    /// `FfmpegToolchain::for_test` (`test-util` feature).
+    #[cfg(feature = "test-util")]
+    pub fn for_test_long_list(count: usize) -> Self {
+        let items = (0..count)
+            .map(|i| SimilarPair {
+                left: SimilarPairItem {
+                    path: format!("/fixture/t104-long-list-{i}-left.jpg"),
+                    thumbnail_path: None,
+                },
+                right: SimilarPairItem {
+                    path: format!("/fixture/t104-long-list-{i}-right.jpg"),
+                    thumbnail_path: None,
+                },
+                similarity: 0.9,
+            })
+            .collect();
+        Self {
+            outcome: SimilarityReadOutcome {
+                items,
+                had_errors: false,
+                nothing_indexed: false,
+                ffmpeg_missing_with_videos: false,
+            },
+            total_found: count,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SimilarPairItem {
     pub path: String,

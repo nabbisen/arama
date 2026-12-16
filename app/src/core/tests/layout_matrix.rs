@@ -664,6 +664,43 @@ fn similar_pairs_results() {
     });
 }
 
+/// T104 (handoff §7, §9): a long list - more pairs than fit at any of
+/// this matrix's three window sizes, including 1920 x 1080 - driven
+/// through the real `EmbeddingsReady` message (the same path
+/// `similar_pairs_absence_state` below uses), via
+/// `EmbeddingsReadyResult::for_test_long_list` (`test-util` feature,
+/// `app/Cargo.toml`): `SimilarPair` stays private to
+/// `arama-ui-widgets`, so this crate cannot build one directly. Catches
+/// exactly the regression `similar_pairs_results` (an empty list) never
+/// could: the list's own scrollable growing to its content's height
+/// instead of the room left, pushing Close (and this matrix's own
+/// `assert_property_1`, on every label after the list) past the
+/// window's edge.
+#[test]
+fn similar_pairs_results_long_list() {
+    use arama_ui_widgets::dialog::similar_pairs_dialog::{
+        EmbeddingsReadyResult, SimilarPairsDialog, message as similar_pairs_dialog_message,
+    };
+    use swdir::DirNode;
+
+    run_matrix("similar_pairs_results_long_list", |app, _combo| {
+        app.setup.finished = true;
+        let dir_node = DirNode {
+            path: missing_test_path(),
+            sub_dirs: vec![],
+            files: vec![],
+        };
+        app.similar_pairs_scan_generation = 1;
+        app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
+            dir_node, None, 0.0, None,
+        )));
+        let result = EmbeddingsReadyResult::for_test_long_list(60);
+        let _ = app.update(Message::SimilarPairsDialogMessage(
+            similar_pairs_dialog_message::Message::EmbeddingsReady(1, result),
+        ));
+    });
+}
+
 /// The three RFC 036 absence states - driven through the real message
 /// path (`Message::SimilarPairsDialogMessage(..EmbeddingsReady..)`, the
 /// same one `tests.rs`'s own

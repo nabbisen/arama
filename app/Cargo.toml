@@ -74,3 +74,7 @@ png                         = "0.18"
 # copies in `Cargo.lock` would make the focus tests drive one version's
 # logic over the other's widgets (handoff T101 §6.1).
 snora-interaction            = { workspace = true }
+# T104: `EmbeddingsReadyResult::for_test_long_list` - the layout
+# matrix's own long-pair-list case, same `test-util`-feature pattern
+# `crates/ai/Cargo.toml`'s own `arama-sidecar` dev-dependency line uses.
+arama-ui-widgets              = { workspace = true, features = ["test-util"] }

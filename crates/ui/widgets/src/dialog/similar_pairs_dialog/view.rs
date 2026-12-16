@@ -6,11 +6,23 @@ use iced::widget::{column, container, image, mouse_area, row, space, text};
 use iced::{Element, Length::Fill, widget::scrollable};
 
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
+use crate::similarity_badge;
 
 use super::{SimilarPairsDialog, message::Message};
 
 impl SimilarPairsDialog {
     pub fn view(&self) -> Element<'_, Message> {
+        // T104 (handoff §6.2): built once, used by both the searching
+        // state's early return below and the normal-result column at
+        // the end of this function - the same id (`CLOSE_BUTTON_ID`) in
+        // both, so Tab reaches it and focus-return to the header's
+        // button works from either state (RFC 054 §3.3/§5).
+        let close_button = snora::design::control(&arama_theme::tokens(), text(t("focus.close")))
+            .style(arama_theme::primary)
+            .id(Self::CLOSE_BUTTON_ID)
+            .on_press(Message::CloseClick);
+        let footer = container(close_button).center_x(Fill).padding(10);
+
         // RFC 047 S6 / review 161 #3: the scan runs in the background
         // and produces one result when it completes - it does not
         // stream partial *results* (that remains a non-goal, RFC 047
@@ -22,10 +34,13 @@ impl SimilarPairsDialog {
             Some(x) => x,
             None => {
                 let (compared, total) = self.scan_progress;
-                return container(
-                    text(scanning_text(compared, total)).size(arama_theme::body_size()),
-                )
-                .into();
+                let status =
+                    container(text(scanning_text(compared, total)).size(arama_theme::body_size()));
+                // T104 (handoff §6.2, §9): Close must be on screen while
+                // the search runs too, not only once a result arrives -
+                // T103's capture found the searching state had no Close
+                // at all.
+                return column![status, footer].spacing(10).padding([10, 0]).into();
             }
         };
 
@@ -70,7 +85,7 @@ impl SimilarPairsDialog {
                     .enumerate()
                     .fold(column![].spacing(10), |c, (index, x)| {
                         let row_content = column![
-                            text(x.similarity.to_string()),
+                            similarity_badge(x.similarity),
                             row![
                                 mouse_area(
                                     image(PathBuf::from(if let Some(x) = &x.left.thumbnail_path {
@@ -122,16 +137,24 @@ impl SimilarPairsDialog {
                             };
                         c.push(row_element)
                     });
-            mouse_area(scrollable(pairs_columns))
+            // T104 (handoff §6.1, §14): `.height(Fill)` on the
+            // scrollable itself - `mouse_area::size()` forwards straight
+            // to its content's size (`iced_widget-0.14.2/src/mouse_
+            // area.rs:187-189`), so the `Fill` is not lost one level up.
+            // Without it the scrollable (default `Length::Shrink` on
+            // both axes) grows to its content's full height, with
+            // nothing to stop it: the surrounding `column` is itself
+            // `Shrink`, so a long list pushed `footer` (Close) past the
+            // dialog's, and the window's, bottom edge - T103's finding.
+            // Never a fixed number here or on the dialog (handoff §10):
+            // `Fill` takes exactly the room left after `status`,
+            // `truncation_notice`, `header` and `footer` claim their own
+            // `Shrink` height, whatever that room is at the current
+            // window size.
+            mouse_area(scrollable(pairs_columns).height(Fill))
                 .on_exit(Message::MediaExit)
                 .into()
         };
-
-        let close_button = snora::design::control(&arama_theme::tokens(), text(t("focus.close")))
-            .style(arama_theme::primary)
-            .id(Self::CLOSE_BUTTON_ID)
-            .on_press(Message::CloseClick);
-        let footer = container(close_button).center_x(Fill).padding(10);
 
         column![status, truncation_notice, header, body, footer]
             .spacing(10)

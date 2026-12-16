@@ -29,3 +29,311 @@ fn scanning_text_names_both_counts_once_a_total_is_known() {
     assert!(text.contains("120"), "{text}");
     assert!(!text.contains('{'), "{text}");
 }
+
+// ---------------------------------------------------------------------
+// T104 (handoff §7): Close stays on screen, in every state, at every
+// window size, with a long list - and the score shown the one way the
+// media-focus strip already shows it.
+// ---------------------------------------------------------------------
+//
+// Run first against unmodified `main`'s `view()` (`git show
+// 3f7cf91:crates/ui/widgets/src/dialog/similar_pairs_dialog/view.rs`
+// checked out into a scratch copy): both long-list tests below failed,
+// each reporting Close's bounds extending past the window's bottom
+// edge - see the review-request package's `main-failure.txt` for the
+// literal `cargo test` output. The searching-state test failed
+// differently there: it found *no* Tab stop at all (the early return
+// had no footer), so it panicked inside `close_button_bounds` itself
+// ("must have a Tab stop"), not in `assert_inside_window` - both are
+// the same root cause this task fixes (no Close in that state).
+
+use std::sync::{Arc, Mutex};
+
+use iced::Size;
+use iced_test::core::renderer::Headless;
+use iced_test::core::widget::Id;
+use iced_test::core::widget::operation::{self, Focusable, Operation, Outcome};
+use iced_test::core::{Font, Rectangle};
+use iced_test::runtime::{UserInterface, user_interface};
+
+use super::super::types::{SimilarPair, SimilarPairItem};
+use super::super::{SimilarPairsDialog, message::Message};
+
+type Renderer = iced_test::renderer::Renderer;
+
+/// `ICED_TEST_BACKEND` (`.cargo/config.toml`: `tiny-skia`) so this runs
+/// on the same renderer on every machine - the same reasoning
+/// `context_menu/placement/tests.rs`'s own `headless_renderer` gives.
+fn headless_renderer() -> Renderer {
+    iced_test::futures::futures::executor::block_on(Renderer::new(
+        Font::DEFAULT,
+        iced::Pixels(16.0),
+        std::env::var("ICED_TEST_BACKEND").ok().as_deref(),
+    ))
+    .expect("create a new headless renderer")
+}
+
+fn dir_node() -> swdir::DirNode {
+    swdir::DirNode {
+        path: std::path::PathBuf::from("/nonexistent-t104-fixture"),
+        sub_dirs: vec![],
+        files: vec![],
+    }
+}
+
+fn pair(index: usize) -> SimilarPair {
+    SimilarPair {
+        left: SimilarPairItem {
+            path: format!("/fixture/t104-{index}-left.jpg"),
+            thumbnail_path: None,
+        },
+        right: SimilarPairItem {
+            path: format!("/fixture/t104-{index}-right.jpg"),
+            thumbnail_path: None,
+        },
+        similarity: 0.9,
+    }
+}
+
+/// More pairs than fit at any window size this test checks (each pair
+/// row is at least `MAX_THUMBNAIL_SIZE` = 384px tall) - the shape T103's
+/// real capture found, not a one-item list that happens to fit.
+fn dialog_with_a_long_list() -> SimilarPairsDialog {
+    let pairs = (0..40).map(pair).collect();
+    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None)
+}
+
+fn dialog_while_searching() -> SimilarPairsDialog {
+    SimilarPairsDialog::new(dir_node(), None, 0.0, None)
+}
+
+/// One focus target's id and laid-out bounds - mirrors
+/// `app/src/core/tests/tab_stop_inventory.rs`'s own `Stop`/`Inventory`,
+/// a second instance of the same small technique rather than a
+/// cross-crate dependency on that file's private items.
+struct Inventory {
+    stops: Vec<(Option<Id>, Rectangle)>,
+}
+
+impl<T> Operation<T> for Inventory {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, _state: &mut dyn Focusable) {
+        self.stops.push((id.cloned(), bounds));
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        Outcome::None
+    }
+}
+
+/// Close's own laid-out bounds, for `dialog.view()` rendered inside a
+/// window of `window` size - through iced's real layout engine, one
+/// redraw pass first so bounds are real (not the zero rectangle an
+/// un-drawn tree reports), the same two-step `tab_stop_inventory.rs`
+/// already uses. Panics if Close is not a Tab stop at all (the
+/// searching state's pre-fix shape, see the module doc above) -
+/// callers that need to tell "missing" apart from "off-window" check
+/// for that message, not a `None` return.
+fn close_button_bounds(dialog: &SimilarPairsDialog, window: Size) -> Rectangle {
+    let mut renderer = headless_renderer();
+    let element = dialog.view();
+    let mut raw = UserInterface::build(
+        element,
+        window,
+        user_interface::Cache::default(),
+        &mut renderer,
+    );
+
+    let _ = raw.update(
+        &[iced_test::core::Event::Window(
+            iced_test::core::window::Event::RedrawRequested(iced_test::core::time::Instant::now()),
+        )],
+        iced_test::core::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut iced_test::core::clipboard::Null,
+        &mut Vec::new(),
+    );
+
+    let mut op = Inventory { stops: Vec::new() };
+    raw.operate(&renderer, &mut operation::black_box::<Message, _>(&mut op));
+
+    op.stops
+        .into_iter()
+        .find(|(id, _)| id.as_ref() == Some(&Id::from(SimilarPairsDialog::CLOSE_BUTTON_ID)))
+        .map(|(_, bounds)| bounds)
+        .expect(
+            "the similar pairs dialog must have a Tab stop at its own Close button \
+             (CLOSE_BUTTON_ID) in this state",
+        )
+}
+
+/// A degenerate (zero-area) rectangle is not "on screen" even though its
+/// `y + height <= window.height` trivially holds - found the hard way,
+/// against unmodified `main`'s view: Close's bounds there were
+/// `height: 0.0` (width also shrunk to its inner label's own width, not
+/// the button's), not a positive rectangle past the window's edge. Same
+/// starvation shape `app/src/core/tests/layout_matrix.rs`'s own
+/// `is_legitimately_zero_area` doc comment describes for a different
+/// screen: a `Shrink` column with a too-tall earlier sibling starves a
+/// *later* real control to nothing, rather than letting it overflow
+/// with positive out-of-window bounds. Both shapes mean the same thing
+/// for a user - Close cannot be seen - so both must fail here.
+fn assert_inside_window(bounds: Rectangle, window: Size, how: &str) {
+    assert!(
+        bounds.width > 0.0 && bounds.height > 0.0,
+        "{how}: Close's bounds {bounds:?} have zero area - starved to nothing by an \
+         earlier sibling over-consuming space, the same root cause as being pushed \
+         past the window's edge (T103's finding, review 204 round 2): either way \
+         Close cannot be seen"
+    );
+    assert!(
+        bounds.y >= -0.01,
+        "{how}: Close's bounds {bounds:?} open above the window's top edge ({window:?})"
+    );
+    assert!(
+        bounds.y + bounds.height <= window.height + 0.01,
+        "{how}: Close's bounds {bounds:?} extend past the window's bottom edge \
+         ({window:?}) - this is T103's finding (review 204 round 2): the list's \
+         scrollable grew to its content's height instead of the room left, pushing \
+         the footer (Close) off screen"
+    );
+    assert!(
+        bounds.x >= -0.01 && bounds.x + bounds.width <= window.width + 0.01,
+        "{how}: Close's bounds {bounds:?} extend past the window's width ({window:?})"
+    );
+}
+
+const MIN_WINDOW: Size = Size::new(760.0, 520.0);
+const LAUNCH_WINDOW: Size = Size::new(1280.0, 720.0);
+
+#[test]
+fn close_is_on_screen_with_a_long_list_at_the_minimum_window_size() {
+    let dialog = dialog_with_a_long_list();
+    let bounds = close_button_bounds(&dialog, MIN_WINDOW);
+    assert_inside_window(bounds, MIN_WINDOW, "a long list at the 760x520 minimum");
+}
+
+#[test]
+fn close_is_on_screen_with_a_long_list_at_the_launch_window_size() {
+    let dialog = dialog_with_a_long_list();
+    let bounds = close_button_bounds(&dialog, LAUNCH_WINDOW);
+    assert_inside_window(
+        bounds,
+        LAUNCH_WINDOW,
+        "a long list at the 1280x720 launch size",
+    );
+}
+
+#[test]
+fn close_is_on_screen_while_searching_at_the_minimum_window_size() {
+    let dialog = dialog_while_searching();
+    let bounds = close_button_bounds(&dialog, MIN_WINDOW);
+    assert_inside_window(
+        bounds,
+        MIN_WINDOW,
+        "the searching state at the 760x520 minimum",
+    );
+}
+
+#[test]
+fn close_is_on_screen_while_searching_at_the_launch_window_size() {
+    let dialog = dialog_while_searching();
+    let bounds = close_button_bounds(&dialog, LAUNCH_WINDOW);
+    assert_inside_window(
+        bounds,
+        LAUNCH_WINDOW,
+        "the searching state at the 1280x720 launch size",
+    );
+}
+
+// ---------------------------------------------------------------------
+// The score: one function, so the pair list and the media-focus strip
+// cannot drift apart.
+// ---------------------------------------------------------------------
+
+#[derive(Clone)]
+struct CollectAllText {
+    collected: Arc<Mutex<Vec<iced_test::selector::Target>>>,
+}
+
+impl iced_test::Selector for CollectAllText {
+    type Output = ();
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        if matches!(candidate, iced_test::selector::Candidate::Text { .. }) {
+            self.collected
+                .lock()
+                .unwrap()
+                .push(iced_test::selector::Target::from(candidate));
+        }
+        None
+    }
+
+    fn description(&self) -> String {
+        "collect every Target::Text in the tree".to_owned()
+    }
+}
+
+/// Every text label rendered inside `element` - the same shared-
+/// accumulator technique `app/src/core/tests/layout_probe.rs`'s own
+/// `find_all_text` uses (a second, crate-local copy: that one is
+/// private to `app`'s own test binary).
+fn collect_text<'a, M: Clone + 'a>(
+    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
+) -> Vec<String> {
+    let collected = Arc::new(Mutex::new(Vec::new()));
+    let selector = CollectAllText {
+        collected: collected.clone(),
+    };
+    let mut simulator = iced_test::Simulator::new(element.into());
+    let _ = simulator.find(selector);
+    Arc::try_unwrap(collected)
+        .expect("no other reference survives Simulator::find")
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .filter_map(|target| match target {
+            iced_test::selector::Target::Text { content, .. } => Some(content),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Handoff §6.3/§9: the pair list must show the similarity the same way
+/// the media-focus strip's own `similarity_badge` does ("99.8 %", one
+/// decimal) - through that one function, not a second copy of the
+/// formatting. Proven by rendering both for the identical value and
+/// comparing their text, not by hard-coding "99.8 %" here (which could
+/// not tell "both agree" apart from "both happen to match today").
+#[test]
+fn pair_list_score_text_matches_the_strip_score_text_for_the_same_value() {
+    let similarity = 0.998_f32;
+
+    let badge_text = collect_text(crate::similarity_badge::<()>(similarity))
+        .into_iter()
+        .find(|t| t.contains('%'))
+        .expect("similarity_badge must render a percentage label");
+
+    let one_pair = SimilarPair {
+        left: SimilarPairItem {
+            path: "/fixture/t104-score-left.jpg".to_owned(),
+            thumbnail_path: None,
+        },
+        right: SimilarPairItem {
+            path: "/fixture/t104-score-right.jpg".to_owned(),
+            thumbnail_path: None,
+        },
+        similarity,
+    };
+    let dialog = SimilarPairsDialog::new(dir_node(), Some(vec![one_pair]), 0.0, None);
+
+    let list_texts = collect_text(dialog.view());
+    assert!(
+        list_texts.iter().any(|t| t == &badge_text),
+        "the pair list's own score text must match the strip's (`similarity_badge`) \
+         text for the same value ({badge_text:?}) - found instead: {list_texts:?}"
+    );
+}

@@ -11,6 +11,14 @@ repository.workspace   = true
 categories.workspace   = true
 keywords.workspace     = true
 
+[features]
+# T104: lets `app`'s own tests (the RFC 053 layout matrix) drive a long,
+# realistic `similar_pairs_dialog` pair list through the real
+# `EmbeddingsReady` message, without widening `SimilarPair`'s own
+# visibility for production code - same pattern as `arama-sidecar`'s
+# `test-util` (`FfmpegToolchain::for_test`).
+test-util              = []
+
 [dependencies]
 arama-ai = { workspace = true }
 arama-cache = { workspace = true }
