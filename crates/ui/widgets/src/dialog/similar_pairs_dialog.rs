@@ -90,6 +90,14 @@ impl SimilarPairsDialog {
     pub const CLOSE_BUTTON_ID: &'static str = "similar-pairs-dialog-close-button";
     /// T087 (RFC 054 §3.5, handoff §6.4): the list's one roving Tab stop.
     pub const CURRENT_PAIR_ID: &'static str = "similar-pairs-dialog-current-pair";
+    /// T104 R1 rework (review 205): every row's score badge, current or
+    /// not, carries this id on the fixed-width `container` that wraps
+    /// it - so a test can find and measure every row's rendered width
+    /// directly and confirm they are all equal. Not a Tab stop; shared
+    /// across every row on purpose (the same id marks "a score badge",
+    /// not one specific widget), the same way `view/tests.rs`'s own
+    /// `Inventory` already reads `container` bounds by id for `Close`.
+    pub const SCORE_BADGE_ID: &'static str = "similar-pairs-dialog-score-badge";
 
     pub fn new<T: Into<DirNode>>(
         dir_node: T,

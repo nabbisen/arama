@@ -250,6 +250,159 @@ fn close_is_on_screen_while_searching_at_the_launch_window_size() {
 }
 
 // ---------------------------------------------------------------------
+// R1 (review 205, round 1): every row's score badge must be the same
+// width, current row or not - a bare row inside the list's `Shrink`
+// column used to fill the whole dialog's width via `similarity_badge`'s
+// own `.width(Fill)`, while the *current* row's badge (wrapped, with
+// its two thumbnails, in `snora::design::control`) was clamped to only
+// those thumbnails' own width. The result, measured directly in the
+// real-window capture review 205 cited: a 99.8% row's bar rendered
+// 1171px wide, a 99.9% row's only 708px - the lower score reading as
+// the larger bar. Confirmed failing against commit `27dfddf` (this
+// task's starting point, `view.rs` only reverted to that commit's
+// content so the new `SCORE_BADGE_ID` constant - added this round to
+// `similar_pairs_dialog.rs`, not `view.rs` - still compiles): no
+// container anywhere carries that id yet, so `widths.len() >= 2` fails
+// with `found: []` - see the review-request package's
+// `main-failure-widgets-crate-r1.txt`.
+// ---------------------------------------------------------------------
+
+/// Every `container`'s bounds carrying `target` - `container`-like
+/// widgets (including a bare `row`, per `iced_widget::row::operate`)
+/// report a bound to `Operation::container` even when, as most of the
+/// tree's containers do, `id` is `None`; this keeps only the ones this
+/// task gave an explicit id, in the order the tree was built (one per
+/// pair row, in list order) - the same `container`-bounds channel
+/// `Inventory` above reads for `Close`, just filtered differently.
+struct ContainerBoundsById {
+    target: Id,
+    found: Vec<Rectangle>,
+}
+
+impl<T> Operation<T> for ContainerBoundsById {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id == Some(&self.target) {
+            self.found.push(bounds);
+        }
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        Outcome::None
+    }
+}
+
+/// Every score badge's own laid-out width, in list order - the same
+/// build-then-redraw-then-operate shape `close_button_bounds` uses.
+fn score_badge_widths(dialog: &SimilarPairsDialog, window: Size) -> Vec<f32> {
+    let mut renderer = headless_renderer();
+    let element = dialog.view();
+    let mut raw = UserInterface::build(
+        element,
+        window,
+        user_interface::Cache::default(),
+        &mut renderer,
+    );
+
+    let _ = raw.update(
+        &[iced_test::core::Event::Window(
+            iced_test::core::window::Event::RedrawRequested(iced_test::core::time::Instant::now()),
+        )],
+        iced_test::core::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut iced_test::core::clipboard::Null,
+        &mut Vec::new(),
+    );
+
+    let mut op = ContainerBoundsById {
+        target: Id::from(SimilarPairsDialog::SCORE_BADGE_ID),
+        found: Vec::new(),
+    };
+    raw.operate(&renderer, &mut operation::black_box::<Message, _>(&mut op));
+
+    op.found.into_iter().map(|bounds| bounds.width).collect()
+}
+
+/// A long list, each row a different similarity (descending, so row 0
+/// is the *current* row - `SimilarPairsDialog::new` defaults
+/// `current_pair_index` to `Some(0)` - and every later row is not):
+/// both shapes R1 found distinct (`control`-clamped vs. bare-row-filled)
+/// are exercised in one dialog, not just one of them.
+fn dialog_with_a_long_list_of_varied_similarities() -> SimilarPairsDialog {
+    let pairs: Vec<SimilarPair> = (0..40)
+        .map(|index| SimilarPair {
+            left: SimilarPairItem {
+                path: format!("/fixture/t104-r1-{index}-left.jpg"),
+                thumbnail_path: None,
+            },
+            right: SimilarPairItem {
+                path: format!("/fixture/t104-r1-{index}-right.jpg"),
+                thumbnail_path: None,
+            },
+            similarity: 0.999 - (index as f32) * 0.01,
+        })
+        .collect();
+    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None)
+}
+
+#[test]
+fn every_row_score_badge_is_the_same_width_whether_current_or_not() {
+    let dialog = dialog_with_a_long_list_of_varied_similarities();
+    let widths = score_badge_widths(&dialog, LAUNCH_WINDOW);
+
+    assert!(
+        widths.len() >= 2,
+        "expected at least two score badges (one current, one not) to compare - \
+         found: {widths:?}"
+    );
+    let first = widths[0];
+    assert!(
+        first > 0.0,
+        "a score badge's width must not be zero: {widths:?}"
+    );
+    for (index, width) in widths.iter().enumerate() {
+        assert!(
+            (width - first).abs() < 0.5,
+            "row {index}'s score badge is {width}px wide, row 0's (the *current* row) \
+             is {first}px wide - every row's bar must be the same length regardless of \
+             which row is current (review 205, R1): {widths:?}"
+        );
+    }
+}
+
+#[test]
+fn a_higher_score_s_badge_is_never_narrower_than_a_lower_score_s() {
+    // Row order matches `dialog_with_a_long_list_of_varied_similarities`'s
+    // own descending similarity, so `widths[i]` is a strictly higher
+    // score than `widths[i + 1]` for every `i`.
+    let dialog = dialog_with_a_long_list_of_varied_similarities();
+    let widths = score_badge_widths(&dialog, LAUNCH_WINDOW);
+
+    // Without this, an empty `widths` (no score badge found at all, as
+    // on unmodified `27dfddf`) would make the loop below vacuously
+    // pass - the one shape this test must not let through quietly.
+    assert_eq!(
+        widths.len(),
+        40,
+        "expected one score badge per row (40 pairs) - found: {widths:?}"
+    );
+
+    for (index, pair) in widths.windows(2).enumerate() {
+        let (higher_score_width, lower_score_width) = (pair[0], pair[1]);
+        assert!(
+            higher_score_width + 0.5 >= lower_score_width,
+            "row {index}'s badge (the higher score) is {higher_score_width}px wide, row \
+             {}'s (the lower score) is {lower_score_width}px wide - a higher score's bar \
+             must never render narrower than a lower score's (review 205, R1): {widths:?}",
+            index + 1
+        );
+    }
+}
+
+// ---------------------------------------------------------------------
 // The score: one function, so the pair list and the media-focus strip
 // cannot drift apart.
 // ---------------------------------------------------------------------

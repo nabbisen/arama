@@ -10,6 +10,27 @@ use crate::similarity_badge;
 
 use super::{SimilarPairsDialog, message::Message};
 
+/// T104 R1 rework (review 205): the gap between a pair's two thumbnails,
+/// reused both for the thumbnails' own `row` spacing and for computing
+/// `SCORE_BADGE_WIDTH` below - one number, not two that could drift.
+const PAIR_THUMBNAILS_SPACING: u16 = 10;
+
+/// T104 R1 rework (review 205): `similarity_badge` draws its fill bar as
+/// wide as the room it is given (`.width(Fill)` on its own inner `row`).
+/// Before this fix, the *current* row's badge was wrapped (with its two
+/// thumbnails) in `snora::design::control`, which clamps width to its
+/// content's own size - so its badge ended up exactly this wide. Every
+/// *other* row's badge, pushed bare into the list's `Shrink` column,
+/// instead filled the whole dialog's width, because a `Fill` child still
+/// claims all the room a `Shrink` parent is handed from above. The
+/// result: a lower score's bar visually read as far larger than a
+/// higher score's (measured in review 205: 708px at 99.9% vs. 1171px at
+/// 99.8%). Fixing it means giving *every* row's badge this same fixed
+/// width - derived from `MAX_THUMBNAIL_SIZE` and the spacing above, not
+/// a new number - so `Fill` has nowhere to go but this one value,
+/// whichever row it is.
+const SCORE_BADGE_WIDTH: u32 = (MAX_THUMBNAIL_SIZE as u32) * 2 + PAIR_THUMBNAILS_SPACING as u32;
+
 impl SimilarPairsDialog {
     pub fn view(&self) -> Element<'_, Message> {
         // T104 (handoff §6.2): built once, used by both the searching
@@ -84,8 +105,15 @@ impl SimilarPairsDialog {
                     .iter()
                     .enumerate()
                     .fold(column![].spacing(10), |c, (index, x)| {
+                        // T104 R1 rework (review 205): fixed width, the
+                        // same for every row - see `SCORE_BADGE_WIDTH`'s
+                        // own doc comment above for why `similarity_badge`
+                        // cannot be pushed in bare.
+                        let score_badge = container(similarity_badge(x.similarity))
+                            .width(SCORE_BADGE_WIDTH)
+                            .id(SimilarPairsDialog::SCORE_BADGE_ID);
                         let row_content = column![
-                            similarity_badge(x.similarity),
+                            score_badge,
                             row![
                                 mouse_area(
                                     image(PathBuf::from(if let Some(x) = &x.left.thumbnail_path {
@@ -122,7 +150,7 @@ impl SimilarPairsDialog {
                                 ))
                                 .interaction(iced::mouse::Interaction::Pointer),
                             ]
-                            .spacing(10),
+                            .spacing(PAIR_THUMBNAILS_SPACING as u32),
                         ];
 
                         let row_element: Element<'_, Message> =
