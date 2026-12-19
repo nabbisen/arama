@@ -398,12 +398,20 @@ impl App {
     ///    to, and a user who left nothing focused gets the button back,
     ///    as the notes promise ("focus is back on Select ffmpeg
     ///    folder").
+    ///
+    /// Review 206 round 4/R15: these two must run in that order, not
+    /// merely be batched together - `Task::batch` merges the two
+    /// streams with `SelectAll` (`iced_runtime-0.14.0/src/task.rs`),
+    /// which promises nothing about which one's operation reaches the
+    /// widget tree first. If `focus_if_unclaimed` ran first, the
+    /// button's own stale `is_focused` (not yet cleared) would itself
+    /// count as "something is focused", so it would never focus the
+    /// button at all - exactly the bug R11 exists to fix. `chain` runs
+    /// the second task only once the first has completely finished.
     fn reenable_select_ffmpeg_folder(&mut self) -> Task<Message> {
         self.settings_page.set_ffmpeg_select_enabled(true);
-        Task::batch([
-            unfocus_stale(AiSettings::SELECT_FFMPEG_FOLDER_ID),
-            focus_if_unclaimed(AiSettings::SELECT_FFMPEG_FOLDER_ID),
-        ])
+        unfocus_stale(AiSettings::SELECT_FFMPEG_FOLDER_ID)
+            .chain(focus_if_unclaimed(AiSettings::SELECT_FFMPEG_FOLDER_ID))
     }
 
     pub(super) fn pick_ffmpeg_directory(&mut self) -> Task<Message> {
