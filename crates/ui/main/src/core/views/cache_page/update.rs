@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use iced::widget::operation::focus;
 
 use super::{
     CachePage,
@@ -25,7 +26,16 @@ impl CachePage {
                     self.prune_target_input = s;
                     Task::none()
                 }
-                Internal::RefreshPressed => self.load_task(),
+                Internal::RefreshPressed => {
+                    // T105 rework (review 206 R3): `load_task` sets
+                    // `self.busy = true` synchronously, right here, in
+                    // this same `update` - which is what disables the
+                    // Refresh button itself (`view.rs`'s own `on_press_
+                    // maybe(if self.busy { None } ...)`) - a
+                    // replacement. The architect decided the
+                    // successor: the *Filter by path* field.
+                    Task::batch([focus(Self::FILTER_INPUT_ID), self.load_task()])
+                }
                 Internal::CachePressed => {
                     let path = PathBuf::from(self.dir_input.trim());
                     // The app validates further; the page only emits the

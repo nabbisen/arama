@@ -23,6 +23,7 @@ use arama_i18n::{t, t_with};
 use arama_ui_main::views::cache_page;
 use arama_ui_widgets::dialog::settings_dialog;
 use iced::Task;
+use iced::widget::operation::focus;
 use swdir::{DirNode, FilterRule, Recurse, Swdir};
 
 use super::super::{
@@ -438,7 +439,20 @@ impl App {
                     // handoff §6.2) is refused here too, the same as a
                     // delete's own re-check at Confirm.
                     match self.cache_activity.begin_pruning() {
-                        Ok(()) => Task::batch([task, prune_task(max_bytes)]),
+                        Ok(()) => {
+                            // T105 rework (review 206 R3): `begin_
+                            // pruning` just above is what actually
+                            // disables Prune (`cache_page/view.rs`'s
+                            // own `prune_enabled` reads `idle`, derived
+                            // from `CacheActivity` every frame) - a
+                            // replacement. The architect decided the
+                            // successor: the *Target* field.
+                            Task::batch([
+                                task,
+                                prune_task(max_bytes),
+                                focus(cache_page::CachePage::PRUNE_TARGET_INPUT_ID),
+                            ])
+                        }
                         Err(ActivityRefused) => {
                             self.push_cache_activity_refused_toast(
                                 "toast.cache_prune_refused.title",
@@ -488,7 +502,23 @@ impl App {
                     self.sync_aside_processing();
                     let reload = self.run_finished_reload();
                     let pending = self.start_pending_indexing();
-                    Task::batch([task, reload, pending])
+                    // T105 rework (review 206 R3): `finish_indexing`
+                    // above is what disables this row's own Stop
+                    // control - the whole "caching... + Stop" column
+                    // is replaced by a plain timestamp text
+                    // (`cache_page/view.rs`'s `cached_at_col`), so the
+                    // control does not merely disable, it vanishes - a
+                    // replacement. The architect decided the
+                    // successor: the *Filter by path* field, never
+                    // the row's own *Clear* (handoff §10's rule,
+                    // restated by review 206 R3: never a successor
+                    // that deletes).
+                    Task::batch([
+                        task,
+                        reload,
+                        pending,
+                        focus(cache_page::CachePage::FILTER_INPUT_ID),
+                    ])
                 }
             },
             cache_page::message::Message::Internal(_) => task,
@@ -1002,5 +1032,9 @@ fn dir_path_thumbnail_path_map(
     ret
 }
 
+#[cfg(test)]
+mod prune_focuses_target_field;
+#[cfg(test)]
+mod stop_focuses_filter_field;
 #[cfg(test)]
 mod tests;

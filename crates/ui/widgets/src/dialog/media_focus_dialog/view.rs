@@ -70,20 +70,45 @@ impl MediaFocusDialog {
         .padding([0, 20])
         .align_y(Center);
 
-        let history_previous_button = snora::design::control(&tokens, icon_arrow_left())
+        // T105 rework (review 206 R3): whether pressing ←/→ *right now*
+        // leaves that same button enabled afterward - the only case
+        // `.keeps_focus` is correct for (handoff §10's prohibited
+        // shortcut: a control that disables itself registers no focus
+        // target at all, so the declaration would do nothing). ←
+        // stays enabled after a press only when the new index would
+        // still be `> 0` (i.e. the current index is `> 1`); → stays
+        // enabled only when the new index would still be `< len - 1`
+        // (i.e. the current index is `< len - 2`). The other end for
+        // each disables the pressed button itself - a replacement,
+        // fixed in `update.rs` instead by explicitly focusing the
+        // other arrow.
+        let history_previous_stays_enabled_after_press = 1 < self.history_index;
+        let history_next_stays_enabled_after_press = self.history_index + 2 < self.history.len();
+
+        let mut history_previous_button = snora::design::control(&tokens, icon_arrow_left())
             .style(arama_theme::primary)
+            .id(Self::HISTORY_PREVIOUS_ID)
             .on_press_maybe(if 0 < self.history_index {
                 Some(Message::HistoryPrevious)
             } else {
                 None
             });
-        let history_next_button = snora::design::control(&tokens, icon_arrow_right())
+        if history_previous_stays_enabled_after_press {
+            history_previous_button =
+                history_previous_button.keeps_focus(Self::HISTORY_PREVIOUS_ID);
+        }
+
+        let mut history_next_button = snora::design::control(&tokens, icon_arrow_right())
             .style(arama_theme::primary)
+            .id(Self::HISTORY_NEXT_ID)
             .on_press_maybe(if self.history_index < self.history.len() - 1 {
                 Some(Message::HistoryNext)
             } else {
                 None
             });
+        if history_next_stays_enabled_after_press {
+            history_next_button = history_next_button.keeps_focus(Self::HISTORY_NEXT_ID);
+        }
 
         let open_with_default_button = snora::design::control(&tokens, icon_external_link())
             .style(arama_theme::primary)

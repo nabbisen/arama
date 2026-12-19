@@ -18,13 +18,24 @@
 //! this task's changes - no `FILTER_INPUT_ID` at all, `FilterClear`
 //! returning `Task::none()`) to confirm this fails there - see the
 //! review package's evidence for the exact failure message.
+//!
+//! T105 rework (review 206 R2): this used to apply a stand-in
+//! `operation::focusable::focus(FILTER_INPUT_ID)` to the post-press
+//! frame by hand and check that it lands - which only proves the
+//! successor id exists and is reachable, not that `update()` actually
+//! returns a `Task` that moves focus there (`Task::none()` would have
+//! passed the old check too). `crate::test_support::run_focus_task`
+//! (shared by every such test in this crate) now runs the real `Task`
+//! `FilterClear`'s own `update()` call returns, so this fails on
+//! unmodified `main` because that call returns `Task::none()` there,
+//! not because `FILTER_INPUT_ID` is unreachable.
 
 use iced::Size;
 use iced::keyboard::{Key, key::Named};
 use iced_test::core::Rectangle;
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::Id;
-use iced_test::core::widget::operation::{self, Focusable, Operation, Outcome};
+use iced_test::core::widget::operation::{Focusable, Operation, Outcome};
 use iced_test::core::{Font, clipboard, mouse, time, window};
 use iced_test::runtime::{UserInterface, user_interface};
 use iced_test::simulator::{press_key, release_key};
@@ -167,53 +178,42 @@ fn clearing_the_filter_focuses_the_filter_field() {
         messages.iter().any(|m| matches!(m, Message::FilterClear)),
         "pressing the focused ✕ must publish FilterClear - got {messages:?}"
     );
+    let message = messages
+        .into_iter()
+        .find(|m| matches!(m, Message::FilterClear))
+        .expect("asserted present above");
+
+    // `raw`/`element` above borrow `gallery` immutably for their own
+    // lifetime - carry only the `Cache` forward and rebuild a fresh
+    // widget tree from `gallery`'s own new state after the real
+    // `update()` call, exactly the way the real runtime would show
+    // the next frame before running a `Task`'s own operations against
+    // it (review 206 R2: `crate::test_support::run_focus_task` is
+    // what actually runs that real `Task`, rather than hand-applying
+    // a stand-in focus operation to the post-press frame).
     let cache = raw.into_cache();
-    for message in messages {
-        let _ = gallery.update(message);
-    }
+    let task = gallery.update(message);
     assert!(gallery.filter.is_empty(), "the filter must be cleared");
 
-    // Unlike a disclosure's `.keeps_focus` (automatic, widget-tree-
-    // level, read with nothing applied by hand - see
-    // `app/src/core/tests/folder_tree_toggle_keeps_focus.rs`), this
-    // fix is an explicit `operation::focus(FILTER_INPUT_ID)` returned
-    // as a `Task` from `Gallery::update` - only a real, running `iced`
-    // program executes a returned `Task` (the same, already-
-    // established limitation `app/src/core/tests/focus_continuity_
-    // after_activation.rs`'s own module doc comment and `app/src/
-    // core/tests/dialog_focus_returns_on_close.rs`'s `id_is_reachable`
-    // describe for this in-process harness). What is provable here,
-    // the same way `id_is_reachable` proves it for `handle_dialog_
-    // close`'s own explicit refocus: that `FILTER_INPUT_ID` really
-    // exists and really is a reachable focus target in the post-press
-    // view, by applying that exact operation by hand - trusting
-    // iced's own runtime, as both of those files already do, to
-    // actually run the `Task` `update.rs` returns. The real-window
-    // capture (this package's own evidence) is the dynamic proof that
-    // it does.
     let element = gallery.view(THUMBNAIL_SIZE);
     let mut raw = UserInterface::build(element, WINDOW, cache, &mut renderer);
     redraw(&mut renderer, &mut raw);
+    let _ = crate::test_support::run_focus_task(task, &mut renderer, &mut raw);
 
     let target = Id::from(Gallery::FILTER_INPUT_ID);
-    let mut focus_op = operation::focusable::focus::<Message>(target.clone());
-    raw.operate(
-        &renderer,
-        &mut operation::black_box::<Message, _>(&mut focus_op),
-    );
-    redraw(&mut renderer, &mut raw);
     let found = focused_id(&renderer, &mut raw);
     eprintln!(
-        "=== filter field reachable after FilterClear -> {found:?} (expected \
+        "=== focus after running FilterClear's own returned Task -> {found:?} (expected \
          Some({:?})) ===",
         Gallery::FILTER_INPUT_ID
     );
     assert_eq!(
         found,
         Some(target),
-        "T105: the ✕ disables itself once the filter is empty - a replacement; `update.rs` \
-         must focus the filter field explicitly instead, in the same update - and the \
-         filter field's own id must exist and be reachable for that to be possible at all. \
-         On unmodified main this id does not exist at all. Found {found:?} instead."
+        "T105 (review 206 R2): the ✕ disables itself once the filter is empty - a \
+         replacement; `update.rs` must return a Task that focuses the filter field \
+         explicitly instead, in the same update - and actually running that real Task must \
+         land focus there. On unmodified main, FilterClear returns Task::none(), so nothing \
+         is focused. Found {found:?} instead."
     );
 }

@@ -7,7 +7,7 @@ mod tab;
 use arama_env::target_media_type::TargetMediaType;
 use arama_env::{TextScale, ThemePreset, ffmpeg_location::FfmpegLocationPreference};
 use arama_i18n::Locale;
-use tab::{about::About, ai_settings::AiSettings, general_settings::GeneralSettings};
+use tab::{about::About, general_settings::GeneralSettings};
 // T086 (handoff §4, from F1's finding in review 192): `Tab` was only
 // `use`d into this module, never re-exported, so no test outside this
 // crate could select a specific settings tab. A `pub use` keeps `tab`
@@ -20,6 +20,11 @@ pub use tab::file_system_settings::FileSystemSettings;
 // every frame and hands it down through `SettingsDialog::view`/
 // `file_system_cache_delete_enabled`.
 pub use tab::file_system_settings::CacheActivityBlocker;
+// T105 rework (review 206 R3): `app` needs `AiSettings::
+// SELECT_FFMPEG_FOLDER_ID` to focus it again once the picker it opens
+// returns (`handle_ffmpeg_directory_picked`) - same reasoning as
+// `FileSystemSettings`'s own re-export just above.
+pub use tab::ai_settings::AiSettings;
 
 #[derive(Clone, Debug)]
 pub struct SettingsDialog {

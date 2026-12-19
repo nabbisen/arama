@@ -18,6 +18,8 @@ mod update;
 mod view;
 
 #[cfg(test)]
+mod refresh_focuses_filter_field;
+#[cfg(test)]
 mod tests;
 
 use message::{Internal, Message};
@@ -71,6 +73,23 @@ pub struct CachePage {
 }
 
 impl CachePage {
+    /// T105 rework (review 206 R3): the one-off prune-target text
+    /// field (*Target*). *Prune*'s own fix (`app/src/core/update/
+    /// cache.rs`, where the App-level disabling actually happens -
+    /// `view()`'s `prune_enabled` depends on `idle`, which only the
+    /// App's own `CacheActivity` can change) focuses this field once
+    /// pruning starts and *Prune* itself is no longer a Tab stop.
+    pub const PRUNE_TARGET_INPUT_ID: &'static str = "cache-page-prune-target-input";
+    /// T105 rework (review 206 R3): the substring filter field
+    /// (*Filter by path*). Both *Refresh* (below, fixed in this same
+    /// crate - `busy` is this page's own field) and the per-row *Stop*
+    /// (`app/src/core/update/cache.rs`, App-level, same reasoning as
+    /// *Prune*) focus this field once the control that was pressed is
+    /// no longer a Tab stop - never the row's own *Clear*, which
+    /// deletes (handoff §10's own rule, restated by review 206 R3: "a
+    /// successor is never one that deletes").
+    pub const FILTER_INPUT_ID: &'static str = "cache-page-filter-input";
+
     /// Async table reload: read both namespaces, merge per directory.
     pub fn load_task(&mut self) -> Task<Message> {
         self.busy = true;

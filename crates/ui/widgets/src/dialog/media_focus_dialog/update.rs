@@ -35,22 +35,41 @@ impl MediaFocusDialog {
                 );
             }
             Message::HistoryPrevious => {
+                // T105 rework (review 206 R3): the pressed index, before
+                // the move - whether ← disables *itself* (a replacement,
+                // reaching the new index `0`) is a property of this
+                // transition, not of the new state alone (which cannot
+                // tell "reached 0 just now" from "was already 0").
+                let pressed_index = self.history_index;
                 self.history_index -= 1;
 
                 let cloned = self.clone();
-                return Task::perform(
+                let refetch = Task::perform(
                     async move { cloned.similar_media() },
                     Message::SimilarMediaReady,
                 );
+                if pressed_index == 1 {
+                    // The new index is 0: ← just disabled itself -
+                    // focus → instead, in this same update.
+                    return Task::batch([focus(Self::HISTORY_NEXT_ID), refetch]);
+                }
+                return refetch;
             }
             Message::HistoryNext => {
+                let pressed_index = self.history_index;
                 self.history_index += 1;
 
                 let cloned = self.clone();
-                return Task::perform(
+                let refetch = Task::perform(
                     async move { cloned.similar_media() },
                     Message::SimilarMediaReady,
                 );
+                if pressed_index + 2 == self.history.len() {
+                    // The new index is `len - 1`: → just disabled
+                    // itself - focus ← instead, in this same update.
+                    return Task::batch([focus(Self::HISTORY_PREVIOUS_ID), refetch]);
+                }
+                return refetch;
             }
             Message::OpenWithDefault => {
                 let path = self.history[self.history_index].clone();

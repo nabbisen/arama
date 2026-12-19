@@ -42,6 +42,15 @@ tokio                       = { workspace = true }
 
 [dev-dependencies]
 iced_test                   = "0.14"
+# T105 rework (review 206 R2): the only way a test can prove a press's
+# own returned `Task<Message>` - not a stand-in `operation::focus`
+# applied by hand - is what moves focus, is to actually run it:
+# `iced_runtime::task::into_stream` is public (`iced_runtime-0.14.0/
+# src/task.rs:489`) and this exact version is already in `Cargo.lock`,
+# pulled in transitively through `iced` - an explicit, reviewer-
+# granted exception to the handoff's "no new dependency" rule (§5),
+# for this one case only (review 206 R2).
+iced_runtime                = "0.14"
 # T074 Phase 0: decodes the PNG `iced_test::Snapshot::matches_image`
 # writes to a scratch path, to inspect specific pixels for a non-clipping
 # overflow check - already in Cargo.lock (iced_test uses it internally for

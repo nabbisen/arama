@@ -49,3 +49,11 @@ tempfile = { workspace = true }
 # version already in `Cargo.lock` via `app`'s and `arama-ui-main`'s
 # existing dev-dependency - no new package.
 iced_test = "0.14"
+# T105 rework (review 206 R2): same reasoning as `app/Cargo.toml`'s own
+# `iced_runtime` line - proving a "replacement" test's own `update()`
+# call really returns the focus-moving `Task`, by actually running it
+# (`iced_runtime::task::into_stream`), rather than hand-applying a
+# stand-in `operation::focus`. Already in `Cargo.lock` at this exact
+# version via `iced`'s own dependency - an explicit, reviewer-granted
+# exception to the handoff's "no new dependency" rule (§5).
+iced_runtime = "0.14"

@@ -97,6 +97,7 @@ impl CachePage {
         let prune_row = row![
             text(format!("{}: {footprint}", t("cache.footprint"))),
             text_input(&t("cache.prune.placeholder"), &self.prune_target_input)
+                .id(CachePage::PRUNE_TARGET_INPUT_ID)
                 .on_input(|s| Message::Internal(Internal::PruneTargetInput(s)))
                 .width(Fixed(120.0)),
             text(t("cache.prune.unit_mib")).style(text::secondary),
@@ -159,6 +160,7 @@ impl CachePage {
         // ── Filter row ────────────────────────────────────────────────
         let filter_row = row![
             text_input(&t("cache.filter.placeholder"), &self.filter)
+                .id(CachePage::FILTER_INPUT_ID)
                 .on_input(|s| Message::Internal(Internal::FilterInput(s))),
             snora::design::control(&tokens, icon_refresh_cw())
                 .style(arama_theme::primary)

@@ -59,6 +59,18 @@ impl Default for AiSettings {
 }
 
 impl AiSettings {
+    /// T105 rework (review 206 R3): *Select ffmpeg folder* disables
+    /// itself the instant it is pressed (`pick_ffmpeg_directory`,
+    /// `app/src/core/update/ffmpeg.rs`), before the native picker it
+    /// opens even returns - a replacement at that moment. The
+    /// architect decided the successor: back on itself, once the
+    /// `update` that re-enables it (`handle_ffmpeg_directory_picked`,
+    /// same file) runs with the picker's own result - the fix lives in
+    /// that *later*, re-enabling `update`, not in the one that
+    /// disables it (handoff §10: never `keeps_focus`/focus a control
+    /// that ends this very `update` disabled).
+    pub const SELECT_FFMPEG_FOLDER_ID: &'static str = "settings-ai-select-ffmpeg-folder-button";
+
     pub(crate) fn new(preference: FfmpegLocationPreference) -> Self {
         Self {
             ffmpeg_preference: preference,

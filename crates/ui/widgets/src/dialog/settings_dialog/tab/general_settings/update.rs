@@ -24,7 +24,9 @@ impl GeneralSettings {
                 // transition leaves the pressed arrow enabled
                 // (`view.rs`'s own `.keeps_focus` handles those).
                 task = match (previous, value) {
-                    (1, 2) => focus(GeneralSettings::SUB_DIR_DEPTH_DECREASE_ID),
+                    (1, GeneralSettings::SUB_DIR_DEPTH_MAX) => {
+                        focus(GeneralSettings::SUB_DIR_DEPTH_DECREASE_ID)
+                    }
                     (1, 0) => focus(GeneralSettings::SUB_DIR_DEPTH_INCREASE_ID),
                     _ => Task::none(),
                 };

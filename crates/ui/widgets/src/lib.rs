@@ -14,4 +14,6 @@
 pub mod context_menu;
 pub mod dialog;
 mod similarity_badge;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub use similarity_badge::view::similarity_badge;

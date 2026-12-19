@@ -4,6 +4,8 @@ use arama_env::cache_lookup_strategy::CacheLookupStrategy;
 use arama_sidecar::media::video::video_engine::FfmpegToolchain;
 use iced::Task;
 
+#[cfg(test)]
+mod history_focus;
 pub mod message;
 mod similar_media;
 mod types;
@@ -49,6 +51,17 @@ impl MediaFocusDialog {
     pub const CLOSE_BUTTON_ID: &'static str = "media-focus-dialog-close-button";
     /// T087 (RFC 054 §3.5, handoff §6.4): the strip's one roving Tab stop.
     pub const CURRENT_STRIP_ITEM_ID: &'static str = "media-focus-dialog-current-strip-item";
+    /// T105 rework (review 206 R3): the history ← button. Structurally
+    /// identical to *Sub dir depth*'s arrows - a clamped, two-ended
+    /// range (`0..history.len()`) where each end disables the control
+    /// that reached it. ← stays enabled after its own press whenever
+    /// the new index is still `> 0` (a disclosure, `view.rs`'s own
+    /// `.keeps_focus`); it disables itself exactly when the new index
+    /// reaches `0` (a replacement - `update.rs` focuses → instead).
+    pub const HISTORY_PREVIOUS_ID: &'static str = "media-focus-dialog-history-previous-button";
+    /// T105 rework (review 206 R3): the history → button, the mirror
+    /// of [`Self::HISTORY_PREVIOUS_ID`] at the other end of the range.
+    pub const HISTORY_NEXT_ID: &'static str = "media-focus-dialog-history-next-button";
 
     pub fn new<T: Into<PathBuf>>(
         path: T,

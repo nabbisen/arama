@@ -1005,4 +1005,7 @@ fn walk_errors_summary(errors: &[WalkError]) -> String {
 pub(crate) static ARAMA_DATA_HOME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
+pub(crate) mod test_support;
+
+#[cfg(test)]
 mod tests;

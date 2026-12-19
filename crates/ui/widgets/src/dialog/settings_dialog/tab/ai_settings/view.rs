@@ -88,7 +88,8 @@ impl AiSettings {
                 space().into()
             };
         let select_button = snora::design::control(&tokens, text(t("settings.ai.ffmpeg_select")))
-            .style(arama_theme::primary);
+            .style(arama_theme::primary)
+            .id(AiSettings::SELECT_FFMPEG_FOLDER_ID);
         let select_button = if self.ffmpeg_select_enabled {
             select_button.on_press(Message::SelectFfmpegDirectory)
         } else {

@@ -8,7 +8,9 @@ use arama_sidecar::media::video::video_engine::discovery::{
     FfmpegDiscoveryTicket, FilesystemIssue, PreferenceRetainReason, PreferenceTransition,
     SearchLimit, clear_selection, prepare_selection, publish_validated_selection,
 };
+use arama_ui_widgets::dialog::settings_dialog::AiSettings;
 use iced::Task;
+use iced::widget::operation::focus;
 
 use super::super::{
     App,
@@ -93,6 +95,12 @@ impl App {
                 self.settings_page.set_ffmpeg_select_enabled(false);
                 self.settings_page
                     .set_ffmpeg_candidate_checking(&preference);
+                // T105 rework (review 206 R3): re-enabled just above,
+                // then disabled again right here for the async
+                // candidate check this plan starts - this arm ends
+                // with the control disabled, not a focus target at
+                // all (handoff §10: never focus a control that
+                // disables itself), so no focus task here.
                 request_task(&self.ffmpeg_runtime, preference, epoch)
             }
             SelectionPickPlan::Rejected {
@@ -105,9 +113,18 @@ impl App {
                     t("toast.ffmpeg_settings.title"),
                     t("toast.ffmpeg_settings.folder_unsafe.body"),
                 );
-                Task::none()
+                // T105 rework (review 206 R3): the picker returned a
+                // folder this arm rejected - nothing disables the
+                // control again in this arm, so it is a replacement
+                // whose successor, decided by the architect, is
+                // itself: focus it again, back where the picker took
+                // it from.
+                focus(AiSettings::SELECT_FFMPEG_FOLDER_ID)
             }
-            SelectionPickPlan::Cancelled => Task::none(),
+            // T105 rework (review 206 R3): the picker was cancelled -
+            // same reasoning as `Rejected` just above, nothing
+            // disables the control again here either.
+            SelectionPickPlan::Cancelled => focus(AiSettings::SELECT_FFMPEG_FOLDER_ID),
         }
     }
 
@@ -461,5 +478,7 @@ fn run_current_picker<T: Clone, R>(
     authority.accept_picker(picker_epoch).then(operation)
 }
 
+#[cfg(test)]
+mod select_ffmpeg_folder_focus;
 #[cfg(test)]
 mod tests;

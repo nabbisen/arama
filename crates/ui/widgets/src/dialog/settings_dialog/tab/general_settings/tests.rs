@@ -30,6 +30,24 @@
 //! `depth_0_to_1_keeps_focus_on_the_increase_arrow` and `depth_2_to_1_
 //! keeps_focus_on_the_decrease_arrow` also fail on `main` (no id, no
 //! `keeps_focus` at all there).
+//!
+//! T105 rework (review 206 R1, R2):
+//! - The disclosure cases' own "fails on `main`" evidence must show
+//!   focus actually being lost after the press succeeds - not an id
+//!   that cannot even be found to press in the first place (R1). The
+//!   redone `main`-failure run gives each arrow a plain `.id(..)` in
+//!   place of `.keeps_focus(..)` - nothing else - so the press itself
+//!   still lands, and only the focus-after-the-next-frame check fails.
+//! - The replacement cases below used to apply `operation::focusable::
+//!   focus(successor)` to the post-press frame by hand and check that
+//!   it lands - which proves the successor id exists and is reachable,
+//!   not that `update()` actually returns a `Task` that moves focus
+//!   there (`Task::none()` would have passed the old check too, R2).
+//!   `focus_after_running_task` below runs the real `Task` `update()`
+//!   returns (`crate::test_support::run_focus_task`, shared by every
+//!   such test in this crate) and reads focus only after that - so
+//!   these two now fail on `main` because `update()` returns `Task::
+//!   none()` there, not because an id is unreachable.
 
 use arama_env::target_media_type::TargetMediaType;
 use arama_env::{TextScale, ThemePreset};
@@ -177,38 +195,29 @@ fn focused_id_after_next_frame(
 
 /// For the two *replacement* cases below: unlike `.keeps_focus`
 /// (automatic, widget-tree-level), `update.rs`'s fix is an explicit
-/// `operation::focus(successor_id)` returned as a `Task` - only a
-/// real, running `iced` program executes a returned `Task`
-/// (`focus_continuity_after_activation.rs`'s own module doc comment,
-/// `dialog_focus_returns_on_close.rs`'s `id_is_reachable`: the same,
-/// already-established limitation of this in-process harness). What
-/// is provable here, the same way `id_is_reachable` already proves it
-/// for `handle_dialog_close`'s own explicit refocus: that the
-/// successor id this task names really exists and really is a
-/// reachable focus target in the post-press view, by applying that
-/// exact operation (`operation::focusable::focus`) by hand - trusting
-/// iced's own runtime, as both of those files already do, to actually
-/// run the `Task` `update.rs` returns. The real-window capture (this
-/// package's own evidence) is the dynamic proof that it does.
-fn id_is_reachable_after_next_frame(
-    settings: &GeneralSettings,
+/// `operation::focus(successor_id)` **returned as a `Task` from
+/// `update()`** - review 206 R2: this must actually run that `Task`
+/// (`crate::test_support::run_focus_task`, shared by every such test
+/// in this crate), not hand-apply a stand-in focus operation, which
+/// would prove only that the successor id exists and is reachable,
+/// not that `update()` itself is what moves focus there. `message` is
+/// applied to `settings` first (mirroring what the caller already does
+/// for the disclosure cases, just not discarded here) so the `Task`
+/// this returns is the real one the press produced.
+fn focus_after_running_task(
+    settings: &mut GeneralSettings,
+    message: Message,
     mut renderer: Renderer,
     cache: user_interface::Cache,
-    target: &'static str,
-) -> bool {
+) -> Option<Id> {
+    let task = settings.update(message);
+
     let element = settings.view(None);
     let mut raw = UserInterface::build(element, Size::new(600.0, 600.0), cache, &mut renderer);
     redraw(&mut renderer, &mut raw);
 
-    let target = Id::from(target);
-    let mut focus_op = focusable::focus::<Message>(target.clone());
-    raw.operate(
-        &renderer,
-        &mut operation::black_box::<Message, _>(&mut focus_op),
-    );
-    redraw(&mut renderer, &mut raw);
-
-    focused_id(&renderer, &mut raw) == Some(target)
+    let _ = crate::test_support::run_focus_task(task, &mut renderer, &mut raw);
+    focused_id(&renderer, &mut raw)
 }
 
 #[test]
@@ -252,27 +261,25 @@ fn depth_1_to_2_focuses_the_decrease_arrow() {
             .any(|m| matches!(m, Message::SubDirDepthLimitChanged(2))),
         "pressing ↑ at depth 1 must publish SubDirDepthLimitChanged(2) - got {messages:?}"
     );
-    for message in messages {
-        let _ = settings.update(message);
-    }
+    let message = messages
+        .into_iter()
+        .find(|m| matches!(m, Message::SubDirDepthLimitChanged(2)))
+        .expect("asserted present above");
 
-    let reachable = id_is_reachable_after_next_frame(
-        &settings,
-        renderer,
-        cache,
-        GeneralSettings::SUB_DIR_DEPTH_DECREASE_ID,
-    );
+    let found = focus_after_running_task(&mut settings, message, renderer, cache);
     eprintln!(
-        "=== ↓'s own id reachable after ↑ 1 -> 2 (↑ now disabled) -> {reachable} (expected \
-         true) ==="
+        "=== focus after running ↑ 1 -> 2's own returned Task (↑ now disabled) -> {found:?} \
+         (expected Some(decrease)) ==="
     );
-    assert!(
-        reachable,
-        "T105: ↑ disables itself at depth 2 - a replacement, not a disclosure \
+    assert_eq!(
+        found,
+        Some(Id::from(GeneralSettings::SUB_DIR_DEPTH_DECREASE_ID)),
+        "T105 (review 206 R2): ↑ disables itself at depth 2 - a replacement, not a disclosure \
          (`.keeps_focus` would do nothing for a control with no handler). `update.rs` must \
-         focus ↓ explicitly instead, in the same update - and ↓'s own id must exist and be \
-         reachable for that to be possible at all. On unmodified main, neither arrow has an \
-         id, so this is unreachable there."
+         return a `Task` that focuses ↓ explicitly instead, in the same update - and actually \
+         running that real Task must land focus there. On unmodified main, `update.rs` \
+         returns `Task::none()` for this transition, so nothing is focused. Found {found:?} \
+         instead."
     );
 }
 
@@ -288,26 +295,24 @@ fn depth_1_to_0_focuses_the_increase_arrow() {
             .any(|m| matches!(m, Message::SubDirDepthLimitChanged(0))),
         "pressing ↓ at depth 1 must publish SubDirDepthLimitChanged(0) - got {messages:?}"
     );
-    for message in messages {
-        let _ = settings.update(message);
-    }
+    let message = messages
+        .into_iter()
+        .find(|m| matches!(m, Message::SubDirDepthLimitChanged(0)))
+        .expect("asserted present above");
 
-    let reachable = id_is_reachable_after_next_frame(
-        &settings,
-        renderer,
-        cache,
-        GeneralSettings::SUB_DIR_DEPTH_INCREASE_ID,
-    );
+    let found = focus_after_running_task(&mut settings, message, renderer, cache);
     eprintln!(
-        "=== ↑'s own id reachable after ↓ 1 -> 0 (↓ now disabled) -> {reachable} (expected \
-         true) ==="
+        "=== focus after running ↓ 1 -> 0's own returned Task (↓ now disabled) -> {found:?} \
+         (expected Some(increase)) ==="
     );
-    assert!(
-        reachable,
-        "T105: ↓ disables itself at depth 0 - a replacement; `update.rs` must focus ↑ \
-         explicitly instead, in the same update - and ↑'s own id must exist and be \
-         reachable for that to be possible at all. On unmodified main, neither arrow has an \
-         id, so this is unreachable there."
+    assert_eq!(
+        found,
+        Some(Id::from(GeneralSettings::SUB_DIR_DEPTH_INCREASE_ID)),
+        "T105 (review 206 R2): ↓ disables itself at depth 0 - a replacement; `update.rs` must \
+         return a `Task` that focuses ↑ explicitly instead, in the same update - and actually \
+         running that real Task must land focus there. On unmodified main, `update.rs` \
+         returns `Task::none()` for this transition, so nothing is focused. Found {found:?} \
+         instead."
     );
 }
 

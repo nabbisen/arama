@@ -1,14 +1,16 @@
-use std::sync::Mutex;
-
 use super::{
     CacheActivityBlocker, FS_INFO_COMPUTE_COUNT, FileSystemSettings, FsInfo,
     cache_delete_disabled_reason,
 };
 
-// This crate has no existing `ARAMA_DATA_HOME`-mutating test to share
-// a lock with (confirmed by search) - this one, local to this file,
-// is enough to keep it from racing a future one added here.
-static DATA_HOME_TEST_LOCK: Mutex<()> = Mutex::new(());
+// T105 rework (review 206 R2/R6): this used to be a `Mutex` local to
+// this file, with a comment noting there was no other `ARAMA_DATA_HOME`
+// -mutating test in this crate to share it with (confirmed by search,
+// at the time). That stopped being true once the media-focus-dialog
+// history test needed the same isolation - a second, separate `Mutex`
+// here would not have blocked that one, letting both race the same
+// process-global environment variable. Shared now, in `test_support`.
+use crate::test_support::DATA_HOME_TEST_LOCK;
 
 /// T100 (RFC 055 §6 Q5): constructed directly (`FileSystemSettings {
 /// .. }`) rather than through `FileSystemSettings::new()`/`refresh()`,

@@ -86,7 +86,8 @@ impl GeneralSettings {
         // depth 1 -> 0, ↑ at depth 1 -> 2) disables the pressed button
         // itself - a replacement, fixed in `update.rs` instead by
         // explicitly focusing the other arrow.
-        let down_stays_enabled_after_press = self.sub_dir_depth_limit == 2;
+        let down_stays_enabled_after_press =
+            self.sub_dir_depth_limit == GeneralSettings::SUB_DIR_DEPTH_MAX;
         let up_stays_enabled_after_press = self.sub_dir_depth_limit == 0;
 
         let mut down_arrow = snora::design::control(&tokens, icon_arrow_down().size(12))
@@ -108,13 +109,15 @@ impl GeneralSettings {
             .padding(2)
             .style(arama_theme::primary)
             .id(Self::SUB_DIR_DEPTH_INCREASE_ID)
-            .on_press_maybe(if self.sub_dir_depth_limit < 2 {
-                Some(Message::SubDirDepthLimitChanged(
-                    self.sub_dir_depth_limit + 1,
-                ))
-            } else {
-                None
-            });
+            .on_press_maybe(
+                if self.sub_dir_depth_limit < GeneralSettings::SUB_DIR_DEPTH_MAX {
+                    Some(Message::SubDirDepthLimitChanged(
+                        self.sub_dir_depth_limit + 1,
+                    ))
+                } else {
+                    None
+                },
+            );
         if up_stays_enabled_after_press {
             up_arrow = up_arrow.keeps_focus(Self::SUB_DIR_DEPTH_INCREASE_ID);
         }

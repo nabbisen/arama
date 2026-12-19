@@ -33,6 +33,14 @@ impl GeneralSettings {
         "settings-general-sub-dir-depth-increase-button";
     pub const SUB_DIR_DEPTH_DECREASE_ID: &'static str =
         "settings-general-sub-dir-depth-decrease-button";
+    /// T105 rework (review 206 R4): the one place *Sub dir depth*'s
+    /// upper limit is written - `view.rs`'s own enablement/`keeps_focus`
+    /// conditions and `update.rs`'s own disabling-transition match arm
+    /// both read this constant now, rather than each writing the
+    /// literal `2` on its own (they could silently disagree if the
+    /// range ever changed). The lower limit (`0`) is not duplicated
+    /// anywhere - only the upper one was written twice.
+    pub const SUB_DIR_DEPTH_MAX: u8 = 2;
 
     pub fn new(
         target_media_type: &TargetMediaType,

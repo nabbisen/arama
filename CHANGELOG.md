@@ -41,10 +41,12 @@ border around a text field.
   - A confirmation opens on *Cancel*, never on the action it is confirming,
     and closing it returns you to the button that opened it.
   - *Similarity pairs* does the same, and now has its own *Close* button.
-  - When a press disables the very control you pressed, focus moves to the
-    one that takes its place: *Sub dir depth*'s arrows move focus to the
-    other arrow when the one you pressed reaches its limit, and clearing the
-    Explorer filter moves focus to the filter field.
+  - If the button you pressed can no longer be used, focus moves to a
+    control near it, never to one that deletes: the other arrow at the end
+    of *Sub dir depth* or of the media-focus history, the filter field after
+    the filter is cleared, the *Target* field after *Prune*, and the *Filter
+    by path* field after the Cache page's refresh or *Stop*. When the ffmpeg
+    folder picker closes, focus is back on *Select ffmpeg folder*.
 - **Focus is scrolled into view and can be seen.**
   - Focus moved with the keyboard is scrolled into view on every page.
   - Its ring is drawn clear of the control, so it can be seen on a filled
