@@ -18,7 +18,15 @@ impl MediaFocusDialog {
                 // open); this is the moment a non-empty strip actually
                 // arrives (here, and after every re-fetch below).
                 self.current_strip_index = (!self.similar_media.is_empty()).then_some(0);
-                if self.current_strip_index.is_some() {
+                // T105 rework (review 206 round 4/R10): only take the
+                // strip's focus if the fetch that produced this result
+                // asked for it (the dialog's own first lookup, or
+                // opening a strip item) - see `strip_focus_on_ready`'s
+                // own doc comment. History ←/→ and the cache-lookup
+                // select already place focus synchronously, in the same
+                // `update` that starts their own refetch; this must not
+                // override that once their refetch's result arrives.
+                if self.current_strip_index.is_some() && self.strip_focus_on_ready {
                     return focus(Self::CURRENT_STRIP_ITEM_ID);
                 }
             }
@@ -27,6 +35,10 @@ impl MediaFocusDialog {
                 self.history_index = self.history.len() - 1;
                 self.hovered_media_item_path_str = None;
                 self.similar_media = vec![];
+                // T087 §6.4: opening a strip item is one of the two
+                // cases whose refetch should take the strip's focus
+                // once it arrives.
+                self.strip_focus_on_ready = true;
 
                 let cloned = self.clone();
                 return Task::perform(
@@ -42,6 +54,12 @@ impl MediaFocusDialog {
                 // tell "reached 0 just now" from "was already 0").
                 let pressed_index = self.history_index;
                 self.history_index -= 1;
+                // T105 rework (review 206 round 4/R10): this arm's own
+                // press already places focus synchronously below (on
+                // the other arrow, or by leaving it on this one via
+                // `keeps_focus`) - the refetch's later `SimilarMedia
+                // Ready` must not move it again.
+                self.strip_focus_on_ready = false;
 
                 let cloned = self.clone();
                 let refetch = Task::perform(
@@ -58,6 +76,8 @@ impl MediaFocusDialog {
             Message::HistoryNext => {
                 let pressed_index = self.history_index;
                 self.history_index += 1;
+                // Same reasoning as `HistoryPrevious` above.
+                self.strip_focus_on_ready = false;
 
                 let cloned = self.clone();
                 let refetch = Task::perform(
@@ -81,6 +101,10 @@ impl MediaFocusDialog {
             }
             Message::CacheLookupStrategyChanged(x) => {
                 self.cache_lookup_strategy = x;
+                // T105 rework (review 206 round 4/R10): the select
+                // itself already keeps/moves focus on its own press -
+                // this refetch's result must not move it again.
+                self.strip_focus_on_ready = false;
 
                 let cloned = self.clone();
                 return Task::perform(

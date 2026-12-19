@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use iced_runtime::Action;
 use iced_runtime::futures::futures::StreamExt;
 use iced_runtime::futures::futures::executor::block_on;
+use iced_test::core::widget::operation::Outcome;
 use iced_test::core::{clipboard, mouse, time, window};
 use iced_test::runtime::UserInterface;
 
@@ -73,9 +74,19 @@ pub(crate) fn run_focus_task_no_redraw<Message: 'static>(
         block_on(async {
             while let Some(action) = stream.next().await {
                 match action {
-                    Action::Widget(mut operation) => {
+                    // T105 rework (review 206 round 4/R11): an
+                    // `Operation` can ask to be followed by another one
+                    // (`Outcome::Chain`, e.g. `focus_if_unclaimed`'s own
+                    // count-then-decide shape) - the real `iced_winit`
+                    // shell loops `operate()`/`finish()` until it stops
+                    // chaining; this harness must do the same.
+                    Action::Widget(mut operation) => loop {
                         raw.operate(renderer, &mut *operation);
-                    }
+                        match operation.finish() {
+                            Outcome::None | Outcome::Some(()) => break,
+                            Outcome::Chain(next) => operation = next,
+                        }
+                    },
                     Action::Output(message) => outputs.push(message),
                     _ => {}
                 }

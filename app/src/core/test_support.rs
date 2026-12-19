@@ -114,9 +114,22 @@ pub(crate) fn run_focus_task_no_redraw(
         block_on(async {
             while let Some(action) = stream.next().await {
                 match action {
-                    Action::Widget(mut operation) => {
+                    // T105 rework (review 206 round 4/R11): an
+                    // `Operation` can ask to be followed by another one
+                    // (`Outcome::Chain`, e.g. `focus_if_unclaimed`'s own
+                    // count-then-decide shape) - the real `iced_winit`
+                    // shell loops `operate()`/`finish()` until it stops
+                    // chaining (`iced_winit-0.14.0/src/lib.rs`'s own
+                    // `Action::Widget` handling); this harness must do
+                    // the same, or a chained operation's second phase
+                    // never actually runs.
+                    Action::Widget(mut operation) => loop {
                         raw.operate(renderer, &mut *operation);
-                    }
+                        match operation.finish() {
+                            Outcome::None | Outcome::Some(()) => break,
+                            Outcome::Chain(next) => operation = next,
+                        }
+                    },
                     Action::Output(message) => outputs.push(message),
                     _ => {}
                 }

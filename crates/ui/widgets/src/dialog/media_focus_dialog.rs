@@ -44,6 +44,19 @@ pub struct MediaFocusDialog {
     /// (focus stays on Close); `Some(0)` as soon as a non-empty
     /// `similar_media` result arrives.
     current_strip_index: Option<usize>,
+    /// T105 rework (review 206 round 4/R10): whether the *next*
+    /// `Message::SimilarMediaReady` to arrive should take the strip's
+    /// focus (T087 §6.4's own rule - opening the dialog, and opening a
+    /// strip item). Recorded here, by whichever `update` arm starts the
+    /// fetch, rather than guessed from the result itself - there is
+    /// nothing in a `SimilarMediaReady` outcome that distinguishes "this
+    /// is the dialog's first lookup" from "this is History ←/→'s own
+    /// refetch", so the intent has to travel with the fetch, not be
+    /// inferred after the fact. History ←/→ and the cache-lookup select
+    /// each already place focus synchronously, in the very same `update`
+    /// that starts their own refetch - that placement must not be
+    /// overridden once the refetch's result arrives later.
+    strip_focus_on_ready: bool,
 }
 
 impl MediaFocusDialog {
@@ -83,6 +96,9 @@ impl MediaFocusDialog {
             ffmpeg_toolchain,
             cache_lookup_select_open: false,
             current_strip_index: None,
+            // The dialog's own first lookup (T087 §6.4) - the strip
+            // should take focus once it actually arrives non-empty.
+            strip_focus_on_ready: true,
         }
     }
 

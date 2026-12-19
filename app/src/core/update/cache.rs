@@ -20,13 +20,12 @@ use arama_env::{
     cache_thumbnail_dir_path, diagnostic,
 };
 use arama_i18n::{t, t_with};
+use arama_ui_main::focus::unfocus_stale;
 use arama_ui_main::views::cache_page;
 use arama_ui_widgets::dialog::settings_dialog;
 use iced::Task;
 use iced::widget::operation::focus;
 use swdir::{DirNode, FilterRule, Recurse, Swdir};
-
-use super::focus_ops::unfocus_stale;
 
 use super::super::{
     ActivityRefused, App, CacheActivity, PendingIndexing,
@@ -593,7 +592,7 @@ impl App {
         // where you leave it").
         //
         // The real cause is a bug in snora-interaction itself (not
-        // arama's - see `focus_ops`'s own doc comment for the full
+        // arama's - see `arama_ui_main::core::focus`'s own doc comment for the full
         // explanation and the snora team's confirmation): a disabled
         // control is skipped entirely by `Control::operate`, so the
         // `focus(PRUNE_TARGET_INPUT_ID)` issued from `Event::

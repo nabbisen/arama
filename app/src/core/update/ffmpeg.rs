@@ -8,6 +8,7 @@ use arama_sidecar::media::video::video_engine::discovery::{
     FfmpegDiscoveryTicket, FilesystemIssue, PreferenceRetainReason, PreferenceTransition,
     SearchLimit, clear_selection, prepare_selection, publish_validated_selection,
 };
+use arama_ui_main::focus::{focus_if_unclaimed, unfocus_stale};
 use arama_ui_widgets::dialog::settings_dialog::AiSettings;
 use iced::Task;
 use iced::widget::operation::focus;
@@ -201,13 +202,18 @@ impl App {
                 if self.ffmpeg_authority.intent(epoch) == Some(FfmpegRequestIntent::Selection) {
                     let candidate = self.ffmpeg_authority.request_preference(epoch).cloned();
                     let resolution = self.ffmpeg_authority.retain_prior(epoch);
-                    self.settings_page.set_ffmpeg_select_enabled(true);
+                    // T105 rework (review 206 round 4/R11): this is one
+                    // of the four sites where *Select ffmpeg folder*
+                    // re-enables in a later, separate `update` from the
+                    // one that disabled it - see `reenable_select_
+                    // ffmpeg_folder`'s own doc comment.
+                    let reenable = self.reenable_select_ffmpeg_folder();
                     self.publish_ffmpeg_authority();
                     if let Some(candidate) = candidate {
                         self.settings_page
                             .set_ffmpeg_candidate_failure(&candidate, &outcome);
                     }
-                    return self.resume_after_rollback(resolution);
+                    return Task::batch([reenable, self.resume_after_rollback(resolution)]);
                 }
                 let terminal = match &outcome {
                     FfmpegDiscoveryOutcome::Ready { toolchain, .. } => {
@@ -255,20 +261,22 @@ impl App {
                                     Ok((preference, toolchain)),
                                 );
                                 self.publish_ffmpeg_authority();
-                                self.settings_page.set_ffmpeg_select_enabled(true);
-                                Task::none()
+                                // T105 rework (review 206 round 4/R11):
+                                // see `reenable_select_ffmpeg_folder`'s
+                                // own doc comment.
+                                self.reenable_select_ffmpeg_folder()
                             }
                             PreferenceTransition::Retained { .. } => {
                                 let resolution = self
                                     .ffmpeg_authority
                                     .finish_selection_persistence::<()>(epoch, Err(()));
                                 self.publish_ffmpeg_authority();
-                                self.settings_page.set_ffmpeg_select_enabled(true);
+                                let reenable = self.reenable_select_ffmpeg_folder();
                                 self.push_error_toast(
                                     t("toast.ffmpeg_settings.title"),
                                     t("toast.ffmpeg_settings.validated_save_failed.body"),
                                 );
-                                self.resume_after_rollback(resolution)
+                                Task::batch([reenable, self.resume_after_rollback(resolution)])
                             }
                             _ => unreachable!(),
                         }
@@ -344,13 +352,15 @@ impl App {
         let task = if self.ffmpeg_authority.intent(epoch) == Some(FfmpegRequestIntent::Selection) {
             let candidate = self.ffmpeg_authority.request_preference(epoch).cloned();
             let resolution = self.ffmpeg_authority.retain_prior(epoch);
-            self.settings_page.set_ffmpeg_select_enabled(true);
+            // T105 rework (review 206 round 4/R11): see `reenable_
+            // select_ffmpeg_folder`'s own doc comment.
+            let reenable = self.reenable_select_ffmpeg_folder();
             self.publish_ffmpeg_authority();
             if let Some(candidate) = candidate {
                 self.settings_page
                     .set_ffmpeg_candidate_failure(&candidate, &outcome);
             }
-            self.resume_after_rollback(resolution)
+            Task::batch([reenable, self.resume_after_rollback(resolution)])
         } else {
             self.ffmpeg_authority.publish_terminal(
                 epoch,
@@ -369,6 +379,31 @@ impl App {
             t("toast.ffmpeg_settings.worker_stopped.body"),
         );
         task
+    }
+
+    /// T105 rework (review 206 round 4/R11): the one place every
+    /// re-enable site for *Select ffmpeg folder*'s Accepted path (the
+    /// interactive pick that starts an async candidate check,
+    /// `FfmpegRequestIntent::Selection`) calls, so the fix is defined
+    /// once rather than copy-pasted into each of the four call sites
+    /// below. Bundles:
+    /// 1. R7's `unfocus_stale` - clears this control's own stale
+    ///    `is_focused`, left behind by the same disable-elsewhere/
+    ///    re-enable-elsewhere snora bug *Prune* and *Refresh* have (see
+    ///    `arama_ui_main::core::focus`'s own doc comment for the full
+    ///    account);
+    /// 2. `focus_if_unclaimed` - focuses the button again, but only if
+    ///    nothing else currently holds focus, so a user who has moved
+    ///    on while the candidate check ran keeps whatever they moved
+    ///    to, and a user who left nothing focused gets the button back,
+    ///    as the notes promise ("focus is back on Select ffmpeg
+    ///    folder").
+    fn reenable_select_ffmpeg_folder(&mut self) -> Task<Message> {
+        self.settings_page.set_ffmpeg_select_enabled(true);
+        Task::batch([
+            unfocus_stale(AiSettings::SELECT_FFMPEG_FOLDER_ID),
+            focus_if_unclaimed(AiSettings::SELECT_FFMPEG_FOLDER_ID),
+        ])
     }
 
     pub(super) fn pick_ffmpeg_directory(&mut self) -> Task<Message> {

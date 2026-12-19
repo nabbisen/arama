@@ -13,7 +13,6 @@ use arama_cache::{
 use arama_env::{cache_storage_path, cache_thumbnail_dir_path};
 use iced::Task;
 
-mod focus_ops;
 pub mod message;
 mod update;
 mod view;

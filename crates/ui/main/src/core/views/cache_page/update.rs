@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use iced::Task;
 use iced::widget::operation::focus;
 
+use crate::core::focus::unfocus_stale;
+
 use super::{
     CachePage,
-    focus_ops::unfocus_stale,
     message::{Event, Internal, Message},
     parse_mib_target,
 };
@@ -68,7 +69,7 @@ impl CachePage {
                     // RefreshPressed`, which already issued its own
                     // `focus(FILTER_INPUT_ID)` at press time) - exactly
                     // the same stale-focus race *Prune* has (see
-                    // `focus_ops`'s own doc comment). Clear Refresh's
+                    // `crate::core::focus`'s own doc comment). Clear Refresh's
                     // own leftover focus by its id, once, right here;
                     // wherever focus actually is is left untouched.
                     unfocus_stale(CachePage::REFRESH_BUTTON_ID)

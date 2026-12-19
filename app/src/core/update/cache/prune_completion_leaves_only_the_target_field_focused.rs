@@ -30,7 +30,7 @@
 //! unchanged.
 //!
 //! **What this reproduces.** On `f02611e` (round 2's own, wrong, fix -
-//! see `focus_ops`'s own doc comment and `handle_cache_prune_finished`'s
+//! see `arama_ui_main::core::focus`'s own doc comment and `handle_cache_prune_finished`'s
 //! for why it is wrong), `handle_cache_prune_finished` re-issues
 //! `focus(PRUNE_TARGET_INPUT_ID)`. Applied to a tree where Prune's own
 //! stale `is_focused` was never cleared (never visited by the first,
