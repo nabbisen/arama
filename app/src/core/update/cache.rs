@@ -582,7 +582,26 @@ impl App {
              Pruning before this handler",
         );
         let reload = self.cache_page.load_task().map(Message::CachePageMessage);
-        Task::batch([reload, self.start_pending_indexing()])
+        // T105 rework (review 206 round 2 investigation): a real-window
+        // capture showed the ring settling back on *Prune itself*, not
+        // the Target field, once pruning finished fast enough (a tiny
+        // test cache resolves this quickly) - confirmed in
+        // `snora-interaction-0.69.0/src/control.rs` (`Control::operate`):
+        // a disabled control is skipped entirely by `operate()`, so the
+        // original `focus(PRUNE_TARGET_INPUT_ID)` (queued from the press
+        // itself, applied while Prune was still disabled) never visited
+        // Prune to unfocus it - its own leftover `is_focused` from
+        // before the press survives until some other event clears it,
+        // which does not reliably happen before Prune re-enables itself
+        // here (idle again, and the Target text is still valid).
+        // Re-issuing the same operation from *this* handler closes that
+        // gap: by now `finish_pruning` has already run, so whatever view
+        // this operation is applied to already reflects Prune's true,
+        // settled state - still disabled (nothing to unfocus) or
+        // freshly re-enabled (and then visited, and explicitly
+        // unfocused, by this very operation).
+        let refocus = focus(cache_page::CachePage::PRUNE_TARGET_INPUT_ID);
+        Task::batch([reload, self.start_pending_indexing(), refocus])
     }
 
     /// Task 039: the confirm dialog is already closed by the time this
@@ -1032,6 +1051,8 @@ fn dir_path_thumbnail_path_map(
     ret
 }
 
+#[cfg(test)]
+mod prune_completion_focus_investigation;
 #[cfg(test)]
 mod prune_focuses_target_field;
 #[cfg(test)]
