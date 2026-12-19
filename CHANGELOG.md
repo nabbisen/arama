@@ -36,11 +36,15 @@ border around a text field.
   grid's current item.** The menu stays inside the window, wherever the item
   is.
 - **Focus stays where you leave it.**
-  - After Enter on a side-bar item or a Settings tab, focus stays on it, and
-    Tab continues from it.
+  - After Enter on a side-bar item, a Settings tab or the folder-tree button,
+    focus stays on it, and Tab continues from it.
   - A confirmation opens on *Cancel*, never on the action it is confirming,
     and closing it returns you to the button that opened it.
   - *Similarity pairs* does the same, and now has its own *Close* button.
+  - When a press disables the very control you pressed, focus moves to the
+    one that takes its place: *Sub dir depth*'s arrows move focus to the
+    other arrow when the one you pressed reaches its limit, and clearing the
+    Explorer filter moves focus to the filter field.
 - **Focus is scrolled into view and can be seen.**
   - Focus moved with the keyboard is scrolled into view on every page.
   - Its ring is drawn clear of the control, so it can be seen on a filled

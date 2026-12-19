@@ -74,29 +74,56 @@ impl GeneralSettings {
         .spacing(10)
         .wrap();
 
+        // T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`, handoff
+        // §6.2-§6.3): whether pressing ↓/↑ *right now* (at the current
+        // depth) leaves that same button enabled afterward - the only
+        // case `.keeps_focus` is correct for (a control that disables
+        // itself registers no focus target at all, so the declaration
+        // would do nothing there - handoff §10's own prohibited
+        // shortcut). ↓ stays enabled after a press only at depth 2 (2 ->
+        // 1, ↓ remains > 0); ↑ stays enabled after a press only at depth
+        // 0 (0 -> 1, ↑ remains < 2). The other direction for each (↓ at
+        // depth 1 -> 0, ↑ at depth 1 -> 2) disables the pressed button
+        // itself - a replacement, fixed in `update.rs` instead by
+        // explicitly focusing the other arrow.
+        let down_stays_enabled_after_press = self.sub_dir_depth_limit == 2;
+        let up_stays_enabled_after_press = self.sub_dir_depth_limit == 0;
+
+        let mut down_arrow = snora::design::control(&tokens, icon_arrow_down().size(12))
+            .padding(2)
+            .style(arama_theme::primary)
+            .id(Self::SUB_DIR_DEPTH_DECREASE_ID)
+            .on_press_maybe(if 0 < self.sub_dir_depth_limit {
+                Some(Message::SubDirDepthLimitChanged(
+                    self.sub_dir_depth_limit - 1,
+                ))
+            } else {
+                None
+            });
+        if down_stays_enabled_after_press {
+            down_arrow = down_arrow.keeps_focus(Self::SUB_DIR_DEPTH_DECREASE_ID);
+        }
+
+        let mut up_arrow = snora::design::control(&tokens, icon_arrow_up().size(12))
+            .padding(2)
+            .style(arama_theme::primary)
+            .id(Self::SUB_DIR_DEPTH_INCREASE_ID)
+            .on_press_maybe(if self.sub_dir_depth_limit < 2 {
+                Some(Message::SubDirDepthLimitChanged(
+                    self.sub_dir_depth_limit + 1,
+                ))
+            } else {
+                None
+            });
+        if up_stays_enabled_after_press {
+            up_arrow = up_arrow.keeps_focus(Self::SUB_DIR_DEPTH_INCREASE_ID);
+        }
+
         let sub_dir_depth_limit = row![
             text(t("settings.general.sub_dir_depth")),
-            snora::design::control(&tokens, icon_arrow_down().size(12))
-                .padding(2)
-                .style(arama_theme::primary)
-                .on_press_maybe(if 0 < self.sub_dir_depth_limit {
-                    Some(Message::SubDirDepthLimitChanged(
-                        self.sub_dir_depth_limit - 1,
-                    ))
-                } else {
-                    None
-                }),
+            down_arrow,
             text(self.sub_dir_depth_limit),
-            snora::design::control(&tokens, icon_arrow_up().size(12))
-                .padding(2)
-                .style(arama_theme::primary)
-                .on_press_maybe(if self.sub_dir_depth_limit < 2 {
-                    Some(Message::SubDirDepthLimitChanged(
-                        self.sub_dir_depth_limit + 1,
-                    ))
-                } else {
-                    None
-                }),
+            up_arrow,
         ]
         .spacing(5);
 

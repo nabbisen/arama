@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
+#[cfg(test)]
+mod filter_clear_focuses_filter_field;
 pub mod geometry;
 pub mod message;
 mod update;
@@ -45,6 +47,14 @@ impl Gallery {
     /// T087 (handoff §14): the scrollable the grid lives in, so the
     /// current item can be scrolled into view after a move.
     pub const SCROLLABLE_ID: &'static str = "gallery-scrollable";
+    /// T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`, handoff
+    /// §6.2): the filter's own text field. `FilterClear`'s ✕ disables
+    /// *itself* once the filter is empty (`on_press_maybe(filter_active
+    /// .then_some(..))`, `view.rs`) - a replacement, not a disclosure
+    /// (`.keeps_focus` would do nothing for a control with no handler) -
+    /// so `update.rs` focuses this field explicitly instead, in the same
+    /// `update` that clears the filter.
+    pub const FILTER_INPUT_ID: &'static str = "gallery-filter-input";
 
     pub fn new() -> Self {
         Self::default()

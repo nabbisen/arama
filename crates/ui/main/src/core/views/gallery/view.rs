@@ -36,6 +36,7 @@ impl Gallery {
 
         let filter_row = row![
             text_input(&t("gallery.filter.placeholder"), &self.filter)
+                .id(Self::FILTER_INPUT_ID)
                 .on_input(Message::FilterChanged),
             snora::design::control(&arama_theme::tokens(), text(t("gallery.filter.clear")))
                 .style(arama_theme::primary)

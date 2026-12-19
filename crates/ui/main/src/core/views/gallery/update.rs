@@ -28,7 +28,13 @@ impl Gallery {
             Message::FilterClear => {
                 self.filter.clear();
                 self.reconcile_current();
-                Task::none()
+                // T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`,
+                // handoff §6.2): the ✕ disables itself once the filter
+                // is empty (`view.rs`'s `on_press_maybe(filter_active
+                // .then_some(..))`), so it is a replacement, not a
+                // disclosure - focus its successor, the filter field
+                // itself, explicitly, in this same `update`.
+                focus(Self::FILTER_INPUT_ID)
             }
             Message::Move {
                 mv,

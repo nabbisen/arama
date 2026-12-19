@@ -1545,6 +1545,8 @@ mod focus_after_f6_cycle;
 mod focus_after_setup_tab;
 #[path = "tests/focus_continuity_after_activation.rs"]
 mod focus_continuity_after_activation;
+#[path = "tests/folder_tree_toggle_keeps_focus.rs"]
+mod folder_tree_toggle_keeps_focus;
 #[path = "tests/gallery_current_item_scroll.rs"]
 mod gallery_current_item_scroll;
 #[path = "tests/layout_matrix.rs"]

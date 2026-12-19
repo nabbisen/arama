@@ -18,6 +18,20 @@ use super::ARAMA_DATA_HOME_TEST_LOCK;
 use super::{App, CacheActivity, Dialog, NavPage, message::Message, setup_complete};
 
 impl App {
+    /// T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`, handoff §6):
+    /// the folder-tree toggle's own id. Opening or closing the tree is a
+    /// *disclosure* — the button itself never disables (it always has
+    /// `on_press(Message::ToggleAside)`, handoff §14's own risk note
+    /// confirms `handle_toggle_aside`'s expand task never takes focus
+    /// itself), only the tree's own Tab stop appears or disappears after
+    /// it. Before this task the button had no id and declared nothing, so
+    /// opening the tree added a Tab stop snora could not explain, and
+    /// focus was dropped entirely (T103 round 3's real-window walk,
+    /// review 204). `view()` below declares `.keeps_focus(Self::
+    /// FOLDER_TREE_TOGGLE_ID)` unconditionally - correct because the
+    /// button is never the one that goes away.
+    pub(super) const FOLDER_TREE_TOGGLE_ID: &'static str = "explorer-folder-tree-toggle-button";
+
     /// T100 (handoff §11): the value `FileSystemSettings`/`SettingsDialog`
     /// receive every frame instead of storing their own copy of "what is
     /// blocking Cache delete" - `None` means `CacheActivity::Idle`.
@@ -141,7 +155,16 @@ impl App {
                         } else {
                             arama_theme::ghost
                         })
-                        .on_press(Message::ToggleAside),
+                        .on_press(Message::ToggleAside)
+                        // T105 (RFC 054 §3.3, handoff §6.1): a
+                        // disclosure, not a replacement - the button
+                        // itself stays enabled either way; only the
+                        // tree's own Tab stop (aside::TREE_CONTROL_ID)
+                        // appears or disappears after it. Without this,
+                        // opening the tree added a Tab stop snora could
+                        // not explain, and focus was dropped entirely
+                        // (T103 round 3, review 204).
+                        .keeps_focus(Self::FOLDER_TREE_TOGGLE_ID),
                     text(toggle_tooltip),
                     tooltip::Position::Right,
                 );
