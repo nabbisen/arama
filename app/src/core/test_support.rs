@@ -85,6 +85,30 @@ pub(crate) fn run_focus_task(
     renderer: &mut Renderer,
     raw: &mut UserInterface<'_, Message, iced::Theme, Renderer>,
 ) -> Vec<Message> {
+    let outputs = run_focus_task_no_redraw(task, renderer, raw);
+    redraw(renderer, raw);
+    outputs
+}
+
+/// The same as [`run_focus_task`], minus its own trailing redraw
+/// (review 206 round 2, R7): every ordinary test wants that redraw, so
+/// it can read focus right away - but a test reproducing the stale-
+/// focus race itself must *not* get one, anywhere between the view
+/// that first disables a control and the view that re-enables it,
+/// because a `RedrawRequested` event is exactly what gives
+/// `Control::update`'s own self-heal check a chance to run while the
+/// control is still disabled, which is what makes the race impossible
+/// to reproduce synchronously in the first place (see this crate's own
+/// `update::cache::prune_completion_leaves_only_the_target_field_
+/// focused` for the full account). Note that running the task's own
+/// `Action::Widget` operations here is not itself an `Event` - only
+/// `redraw`'s `raw.update(..)` call is - so skipping just the trailing
+/// redraw is enough; nothing else in this function needs to change.
+pub(crate) fn run_focus_task_no_redraw(
+    task: iced::Task<Message>,
+    renderer: &mut Renderer,
+    raw: &mut UserInterface<'_, Message, iced::Theme, Renderer>,
+) -> Vec<Message> {
     let mut outputs = Vec::new();
     if let Some(mut stream) = iced_runtime::task::into_stream(task) {
         block_on(async {
@@ -99,6 +123,5 @@ pub(crate) fn run_focus_task(
             }
         });
     }
-    redraw(renderer, raw);
     outputs
 }

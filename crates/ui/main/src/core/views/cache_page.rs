@@ -13,10 +13,13 @@ use arama_cache::{
 use arama_env::{cache_storage_path, cache_thumbnail_dir_path};
 use iced::Task;
 
+mod focus_ops;
 pub mod message;
 mod update;
 mod view;
 
+#[cfg(test)]
+mod refresh_completion_leaves_only_the_filter_field_focused;
 #[cfg(test)]
 mod refresh_focuses_filter_field;
 #[cfg(test)]
@@ -80,6 +83,14 @@ impl CachePage {
     /// App's own `CacheActivity` can change) focuses this field once
     /// pruning starts and *Prune* itself is no longer a Tab stop.
     pub const PRUNE_TARGET_INPUT_ID: &'static str = "cache-page-prune-target-input";
+    /// T105 rework (review 206 round 2/R7): *Prune* itself, newly given
+    /// a stable id - until now it had none, only ever located by its
+    /// position in a test (handoff §10 forbids that in production). The
+    /// one place that reads this is `app/src/core/update/cache.rs`'s
+    /// `handle_cache_prune_finished`, to clear Prune's own leftover
+    /// focus once it is known to be re-enabled - see that handler's own
+    /// comment for why.
+    pub const PRUNE_BUTTON_ID: &'static str = "cache-page-prune-button";
     /// T105 rework (review 206 R3): the substring filter field
     /// (*Filter by path*). Both *Refresh* (below, fixed in this same
     /// crate - `busy` is this page's own field) and the per-row *Stop*
@@ -89,6 +100,12 @@ impl CachePage {
     /// deletes (handoff §10's own rule, restated by review 206 R3: "a
     /// successor is never one that deletes").
     pub const FILTER_INPUT_ID: &'static str = "cache-page-filter-input";
+    /// T105 rework (review 206 round 2/R7): *Refresh* itself, newly
+    /// given a stable id for the same reason `PRUNE_BUTTON_ID` was -
+    /// read by this crate's own `cache_page/update.rs`, to clear
+    /// Refresh's own leftover focus once `RowsLoaded` confirms it is
+    /// re-enabled.
+    pub const REFRESH_BUTTON_ID: &'static str = "cache-page-refresh-button";
 
     /// Async table reload: read both namespaces, merge per directory.
     pub fn load_task(&mut self) -> Task<Message> {

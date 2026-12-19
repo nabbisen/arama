@@ -26,6 +26,8 @@ use iced::Task;
 use iced::widget::operation::focus;
 use swdir::{DirNode, FilterRule, Recurse, Swdir};
 
+use super::focus_ops::unfocus_stale;
+
 use super::super::{
     ActivityRefused, App, CacheActivity, PendingIndexing,
     message::{Message, ThumbnailPhaseResult},
@@ -582,26 +584,39 @@ impl App {
              Pruning before this handler",
         );
         let reload = self.cache_page.load_task().map(Message::CachePageMessage);
-        // T105 rework (review 206 round 2 investigation): a real-window
-        // capture showed the ring settling back on *Prune itself*, not
-        // the Target field, once pruning finished fast enough (a tiny
-        // test cache resolves this quickly) - confirmed in
-        // `snora-interaction-0.69.0/src/control.rs` (`Control::operate`):
-        // a disabled control is skipped entirely by `operate()`, so the
-        // original `focus(PRUNE_TARGET_INPUT_ID)` (queued from the press
-        // itself, applied while Prune was still disabled) never visited
-        // Prune to unfocus it - its own leftover `is_focused` from
-        // before the press survives until some other event clears it,
-        // which does not reliably happen before Prune re-enables itself
-        // here (idle again, and the Target text is still valid).
-        // Re-issuing the same operation from *this* handler closes that
-        // gap: by now `finish_pruning` has already run, so whatever view
-        // this operation is applied to already reflects Prune's true,
-        // settled state - still disabled (nothing to unfocus) or
-        // freshly re-enabled (and then visited, and explicitly
-        // unfocused, by this very operation).
-        let refocus = focus(cache_page::CachePage::PRUNE_TARGET_INPUT_ID);
-        Task::batch([reload, self.start_pending_indexing(), refocus])
+        // T105 rework (review 206 round 2, R7): round 2's own first
+        // attempt at this re-issued `focus(PRUNE_TARGET_INPUT_ID)` from
+        // this handler - that was the wrong fix (review 206, round 2
+        // verdict): it yanks focus back to Target on *every* prune
+        // completion, even from a user who has since moved on, which is
+        // exactly what the notes promise will not happen ("Focus stays
+        // where you leave it").
+        //
+        // The real cause is a bug in snora-interaction itself (not
+        // arama's - see `focus_ops`'s own doc comment for the full
+        // explanation and the snora team's confirmation): a disabled
+        // control is skipped entirely by `Control::operate`, so the
+        // `focus(PRUNE_TARGET_INPUT_ID)` issued from `Event::
+        // PruneRequest` above (queued while Prune was still disabled)
+        // never visited Prune to unfocus it - its own leftover
+        // `is_focused` from before the press survives until some other
+        // event clears it, which does not reliably happen before a fast
+        // prune re-enables Prune again right here.
+        //
+        // The fix: clear *Prune's own* stale focus by its id, once -
+        // right here, where `finish_pruning` (just above) has already
+        // committed, so this is always applied to a view that already
+        // reflects Prune's true, settled state: still disabled (nothing
+        // to unfocus) or freshly re-enabled (and then visited, and
+        // explicitly unfocused, by this very operation). Wherever focus
+        // actually is - Target, from the press above, or wherever the
+        // user has since gone - is left completely untouched. Removable
+        // once a snora release ships the fix (the snora team has
+        // confirmed and endorsed this workaround in the meantime; the
+        // release notes will say which release, to be named here once
+        // known).
+        let unfocus_prune = unfocus_stale(cache_page::CachePage::PRUNE_BUTTON_ID);
+        Task::batch([reload, self.start_pending_indexing(), unfocus_prune])
     }
 
     /// Task 039: the confirm dialog is already closed by the time this
@@ -1052,7 +1067,7 @@ fn dir_path_thumbnail_path_map(
 }
 
 #[cfg(test)]
-mod prune_completion_focus_investigation;
+mod prune_completion_leaves_only_the_target_field_focused;
 #[cfg(test)]
 mod prune_focuses_target_field;
 #[cfg(test)]

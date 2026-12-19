@@ -1,6 +1,7 @@
 mod cache;
 mod component;
 pub(super) mod ffmpeg;
+mod focus_ops;
 mod keyboard;
 mod ui;
 

@@ -53,6 +53,21 @@ pub(crate) fn run_focus_task<Message: 'static>(
     renderer: &mut Renderer,
     raw: &mut UserInterface<'_, Message, iced::Theme, Renderer>,
 ) -> Vec<Message> {
+    let outputs = run_focus_task_no_redraw(task, renderer, raw);
+    redraw(renderer, raw);
+    outputs
+}
+
+/// The same as [`run_focus_task`], minus its own trailing redraw
+/// (review 206 round 2, R7) - see `app`'s own copy of this function
+/// (`app/src/core/test_support.rs`) for the full account of why a test
+/// reproducing the stale-focus race must skip every redraw between the
+/// view that first disables a control and the view that re-enables it.
+pub(crate) fn run_focus_task_no_redraw<Message: 'static>(
+    task: iced::Task<Message>,
+    renderer: &mut Renderer,
+    raw: &mut UserInterface<'_, Message, iced::Theme, Renderer>,
+) -> Vec<Message> {
     let mut outputs = Vec::new();
     if let Some(mut stream) = iced_runtime::task::into_stream(task) {
         block_on(async {
@@ -67,6 +82,5 @@ pub(crate) fn run_focus_task<Message: 'static>(
             }
         });
     }
-    redraw(renderer, raw);
     outputs
 }

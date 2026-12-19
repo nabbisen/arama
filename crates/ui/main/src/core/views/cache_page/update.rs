@@ -5,6 +5,7 @@ use iced::widget::operation::focus;
 
 use super::{
     CachePage,
+    focus_ops::unfocus_stale,
     message::{Event, Internal, Message},
     parse_mib_target,
 };
@@ -59,13 +60,27 @@ impl CachePage {
                     self.load_error = None;
                     self.busy = false;
                     self.loaded = true;
-                    Task::none()
+                    // T105 rework (review 206 round 2/R7): `self.busy`
+                    // just above is what re-enables Refresh
+                    // (`view.rs`'s own `on_press_maybe(if self.busy {
+                    // None } ..)`), in a later, separate `update` call
+                    // from the one that disabled it (`Internal::
+                    // RefreshPressed`, which already issued its own
+                    // `focus(FILTER_INPUT_ID)` at press time) - exactly
+                    // the same stale-focus race *Prune* has (see
+                    // `focus_ops`'s own doc comment). Clear Refresh's
+                    // own leftover focus by its id, once, right here;
+                    // wherever focus actually is is left untouched.
+                    unfocus_stale(CachePage::REFRESH_BUTTON_ID)
                 }
                 Internal::RowsLoaded(Err(err)) => {
                     self.load_error = Some(err.message);
                     self.busy = false;
                     self.loaded = true;
-                    Task::none()
+                    // Same reasoning as the `Ok` arm just above - a
+                    // failed reload re-enables Refresh exactly the
+                    // same way.
+                    unfocus_stale(CachePage::REFRESH_BUTTON_ID)
                 }
             },
         }

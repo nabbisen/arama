@@ -105,6 +105,7 @@ impl CachePage {
                 &tokens,
                 row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4)
             )
+            .id(CachePage::PRUNE_BUTTON_ID)
             .style(arama_theme::primary)
             // T100 (handoff §6.2): Prune is enabled only when `Idle` and
             // its target is valid - no longer "no run active", which
@@ -163,6 +164,7 @@ impl CachePage {
                 .id(CachePage::FILTER_INPUT_ID)
                 .on_input(|s| Message::Internal(Internal::FilterInput(s))),
             snora::design::control(&tokens, icon_refresh_cw())
+                .id(CachePage::REFRESH_BUTTON_ID)
                 .style(arama_theme::primary)
                 .on_press_maybe(if self.busy {
                     None
