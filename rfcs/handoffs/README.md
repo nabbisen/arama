@@ -184,6 +184,7 @@ it has no handoff.
 | T102 | [snora 0.72: toasts that keep their own time, focus that follows the reader's control, and text size that grows the targets too](./T102-snora-0.72-handoff.md) | RFC 054 §3.3; RFC 052 §2; RFC 055 §7 | 2026-12-15 |
 | T103 | [Release-candidate evidence for 0.44.0](./T103-release-candidate-evidence-0.44.0-handoff.md) | `docs/src/dev/release.md`; RFC 054 | authorized 2026-12-15 |
 | T104 | [The *Similarity pairs* dialog keeps its *Close* button in view](./T104-similarity-pairs-close-in-view-handoff.md) | RFC 054 §3.3, §5; RFC 053 | authorized 2026-12-16 |
+| T105 | [Focus stays on a button after a press that changes the controls around it](./T105-focus-stays-after-a-press-handoff.md) | RFC 054 §3.3, §5; snora 0.69 `keeps_focus` | awaiting authorization (2026-12-19) |
 | T095 | [The layout foundation: one rhythm, a page frame, a measured form, and checks that only let it get better](./T095-layout-foundation-handoff.md) | RFC 055 §1, §2, §4, §5, §6 Q1, §7 | 2026-12-07 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in
