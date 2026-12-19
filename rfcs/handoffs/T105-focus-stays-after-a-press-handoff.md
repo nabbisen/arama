@@ -1,10 +1,10 @@
-> **AWAITING AUTHORIZATION by the project owner.** Written 2026-12-19 by the
-> architect. Do not start until this banner says AUTHORIZED. **A fix before
-> 0.44.0 is tagged:** T103's real-window walk (review 204, round 3) found that
-> Enter on the Explorer's folder-tree button leaves nothing focused, against
-> the notes' "Focus stays where you leave it". Start from current `main`. One
-> task at a time: T103 waits for this, then runs its last round on the new
-> release commit.
+> **AUTHORIZED by the project owner, 2026-12-19** (*"Yes. Authorized."*).
+> Written 2026-12-19 by the architect. **Start now.** **A fix before 0.44.0 is
+> tagged:** T103's real-window walk (review 204, round 3) found that Enter on
+> the Explorer's folder-tree button leaves nothing focused, against the notes'
+> "Focus stays where you leave it". Start from current `main`. One task at a
+> time: T103 waits for this, then runs its last round on the new release
+> commit.
 
 # T105 Handoff — focus stays on a button after a press that changes the controls around it
 
