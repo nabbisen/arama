@@ -182,6 +182,10 @@ jobs:
           }
           echo "$binPath" >> $env:GITHUB_PATH
           echo "NVCC_CCBIN=$binPath\cl.exe" >> $env:GITHUB_ENV
+          # The same toolset's linker for rustc, by absolute path: with
+          # VCINSTALLDIR set below, rustc looks link.exe up on PATH, and the
+          # bash build step finds Git's coreutils /usr/bin/link.exe first.
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$binPath\link.exe" >> $env:GITHUB_ENV
           echo "nvcc host compiler: MSVC $($toolsPath.Name) ($binPath)"
 
           # That toolset's own headers and libraries, from its vcvars, for
