@@ -40,7 +40,7 @@
     <color type="primary" scheme_preference="dark">#683E27</color>
   </branding>
   <releases>
-    <release version="0.44.0" date="2026-12-20">
+    <release version="0.44.0" date="2026-12-21">
       <description>
         <p>
           Every control can now be reached with Tab or F6 and used with Enter,
