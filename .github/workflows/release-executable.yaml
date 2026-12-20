@@ -42,6 +42,15 @@ env:
   # since the previously pinned action version did not offer 13.2.x.
   CUDA_VERSION: '13.2.2'
   CUDA_COMPUTE_CAPS: 86
+  # The MSVC toolset nvcc compiles with on Windows. It must be one whose
+  # standard library accepts CUDA_VERSION. The windows-latest image moved
+  # to Visual Studio 2026 (MSVC 14.52), whose STL refuses CUDA older than
+  # 13.4 (STL1002); Jimver/cuda-toolkit offers no 13.4 yet. That image
+  # also installs 14.44 side by side, the toolset that built 0.43.0 with
+  # CUDA 13.2, so nvcc is given that one by name. If a later image drops
+  # it, the setup step fails and says so: raise CUDA_VERSION then, and
+  # this toolset with it.
+  NVCC_MSVC_TOOLSET: '14.44'
   # 5 executable variants (the build matrix) + 1 contract-compliant source
   # archive (the source-archive job) + 1 Store package (the package-msix
   # job, RFC 045 Half A) + 1 SHA256SUMS (T075, written over the other
@@ -156,24 +165,63 @@ jobs:
               -products * `
               -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
               -property installationPath
-          $toolsPath = Get-ChildItem "$installPath\VC\Tools\MSVC" |
+          # The toolset named by NVCC_MSVC_TOOLSET, never simply the newest:
+          # the newest one's headers may refuse this CUDA (see the env block).
+          $toolset = $env:NVCC_MSVC_TOOLSET
+          $installed = Get-ChildItem "$installPath\VC\Tools\MSVC" -Directory
+          $toolsPath = $installed |
+              Where-Object { $_.Name -like "$toolset.*" } |
               Sort-Object Name -Descending |
               Select-Object -First 1
-          $binPath = Join-Path $toolsPath.FullName "bin\Hostx64\x64"
-          if (Test-Path $binPath) {
-              echo "$binPath" >> $env:GITHUB_PATH
-              echo "NVCC_CCBIN=$binPath\cl.exe" >> $env:GITHUB_ENV
-              echo "Added to PATH: $binPath"
-          } else {
-              throw "MSVC Bin path not found"
+          if (-not $toolsPath) {
+              throw "MSVC $toolset is not on this runner (installed: $($installed.Name -join ', ')). CUDA $env:CUDA_VERSION needs it: raise CUDA_VERSION and NVCC_MSVC_TOOLSET together."
           }
+          $binPath = Join-Path $toolsPath.FullName "bin\Hostx64\x64"
+          if (-not (Test-Path $binPath)) {
+              throw "MSVC $($toolsPath.Name) has no $binPath"
+          }
+          echo "$binPath" >> $env:GITHUB_PATH
+          echo "NVCC_CCBIN=$binPath\cl.exe" >> $env:GITHUB_ENV
+          echo "nvcc host compiler: MSVC $($toolsPath.Name) ($binPath)"
+
+          # That toolset's own headers and libraries, from its vcvars, for
+          # every later step of this job. PATH is left to GITHUB_PATH above.
+          # A .cmd file, so the quoted vcvars path never passes through
+          # PowerShell's native-argument quoting.
+          $vcvars = Join-Path $installPath "VC\Auxiliary\Build\vcvars64.bat"
+          $envScript = Join-Path $env:RUNNER_TEMP "msvc-$toolset-env.cmd"
+          Set-Content -Path $envScript -Encoding ascii -Value @(
+              "@call `"$vcvars`" -vcvars_ver=$toolset >nul 2>&1 || exit /b 1",
+              "@set"
+          )
+          $vars = & $envScript
+          if ($LASTEXITCODE -ne 0) {
+              throw "vcvars64.bat -vcvars_ver=$toolset failed"
+          }
+          $kept = @{}
+          foreach ($line in $vars) {
+              if ($line -match '^(INCLUDE|LIB|LIBPATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|VCToolsRedistDir|WindowsSdkDir|WindowsSDKVersion|WindowsSdkBinPath|UCRTVersion|UniversalCRTSdkDir|ExtensionSdkDir|VSINSTALLDIR|VisualStudioVersion)=(.*)$') {
+                  $kept[$Matches[1]] = $Matches[2]
+                  echo "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV
+              }
+          }
+          if (-not "$($kept['VCToolsVersion'])".StartsWith("$toolset.")) {
+              throw "vcvars set VCToolsVersion '$($kept['VCToolsVersion'])', not $toolset.*"
+          }
+          if ("$($kept['INCLUDE'])" -notlike "*\$($toolsPath.Name)\include*") {
+              throw "INCLUDE does not point at MSVC $($toolsPath.Name): $($kept['INCLUDE'])"
+          }
+          echo "MSVC environment: VCToolsVersion $($kept['VCToolsVersion'])"
 
           # Task 011 phase 2: CUDA 13.2's cccl headers hard-require MSVC's
           # standard-conforming preprocessor and #error out under the
           # traditional one. -Xcompiler forwards the flag from nvcc to
           # cl.exe; NVCC_APPEND_FLAGS is read directly by nvcc, so this
           # needs no candle-kernels/cudarc patch.
-          echo "NVCC_APPEND_FLAGS=-Xcompiler /Zc:preprocessor" >> $env:GITHUB_ENV
+          # --use-local-env: nvcc uses the environment set above and does not
+          # run a vcvars of its own, which would pick the newest toolset's
+          # headers again.
+          echo "NVCC_APPEND_FLAGS=-Xcompiler /Zc:preprocessor --use-local-env" >> $env:GITHUB_ENV
 
       # [ build ]
       - name: Install Rust
