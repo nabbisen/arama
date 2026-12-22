@@ -181,10 +181,11 @@ it has no handoff.
 | T087 | [Collections and the context menu by keyboard; focus that stays](./T087-collections-and-the-context-menu-by-keyboard-handoff.md) | RFC 054 §3.3, §3.5, §3.6, §6; RFC 055 §3.2 | 2026-12-03 |
 | T100 | [One cache activity at a time: no delete while indexing or pruning](./T100-one-cache-activity-at-a-time-handoff.md) | RFC 055 §6 Q5, §7 | 2026-12-02 |
 | T101 | [snora 0.69: a focus ring you can see on every control, focus kept on the rail, and room around the rail's names](./T101-snora-0.69-handoff.md) | RFC 055 §3.5, §7; RFC 054 §3.1, §3.3 | 2026-12-07 |
-| T102 | [snora 0.72: toasts that keep their own time, focus that follows the reader's control, and text size that grows the targets too](./T102-snora-0.72-handoff.md) | RFC 054 §3.3; RFC 052 §2; RFC 055 §7 | 2026-12-15 |
+| T102 | [snora 0.74: toasts that keep their own time, focus that follows the reader's control, text size that grows the targets too, and disabled controls you can read](./T102-snora-0.74-handoff.md) | RFC 054 §3.3; RFC 052 §2, §4; RFC 055 §1, §7 | 2026-12-15; retargeted to 0.74, authorized 2026-12-22 |
 | T103 | [Release-candidate evidence for 0.44.0](./T103-release-candidate-evidence-0.44.0-handoff.md) | `docs/src/dev/release.md`; RFC 054 | authorized 2026-12-15 |
 | T104 | [The *Similarity pairs* dialog keeps its *Close* button in view](./T104-similarity-pairs-close-in-view-handoff.md) | RFC 054 §3.3, §5; RFC 053 | authorized 2026-12-16 |
 | T105 | [Focus stays on a button after a press that changes the controls around it](./T105-focus-stays-after-a-press-handoff.md) | RFC 054 §3.3, §5; snora 0.69 `keeps_focus` | authorized 2026-12-19 |
+| T106 | [snora's text input: fields whose edge, hint and focus you can see](./T106-snora-text-input-handoff.md) | RFC 052 §2; RFC 054 §3.3; RFC 055 §7; WCAG 1.4.11 | authorized 2026-12-22 |
 | T095 | [The layout foundation: one rhythm, a page frame, a measured form, and checks that only let it get better](./T095-layout-foundation-handoff.md) | RFC 055 §1, §2, §4, §5, §6 Q1, §7 | 2026-12-07 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in

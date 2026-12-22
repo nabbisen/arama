@@ -17,6 +17,18 @@
 > focus strip). One rule in the foundation fixes them all, instead of four
 > separate fixes.
 >
+> **Added 2026-12-22, with the owner's authorization of the 0.45.0 order**
+> (*"Authorized. Revise it."*): **this task starts after T102 (now snora
+> 0.74) and T106 (snora's text input)**, so the foundation is measured on
+> the controls arama keeps. Two consequences:
+> - The `LayoutDirection` each helper takes is `arama_theme::direction()`,
+>   which T102 adds; no helper writes `Ltr`.
+> - From 0.74, a control with words is 44 px wider (room for the disabled
+>   slash), and snora cuts one word wider than its room on a control, a tab
+>   label, a breadcrumb, a menu item and the header's title. RFC 055 §1,
+>   principle 6 (a path is shortened in the middle, never cut silently)
+>   stands; T102 §6.9 lists where arama puts a path into one of these.
+>
 > **Two places where this handoff departs from the RFC's wording, confirmed by
 > the owner with the authorization** (RFC 055 §2 and §4 now say the same):
 > 1. **The module is `arama_theme::rhythm`, not `arama_theme::space`.** Views
