@@ -186,6 +186,7 @@ it has no handoff.
 | T104 | [The *Similarity pairs* dialog keeps its *Close* button in view](./T104-similarity-pairs-close-in-view-handoff.md) | RFC 054 §3.3, §5; RFC 053 | authorized 2026-12-16 |
 | T105 | [Focus stays on a button after a press that changes the controls around it](./T105-focus-stays-after-a-press-handoff.md) | RFC 054 §3.3, §5; snora 0.69 `keeps_focus` | authorized 2026-12-19 |
 | T106 | [snora's text input: fields whose edge, hint and focus you can see](./T106-snora-text-input-handoff.md) | RFC 052 §2; RFC 054 §3.3; RFC 055 §7; WCAG 1.4.11 | authorized 2026-12-22 |
+| T107 | [Packaging checks in arama's CI: the MetaInfo and desktop file stay valid, and a release's version, date and screenshots match its tag](./T107-packaging-checks-in-ci-handoff.md) | RFC 051 §3, §6; RFC 055 §7; `docs/src/dev/release.md` | authorized 2026-12-23 |
 | T095 | [The layout foundation: one rhythm, a page frame, a measured form, and checks that only let it get better](./T095-layout-foundation-handoff.md) | RFC 055 §1, §2, §4, §5, §6 Q1, §7 | 2026-12-07 |
 
 **Tasks written before 2026-11-08 are not here.** Until then they were kept in

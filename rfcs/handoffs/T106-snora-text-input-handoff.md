@@ -6,7 +6,8 @@
 >
 > **When to start:** after T102 is accepted and on `main` (this task needs
 > snora 0.74 and T102's `arama_theme::direction()`). Start from current
-> `main`. One task at a time. **T095 starts after this one.**
+> `main`. One task at a time. **T107 (packaging checks in CI) follows this
+> one, then T095.**
 
 # T106 Handoff — snora's text input: fields whose edge, hint and focus you can see
 

@@ -19,7 +19,8 @@
 >
 > **Added 2026-12-22, with the owner's authorization of the 0.45.0 order**
 > (*"Authorized. Revise it."*): **this task starts after T102 (now snora
-> 0.74) and T106 (snora's text input)**, so the foundation is measured on
+> 0.74), T106 (snora's text input) and T107 (packaging checks in CI;
+> added 2026-12-23, owner: *"Yes."*)**, so the foundation is measured on
 > the controls arama keeps. Two consequences:
 > - The `LayoutDirection` each helper takes is `arama_theme::direction()`,
 >   which T102 adds; no helper writes `Ltr`.
