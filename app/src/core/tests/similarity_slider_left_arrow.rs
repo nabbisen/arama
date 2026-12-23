@@ -248,3 +248,128 @@ fn similarity_slider_left_arrow_moves_from_0_86_to_0_85() {
     }
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+/// Handoff T102 §6.6 (0.71 §2, confirmed from `snora-interaction`'s own
+/// `control.rs` doc comment: "the key is the control's, and it has
+/// nothing to send: the key is captured, and nothing is published. An
+/// arrow with nowhere to go: a slider at its end ..."): a Left arrow on
+/// a slider already at its minimum is captured by the slider itself -
+/// it publishes nothing, and (not tested by the raw `UserInterface`
+/// harness this file already uses, which never reaches
+/// `App::subscription`'s `iced::keyboard::listen()` at all) the key
+/// never reaches arama's own collection-arrow routing
+/// (`update/keyboard.rs`) either way, since a key `Control` captures is
+/// never `event::Status::Ignored`. Same stop (index 10, `SLIDER_INDEX`
+/// above), same 15-stop premise - only the starting value differs.
+#[test]
+fn similarity_slider_left_arrow_at_minimum_publishes_nothing() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("similarity-slider-left-arrow-minimum");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    // The slider's own range is 0.50..=1.00 (general_settings/view.rs) -
+    // its minimum, not `Settings::default()`'s 0.86. Two things that do
+    // *not* reach what the slider actually renders, tried and found
+    // wanting while writing this test: setting
+    // `app.settings.similarity_threshold` directly (the Settings
+    // dialog, `app.settings_page`, owns its own separate copy, built
+    // once at `App::new()` from whatever `Settings` was loaded then,
+    // and never re-read from `app.settings` afterward); and sending
+    // `Message::SettingsDialogMessage(settings_dialog::message::Message::
+    // SimilarityThresholdChanged(0.50))` through `App::update` (that
+    // flat, top-level variant is the *outgoing* echo
+    // `GeneralSettingsTabMessage`'s own arm bubbles up for `app` to
+    // persist - `SettingsDialog::update`'s own match answers it with
+    // `Task::none()` on the way *in*; only
+    // `GeneralSettingsTabMessage(general_settings::message::Message::
+    // SimilarityThresholdChanged(v))` actually reaches
+    // `general_settings.similarity_threshold`, and that inner type is
+    // private to this crate, the same wall this file's own doc comment
+    // already names for a different reason). What does work, the same
+    // technique `layout_matrix.rs`'s own `run_matrix` uses to seed a
+    // combination: write `similarity_threshold` into `settings.json`
+    // *before* `App::new()` ever runs, through the same `ConfigManager`
+    // production's own startup load uses - a real user's own saved
+    // choice, not a shortcut around it.
+    app_json_settings::ConfigManager::<arama_env::Settings>::new()
+        .with_root_dir(&scratch)
+        .save(&arama_env::Settings {
+            similarity_threshold: 0.50,
+            ..arama_env::Settings::default()
+        })
+        .expect("writing the scratch settings.json must not fail");
+
+    let mut app = App::new().0;
+    app.setup.finished = true;
+    app.nav_page = NavPage::Settings;
+    assert_eq!(
+        app.settings.similarity_threshold, 0.50,
+        "the scratch settings.json's similarity_threshold must have actually loaded, \
+         or this test's starting point is already wrong"
+    );
+
+    let size = Size::new(1280.0, 720.0);
+    let element = app.view();
+    let (mut renderer, mut raw) = build(element, size);
+    redraw(&mut renderer, &mut raw);
+
+    let mut counter = StopCount { total: 0 };
+    raw.operate(&renderer, &mut counter);
+    assert_eq!(
+        counter.total, 15,
+        "same 15-stop premise as this file's other test - only the starting value differs"
+    );
+
+    const SLIDER_INDEX: usize = 10;
+    let mut focus_op = FocusAt {
+        target: SLIDER_INDEX,
+        current: 0,
+        hit: false,
+    };
+    raw.operate(&renderer, &mut focus_op);
+    assert!(
+        focus_op.hit,
+        "stop {SLIDER_INDEX} must exist to focus at all"
+    );
+    redraw(&mut renderer, &mut raw);
+
+    let mut messages = Vec::new();
+    let _ = raw.update(
+        &[
+            press_key(Key::Named(Named::ArrowLeft), None),
+            release_key(Key::Named(Named::ArrowLeft)),
+        ],
+        iced_test::core::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut iced_test::core::clipboard::Null,
+        &mut messages,
+    );
+    eprintln!("=== ArrowLeft on the similarity slider at its minimum -> {messages:?} ===");
+
+    assert_eq!(
+        published_similarity_threshold(&messages),
+        None,
+        "a Left arrow on a slider already at its minimum must publish no \
+         SimilarityThresholdChanged - got {messages:?}"
+    );
+    assert_eq!(
+        app.settings.similarity_threshold, 0.50,
+        "the slider's own starting value (loaded from the scratch settings.json \
+         above, not re-read after the raw widget tree's own `update` just above - \
+         that call never reaches `App::update` at all) is unaffected by the \
+         captured Left arrow; this restates the premise for clarity"
+    );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}

@@ -57,8 +57,6 @@ impl App {
             Message::DialogClose => self.handle_dialog_close(),
             Message::CloseMenus => self.handle_close_menus(),
             Message::ToastDismiss(id) => self.handle_toast_dismiss(id),
-            Message::ToastSweep => self.handle_toast_sweep(),
-            Message::ToastAttention(id, attention) => self.handle_toast_attention(id, attention),
             Message::SimilarPairsProgressTick => self.handle_similar_pairs_progress_tick(),
             Message::CursorMove(point) => self.handle_cursor_move(point),
 

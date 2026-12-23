@@ -24,9 +24,10 @@ impl SettingsDialog {
     ) -> Element<'_, Message> {
         let tokens = arama_theme::tokens();
         let tab_menus = Tab::all().iter().fold(row![].spacing(5), |acc, x| {
-            let mut menu = snora::design::control(&tokens, text(x.label()))
-                .style(arama_theme::primary)
-                .on_press(Message::TabSelect(x.to_owned()));
+            let mut menu =
+                snora::design::control(&tokens, text(x.label()), arama_theme::direction())
+                    .style(arama_theme::primary)
+                    .on_press(Message::TabSelect(x.to_owned()));
             // T101 (snora 0.69 §6.8; 0.66 §2's `keeps_focus(id)`): each
             // tab button names itself as the control a press on it must
             // not drop focus from, replacing `.id(id)` (which

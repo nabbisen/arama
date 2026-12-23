@@ -37,14 +37,16 @@ impl ThemePreset {
     }
 }
 
-/// User-selectable text size (RFC 052 §2). Scales the whole
-/// `snora_design::Typography` role set by one factor, derived once at
-/// startup - not a runtime-switchable global like [`ThemePreset`], since
-/// `iced::Settings.default_text_size` (the route 118 of 120 `text(`
-/// sites depend on) is read once when the application starts and never
-/// again (RFC 043 §3.1). Pure data, same reasoning as `ThemePreset`
-/// above: no GUI dependency, so it lives in `arama-env`; the scaling
-/// itself lives in `arama-theme`.
+/// User-selectable text size (RFC 052 §2). Three steps, mapped by
+/// `arama-theme` onto snora's own five (`snora::design::TextScale`,
+/// handoff T102 §6.5) and applied once, at startup, through
+/// `Tokens::with_text_scale` - not a runtime-switchable global like
+/// [`ThemePreset`], since `iced::Settings.default_text_size` (the route
+/// 118 of 120 `text(` sites depend on) is read once when the
+/// application starts and never again (RFC 043 §3.1). Pure data, same
+/// reasoning as `ThemePreset` above: no GUI dependency, so it lives in
+/// `arama-env`; the scaling itself lives in `arama-theme`, which reads
+/// these three variants and nothing else of this type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextScale {
@@ -58,25 +60,6 @@ impl TextScale {
     /// All steps in display order.
     pub fn all() -> &'static [TextScale] {
         &[TextScale::Default, TextScale::Large, TextScale::Larger]
-    }
-
-    /// The multiplier applied to every `snora_design::TextRole::size` in
-    /// the active preset's typography scale. `line_height` is left
-    /// untouched - it is already a multiplier relative to `size`
-    /// (`snora_design::TextRole`'s own doc comment), so it stays
-    /// proportionally correct without being scaled a second time.
-    ///
-    /// Chosen, not derived from a formula: `Default` 1.0 (16px body,
-    /// unchanged), `Large` 1.25 (20px body), `Larger` 1.5 (24px body) -
-    /// three steps a reader can tell apart at a glance, with `Larger`
-    /// substantial enough to matter for the audience RFC 052 names
-    /// without doubling every dimension in the UI.
-    pub fn factor(self) -> f32 {
-        match self {
-            TextScale::Default => 1.0,
-            TextScale::Large => 1.25,
-            TextScale::Larger => 1.5,
-        }
     }
 }
 

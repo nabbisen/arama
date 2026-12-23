@@ -31,9 +31,7 @@ impl App {
         // by hitting its const-eval panic when it first did), so this
         // emits a bare tick; `handle_similar_pairs_progress_tick` is
         // where the live `ScanControl` snapshot is actually read, with
-        // `&self` access `subscription()` does not need here. The same
-        // pattern `snora::toast::subscription` already uses for
-        // `ToastSweep` reading `self.toasts` inside `update` instead.
+        // `&self` access `subscription()` does not need here.
         let similar_pairs_progress_sub = if self.similar_pairs_scan.is_some() {
             iced::time::every(SIMILAR_PAIRS_PROGRESS_INTERVAL)
                 .map(|_| Message::SimilarPairsProgressTick)
@@ -41,10 +39,10 @@ impl App {
             Subscription::none()
         };
 
-        Subscription::batch([
-            snora::toast::subscription(&self.toasts, || Message::ToastSweep),
-            key_sub,
-            similar_pairs_progress_sub,
-        ])
+        // T102 (snora 0.70 -> 0.74, RFC-148): `snora::toast::subscription`
+        // and the `ToastSweep` message it drove are removed - the toast
+        // stack keeps its own time and publishes a toast's own
+        // `on_dismiss` when it is due, with no subscription from arama.
+        Subscription::batch([key_sub, similar_pairs_progress_sub])
     }
 }

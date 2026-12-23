@@ -6,7 +6,6 @@ use iced::{
     widget::{column, container, row, text},
 };
 use lucide_icons::iced::{icon_arrow_down, icon_arrow_up};
-use snora::LayoutDirection;
 
 use super::{GeneralSettings, message::Message};
 
@@ -49,7 +48,7 @@ impl GeneralSettings {
             snora::design::checkbox(
                 &tokens,
                 self.target_media_type.include_image,
-                LayoutDirection::Ltr
+                arama_theme::direction()
             )
             .label(t("settings.general.include_image"))
             .on_toggle(|x| {
@@ -61,7 +60,7 @@ impl GeneralSettings {
             snora::design::checkbox(
                 &tokens,
                 self.target_media_type.include_video,
-                LayoutDirection::Ltr
+                arama_theme::direction()
             )
             .label(t("settings.general.include_video"))
             .on_toggle(|x| {
@@ -90,34 +89,46 @@ impl GeneralSettings {
             self.sub_dir_depth_limit == GeneralSettings::SUB_DIR_DEPTH_MAX;
         let up_stays_enabled_after_press = self.sub_dir_depth_limit == 0;
 
-        let mut down_arrow = snora::design::control(&tokens, icon_arrow_down().size(12))
-            .padding(2)
-            .style(arama_theme::primary)
-            .id(Self::SUB_DIR_DEPTH_DECREASE_ID)
-            .on_press_maybe(if 0 < self.sub_dir_depth_limit {
-                Some(Message::SubDirDepthLimitChanged(
-                    self.sub_dir_depth_limit - 1,
-                ))
-            } else {
-                None
-            });
+        let mut down_arrow = snora::design::control(
+            &tokens,
+            icon_arrow_down().size(arama_theme::scaled(12.0)),
+            arama_theme::direction(),
+        )
+        .padding(arama_theme::scaled(2.0))
+        // T102 §6.11: a mark alone - an icon, no words.
+        .mark_alone()
+        .style(arama_theme::primary)
+        .id(Self::SUB_DIR_DEPTH_DECREASE_ID)
+        .on_press_maybe(if 0 < self.sub_dir_depth_limit {
+            Some(Message::SubDirDepthLimitChanged(
+                self.sub_dir_depth_limit - 1,
+            ))
+        } else {
+            None
+        });
         if down_stays_enabled_after_press {
             down_arrow = down_arrow.keeps_focus(Self::SUB_DIR_DEPTH_DECREASE_ID);
         }
 
-        let mut up_arrow = snora::design::control(&tokens, icon_arrow_up().size(12))
-            .padding(2)
-            .style(arama_theme::primary)
-            .id(Self::SUB_DIR_DEPTH_INCREASE_ID)
-            .on_press_maybe(
-                if self.sub_dir_depth_limit < GeneralSettings::SUB_DIR_DEPTH_MAX {
-                    Some(Message::SubDirDepthLimitChanged(
-                        self.sub_dir_depth_limit + 1,
-                    ))
-                } else {
-                    None
-                },
-            );
+        let mut up_arrow = snora::design::control(
+            &tokens,
+            icon_arrow_up().size(arama_theme::scaled(12.0)),
+            arama_theme::direction(),
+        )
+        .padding(arama_theme::scaled(2.0))
+        // T102 §6.11: a mark alone - an icon, no words.
+        .mark_alone()
+        .style(arama_theme::primary)
+        .id(Self::SUB_DIR_DEPTH_INCREASE_ID)
+        .on_press_maybe(
+            if self.sub_dir_depth_limit < GeneralSettings::SUB_DIR_DEPTH_MAX {
+                Some(Message::SubDirDepthLimitChanged(
+                    self.sub_dir_depth_limit + 1,
+                ))
+            } else {
+                None
+            },
+        );
         if up_stays_enabled_after_press {
             up_arrow = up_arrow.keeps_focus(Self::SUB_DIR_DEPTH_INCREASE_ID);
         }
@@ -148,7 +159,7 @@ impl GeneralSettings {
                 0.50_f32..=1.00_f32,
                 self.similarity_threshold,
                 |v| { Message::SimilarityThresholdChanged((v * 100.0).round() / 100.0) },
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
             .step(0.01_f32),
             text("1.00").style(text::secondary),
@@ -170,7 +181,7 @@ impl GeneralSettings {
                     self.locale.display_name().to_string()
                 )),
                 |option| Message::LocaleChanged(option.0),
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
         ]
         .spacing(8)
@@ -200,7 +211,7 @@ impl GeneralSettings {
                 theme_options,
                 Some(&Labeled(self.theme, selected_theme_label)),
                 |option| Message::ThemeChanged(option.0),
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
         ]
         .spacing(8)
@@ -238,7 +249,7 @@ impl GeneralSettings {
                 text_scale_options,
                 Some(&Labeled(self.text_scale, selected_text_scale_label)),
                 |option| Message::TextScaleChanged(option.0),
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
         ]
         .spacing(8)

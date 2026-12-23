@@ -6,7 +6,7 @@ use iced::{
 };
 use lucide_icons::iced::{icon_panel_left_close, icon_panel_left_open};
 use snora::{
-    AppLayout, Dialog as SnoraDialog, Icon, LayoutDirection, SideBar, SideBarItem, ToastPosition,
+    AppLayout, Dialog as SnoraDialog, Icon, SideBar, SideBarItem, ToastPosition,
     design::{
         self, render,
         widget::{SideBarLabels, app_side_bar_with},
@@ -129,7 +129,7 @@ impl App {
             app_side_bar_with(
                 &arama_theme::tokens(),
                 nav_side_bar,
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
                 SideBarLabels::Beneath,
             )
         };
@@ -149,22 +149,30 @@ impl App {
                     t("aside.toggle.open")
                 };
                 let toggle = tooltip(
-                    design::control(&arama_theme::tokens(), toggle_icon)
-                        .style(if self.aside_open {
-                            arama_theme::primary
-                        } else {
-                            arama_theme::ghost
-                        })
-                        .on_press(Message::ToggleAside)
-                        // T105 (RFC 054 §3.3, handoff §6.1): a
-                        // disclosure, not a replacement - the button
-                        // itself stays enabled either way; only the
-                        // tree's own Tab stop (aside::TREE_CONTROL_ID)
-                        // appears or disappears after it. Without this,
-                        // opening the tree added a Tab stop snora could
-                        // not explain, and focus was dropped entirely
-                        // (T103 round 3, review 204).
-                        .keeps_focus(Self::FOLDER_TREE_TOGGLE_ID),
+                    design::control(
+                        &arama_theme::tokens(),
+                        toggle_icon,
+                        arama_theme::direction(),
+                    )
+                    // T102 §6.11: a mark alone (the panel icon, no
+                    // words) - keeps its own content's size, no
+                    // room reserved for the disabled slash.
+                    .mark_alone()
+                    .style(if self.aside_open {
+                        arama_theme::primary
+                    } else {
+                        arama_theme::ghost
+                    })
+                    .on_press(Message::ToggleAside)
+                    // T105 (RFC 054 §3.3, handoff §6.1): a
+                    // disclosure, not a replacement - the button
+                    // itself stays enabled either way; only the
+                    // tree's own Tab stop (aside::TREE_CONTROL_ID)
+                    // appears or disappears after it. Without this,
+                    // opening the tree added a Tab stop snora could
+                    // not explain, and focus was dropped entirely
+                    // (T103 round 3, review 204).
+                    .keeps_focus(Self::FOLDER_TREE_TOGGLE_ID),
                     text(toggle_tooltip),
                     tooltip::Position::Right,
                 );
@@ -272,13 +280,17 @@ impl App {
         &'a self,
         body: Element<'a, Message>,
     ) -> AppLayout<Element<'a, Message>, Message> {
+        // T102 (snora 0.70 -> 0.74, RFC-148): the toast stack keeps its
+        // own time now. It holds a toast while the reader's pointer or
+        // keyboard focus is on it, and publishes the toast's own
+        // `on_dismiss` when a transient toast's time runs out - no
+        // `on_toast_attention`/`ToastAttention` wiring needed here any
+        // more; `Message::ToastDismiss` (set per-toast in `core.rs`'s
+        // `push_toast`/`push_startup_notices`) is the only message a
+        // toast ever sends.
         AppLayout::new(body)
             .toasts(self.toasts.clone())
             .toast_position(ToastPosition::BottomEnd)
-            // T070 (snora 0.52 -> 0.57, RFC-113/RFC-120): the end state,
-            // not the deprecated `on_toast_hover` - a toast waits while
-            // the reader's pointer *or* keyboard focus is on it.
-            .on_toast_attention(Message::ToastAttention)
     }
 }
 

@@ -38,10 +38,14 @@ impl SimilarPairsDialog {
         // the end of this function - the same id (`CLOSE_BUTTON_ID`) in
         // both, so Tab reaches it and focus-return to the header's
         // button works from either state (RFC 054 §3.3/§5).
-        let close_button = snora::design::control(&arama_theme::tokens(), text(t("focus.close")))
-            .style(arama_theme::primary)
-            .id(Self::CLOSE_BUTTON_ID)
-            .on_press(Message::CloseClick);
+        let close_button = snora::design::control(
+            &arama_theme::tokens(),
+            text(t("focus.close")),
+            arama_theme::direction(),
+        )
+        .style(arama_theme::primary)
+        .id(Self::CLOSE_BUTTON_ID)
+        .on_press(Message::CloseClick);
         let footer = container(close_button).center_x(Fill).padding(10);
 
         // RFC 047 S6 / review 161 #3: the scan runs in the background
@@ -155,11 +159,21 @@ impl SimilarPairsDialog {
 
                         let row_element: Element<'_, Message> =
                             if self.current_pair_index == Some(index) {
-                                snora::design::control(&arama_theme::tokens(), row_content)
-                                    .id(Self::CURRENT_PAIR_ID)
-                                    .on_press(Message::Activate)
-                                    .padding(0)
-                                    .into()
+                                snora::design::control(
+                                    &arama_theme::tokens(),
+                                    row_content,
+                                    arama_theme::direction(),
+                                )
+                                .id(Self::CURRENT_PAIR_ID)
+                                .on_press(Message::Activate)
+                                // T102 §6.11: a wrapper that must keep
+                                // its content's size - only the
+                                // current pair's row, never disabled,
+                                // same reasoning as the gallery's
+                                // current cell.
+                                .mark_alone()
+                                .padding(0)
+                                .into()
                             } else {
                                 row_content.into()
                             };

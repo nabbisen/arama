@@ -18,9 +18,13 @@ impl AiSettings {
                 text(t("settings.ai.clip_missing"))
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
-                snora::design::control(&tokens, text(t("settings.ai.clip_load")))
-                    .style(arama_theme::primary)
-                    .on_press(Message::LoadStart),
+                snora::design::control(
+                    &tokens,
+                    text(t("settings.ai.clip_load")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .on_press(Message::LoadStart),
             ]
             .into()
         };
@@ -42,9 +46,13 @@ impl AiSettings {
                 text(t("settings.ai.ffmpeg_external"))
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
-                snora::design::control(&tokens, text(t("settings.ai.ffmpeg_recheck")))
-                    .style(arama_theme::primary)
-                    .on_press(Message::CheckFfmpeg),
+                snora::design::control(
+                    &tokens,
+                    text(t("settings.ai.ffmpeg_recheck")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .on_press(Message::CheckFfmpeg),
             ]
             .into(),
             state => column![
@@ -54,9 +62,13 @@ impl AiSettings {
                 ))
                 .size(arama_theme::body_size())
                 .line_height(arama_theme::body_line_height()),
-                snora::design::control(&tokens, text(t("settings.ai.ffmpeg_recheck")))
-                    .style(arama_theme::primary)
-                    .on_press(Message::CheckFfmpeg),
+                snora::design::control(
+                    &tokens,
+                    text(t("settings.ai.ffmpeg_recheck")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .on_press(Message::CheckFfmpeg),
             ]
             .into(),
         };
@@ -87,9 +99,13 @@ impl AiSettings {
             } else {
                 space().into()
             };
-        let select_button = snora::design::control(&tokens, text(t("settings.ai.ffmpeg_select")))
-            .style(arama_theme::primary)
-            .id(AiSettings::SELECT_FFMPEG_FOLDER_ID);
+        let select_button = snora::design::control(
+            &tokens,
+            text(t("settings.ai.ffmpeg_select")),
+            arama_theme::direction(),
+        )
+        .style(arama_theme::primary)
+        .id(AiSettings::SELECT_FFMPEG_FOLDER_ID);
         let select_button = if self.ffmpeg_select_enabled {
             select_button.on_press(Message::SelectFfmpegDirectory)
         } else {
@@ -100,9 +116,13 @@ impl AiSettings {
             ffmpeg_status,
             candidate_failure,
             select_button,
-            snora::design::control(&tokens, text(t("settings.ai.ffmpeg_clear")))
-                .style(arama_theme::primary)
-                .on_press(Message::ClearFfmpegSelection),
+            snora::design::control(
+                &tokens,
+                text(t("settings.ai.ffmpeg_clear")),
+                arama_theme::direction()
+            )
+            .style(arama_theme::primary)
+            .on_press(Message::ClearFfmpegSelection),
         ]
         .spacing(6);
 
@@ -110,9 +130,13 @@ impl AiSettings {
             ModelCapabilityState::Ready => text(t("settings.ai.wav2vec2_ready")).into(),
             ModelCapabilityState::Missing => column![
                 text(t("settings.ai.wav2vec2_missing")),
-                snora::design::control(&tokens, text(t("settings.ai.wav2vec2_get")))
-                    .style(arama_theme::primary)
-                    .on_press(Message::GetWav2vec2Start),
+                snora::design::control(
+                    &tokens,
+                    text(t("settings.ai.wav2vec2_get")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .on_press(Message::GetWav2vec2Start),
             ]
             .into(),
             ModelCapabilityState::Downloading => text(t("settings.ai.wav2vec2_downloading")).into(),
@@ -120,9 +144,13 @@ impl AiSettings {
                 text(format!("{}: {error}", t("settings.ai.wav2vec2_error")))
                     .size(arama_theme::body_size())
                     .line_height(arama_theme::body_line_height()),
-                snora::design::control(&tokens, text(t("settings.ai.wav2vec2_retry")))
-                    .style(arama_theme::primary)
-                    .on_press(Message::GetWav2vec2Start),
+                snora::design::control(
+                    &tokens,
+                    text(t("settings.ai.wav2vec2_retry")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .on_press(Message::GetWav2vec2Start),
             ]
             .into(),
         };

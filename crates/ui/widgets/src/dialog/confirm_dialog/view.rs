@@ -21,13 +21,21 @@ impl ConfirmDialog {
                 .size(arama_theme::body_size())
                 .line_height(arama_theme::body_line_height()),
             row![
-                snora::design::control(&tokens, text(t("confirm.cancel")))
-                    .style(arama_theme::primary)
-                    .id(Self::CANCEL_BUTTON_ID)
-                    .on_press(Message::Cancel),
-                snora::design::control(&tokens, text(self.confirm_label.clone()))
-                    .style(arama_theme::danger)
-                    .on_press(Message::Confirm),
+                snora::design::control(
+                    &tokens,
+                    text(t("confirm.cancel")),
+                    arama_theme::direction()
+                )
+                .style(arama_theme::primary)
+                .id(Self::CANCEL_BUTTON_ID)
+                .on_press(Message::Cancel),
+                snora::design::control(
+                    &tokens,
+                    text(self.confirm_label.clone()),
+                    arama_theme::direction(),
+                )
+                .style(arama_theme::danger)
+                .on_press(Message::Confirm),
             ]
             .spacing(10),
         ]

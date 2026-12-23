@@ -24,15 +24,18 @@ impl FileSystemSettings {
             FsInfo::Unavailable { error } => row![text(error.clone())],
         };
 
-        let button =
-            snora::design::control(&arama_theme::tokens(), text(t("settings.fs.cache_delete")))
-                .id(Self::CACHE_DELETE_BUTTON_ID)
-                .style(arama_theme::danger)
-                .on_press_maybe(if self.cache_delete_enabled(blocker) {
-                    Some(Message::CacheDeleteRequested)
-                } else {
-                    None
-                });
+        let button = snora::design::control(
+            &arama_theme::tokens(),
+            text(t("settings.fs.cache_delete")),
+            arama_theme::direction(),
+        )
+        .id(Self::CACHE_DELETE_BUTTON_ID)
+        .style(arama_theme::danger)
+        .on_press_maybe(if self.cache_delete_enabled(blocker) {
+            Some(Message::CacheDeleteRequested)
+        } else {
+            None
+        });
 
         // T100 (handoff §6.5): the reason shown under the disabled
         // button - no layout change, the existing secondary-text style

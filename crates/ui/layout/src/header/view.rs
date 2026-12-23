@@ -16,16 +16,18 @@ impl Header {
         // message (RFC 047 §3.4/§7.1 - disabled means "the folder has
         // not finished indexing"), so it needs a name and, while
         // disabled, a reason in words - a fade alone said nothing.
-        // `primary_readable_when_disabled` handles both states: its
-        // non-`Disabled` arms delegate to `arama_theme::primary`
-        // unchanged, so which one iced actually applies follows
-        // `on_press_maybe` the same way `primary` alone always did.
+        // T102 §6.10 (snora 0.74, RFC-151): `arama_theme::primary`'s own
+        // `Disabled` arm now draws this directly (`snora-style`'s own
+        // `disabled` helper: no fill, the border edge, a `text_muted`
+        // label at full strength, and the slash) - arama's own
+        // `primary_readable_when_disabled` (T077) is deleted.
         let similar_pairs_button = snora::design::control(
             &arama_theme::tokens(),
             row![icon_group(), text(t("header.similarity_pairs"))].spacing(6),
+            arama_theme::direction(),
         )
         .id(Self::SIMILAR_PAIRS_BUTTON_ID)
-        .style(arama_theme::primary_readable_when_disabled)
+        .style(arama_theme::primary)
         .on_press_maybe(if self.similar_pairs_available {
             Some(Message::Event(Event::SimilarPairsDialogOpen))
         } else {

@@ -7,6 +7,19 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Moved to snora 0.74** (from 0.69).
+- **A toast still waits while you are on it, and still leaves once its time
+  is up** - now kept by snora itself, not by arama.
+- **Focus stays on the item you chose while the gallery fills during
+  indexing**, or while the Cache list refreshes.
+- **Larger text sizes also make buttons, icons and the focus ring larger**,
+  not only the type.
+- **A button you cannot use now shows a slash and keeps a readable label**,
+  instead of being faded. Buttons with words are a little wider, to leave
+  room for that slash.
+
 ---
 
 ## [0.44.0]

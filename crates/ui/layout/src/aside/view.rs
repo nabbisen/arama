@@ -38,10 +38,17 @@ impl Aside {
             &arama_theme::tokens(),
             self.tree
                 .view(|e| Message::Internal(Internal::TreeEvent(e))),
+            arama_theme::direction(),
         )
         .id(TREE_CONTROL_ID)
         .on_press(Message::Internal(Internal::TreeConfirm))
-        .padding([5, 0]);
+        // T102 §6.11: a wrapper that must keep its content's size - it
+        // wraps the whole tree, never just the current row, so there is
+        // no "current item" of its own to jump; never disabled (it
+        // always carries `on_press` above), so no slash is ever drawn
+        // across it and no room for one is needed either way.
+        .mark_alone()
+        .padding([arama_theme::scaled(5.0), arama_theme::scaled(0.0)]);
 
         // Wrap in a named scrollable so `finish_expand` can snap
         // the viewport to the selected row via `operation::snap_to`.
