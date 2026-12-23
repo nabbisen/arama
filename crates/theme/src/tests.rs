@@ -12,7 +12,9 @@ static THEME_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn iced_theme_uses_snora_palette_for_each_preset() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     for preset in ThemePreset::all() {
         set_theme(*preset);
 
@@ -25,7 +27,9 @@ fn iced_theme_uses_snora_palette_for_each_preset() {
 
 #[test]
 fn high_contrast_presets_do_not_fall_back_to_builtin_palettes() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     set_theme(ThemePreset::HighContrastLight);
     assert_ne!(iced_theme().palette(), theme::Palette::LIGHT);
 
@@ -40,7 +44,9 @@ fn high_contrast_presets_do_not_fall_back_to_builtin_palettes() {
 /// is already relative to `size`.
 #[test]
 fn text_scale_scales_every_typography_role_and_leaves_line_height_alone() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let unscaled = tokens_for_preset(ThemePreset::Light).typography;
 
     for scale in TextScale::all() {
@@ -71,7 +77,9 @@ fn text_scale_scales_every_typography_role_and_leaves_line_height_alone() {
 /// path, not an arithmetic restatement).
 #[test]
 fn text_scale_resulting_body_px_per_step() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     set_theme(ThemePreset::Light);
 
     set_text_scale(TextScale::Default);
@@ -93,7 +101,9 @@ fn text_scale_resulting_body_px_per_step() {
 /// them (WCAG 2.5.8).
 #[test]
 fn scaled_returns_its_input_at_default_and_one_point_five_times_it_at_larger() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     set_theme(ThemePreset::Light);
 
     set_text_scale(TextScale::Default);
@@ -116,7 +126,9 @@ fn scaled_returns_its_input_at_default_and_one_point_five_times_it_at_larger() {
 /// 1.4.3's 4.5:1 for body text.
 #[test]
 fn side_bar_active_fill_meets_wcag_1_4_11_non_text_contrast_every_preset() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     fn as_design_color(c: iced::Color) -> snora::design::Color {
         snora::design::Color::rgba(c.r, c.g, c.b, c.a)
@@ -162,7 +174,9 @@ fn side_bar_active_fill_meets_wcag_1_4_11_non_text_contrast_every_preset() {
 #[test]
 fn disabled_button_and_unavailable_line_meet_wcag_1_4_3_every_preset() {
     use snora::design::contrast::contrast_ratio;
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for preset in ThemePreset::all() {
         set_theme(*preset);
@@ -182,7 +196,9 @@ fn disabled_button_and_unavailable_line_meet_wcag_1_4_3_every_preset() {
 
         eprintln!(
             "=== T102 {preset:?}: disabled button label = {disabled_ratio:.2}:1, \
-             unavailable line = {unavailable_ratio:.2}:1 (WCAG 1.4.3 floor 4.5) ==="
+             unavailable line = {unavailable_ratio:.2}:1 (WCAG 1.4.3 floor 4.5), \
+             background={:?} ===",
+            disabled_style.background
         );
 
         assert!(
@@ -195,10 +211,29 @@ fn disabled_button_and_unavailable_line_meet_wcag_1_4_3_every_preset() {
             "{preset:?}: the unavailable line contrasts {unavailable_ratio:.2}:1 \
              against the page, below WCAG 1.4.3's 4.5:1"
         );
+        // T102 (found by actually running this test - never reached before
+        // in this task's own gate checks, since `cargo test`'s default
+        // fail-fast-across-targets stopped at an earlier failing crate
+        // every time): snora's own `disabled` style
+        // (`snora-style-0.74.0/src/button.rs`) encodes "no fill" as
+        // `Some(Color::TRANSPARENT.into())`, not `None` - `.is_none()`
+        // rejects every preset outright regardless of what is actually
+        // drawn. A transparent fill and no fill at all render
+        // identically, so the real property to check is that any
+        // `Background::Color` present is fully transparent (alpha 0) -
+        // a `Gradient` background would not be "no fill" either way, so
+        // that case still fails outright.
+        let has_no_visible_fill = match disabled_style.background {
+            None => true,
+            Some(iced::Background::Color(c)) => c.a == 0.0,
+            Some(iced::Background::Gradient(_)) => false,
+        };
         assert!(
-            disabled_style.background.is_none(),
+            has_no_visible_fill,
             "{preset:?}: the disabled style must have no fill - WCAG 1.4.1, \
-             \"off\" is marked by shape (the border), not colour alone"
+             \"off\" is marked by shape (the border), not colour alone - \
+             background={:?}",
+            disabled_style.background
         );
     }
 

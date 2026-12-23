@@ -71,7 +71,9 @@ const SURFACES: [Surface; 2] = [
 
 #[test]
 fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for preset in ThemePreset::all() {
         set_theme(*preset);
@@ -110,7 +112,9 @@ fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
 /// `Percent100`.
 #[test]
 fn focus_ring_keeps_its_band_from_every_control_every_preset() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for preset in ThemePreset::all() {
         for scale in TextScale::all() {
