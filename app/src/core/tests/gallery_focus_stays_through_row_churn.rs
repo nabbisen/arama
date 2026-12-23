@@ -208,10 +208,11 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // `current`, but `visible_entries`' flat, map-order sequence now
     // draws it fifth instead of first: real row churn, not merely a
     // same-position rebuild.
-    app.gallery.set_dir_path_thumbnail_path_map(one_folder_with_keys(
-        dir,
-        &["f01", "f02", "f03", "f04", "f05"],
-    ));
+    app.gallery
+        .set_dir_path_thumbnail_path_map(one_folder_with_keys(
+            dir,
+            &["f01", "f02", "f03", "f04", "f05"],
+        ));
     let current_after = app.gallery.current_item_path();
     assert_eq!(
         current_after, current_before,
@@ -227,8 +228,8 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     let focused_after_churn = current_item_is_focused(&renderer, &mut raw);
     eprintln!(
         "=== T102 §6.4: CURRENT_ITEM_ID focused after adding 4 files before it = \
-         {focused_after_churn}, current key unchanged = {} ==="
-        , current_after == current_before
+         {focused_after_churn}, current key unchanged = {} ===",
+        current_after == current_before
     );
     assert!(
         focused_after_churn,

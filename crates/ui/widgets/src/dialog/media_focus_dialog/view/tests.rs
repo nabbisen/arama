@@ -111,7 +111,9 @@ fn dialog_with_a_similar_media_strip() -> MediaFocusDialog {
 
 #[test]
 fn current_strip_item_keeps_its_content_size_at_100_percent_and_at_larger() {
-    let _guard = TEXT_SCALE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let _guard = TEXT_SCALE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let dialog = dialog_with_a_similar_media_strip();
     let window_width = 1200.0_f32;
 
@@ -133,7 +135,9 @@ fn current_strip_item_keeps_its_content_size_at_100_percent_and_at_larger() {
         let mut element: iced::Element<'_, Message> = dialog.view();
         let mut tree = Tree::new(element.as_widget());
         let limits = Limits::new(Size::ZERO, Size::new(window_width, 2000.0));
-        let node = element.as_widget_mut().layout(&mut tree, &renderer, &limits);
+        let node = element
+            .as_widget_mut()
+            .layout(&mut tree, &renderer, &limits);
         let root = Layout::new(&node);
 
         eprintln!(
