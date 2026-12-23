@@ -161,65 +161,33 @@ fn assert_a_japanese_face_is_available() {
 }
 
 // ---------------------------------------------------------------------
-// T102 round 2 (review 207, R2 round 2): `settings_page`'s "概要"
-// failure - a real defect, a real fix, and a reproducibility picture
-// still not fully settled
+// T102 round 4 (review 207, R2 final): `settings_page`'s "概要"
+// overflow - fixed at the source, not carried as a known defect
 // ---------------------------------------------------------------------
 //
 // `ja / Light / 760x520 / Larger`'s "概要" (the Settings dialog's About
-// tab label) measures `bounds=Rectangle { x: 731.33203, y: 25.0,
-// width: 0.0, height: 62.399998 }, visible_bounds: None` - a label
-// starved by overflow: the tabs ahead of it take the room, and the
-// last one is pushed to the edge with nothing left (`x = 731.33` in a
-// 760px window). This is exactly RFC 055 §3.1's Settings tab bar/form
-// defect, owned by **T096**.
+// tab label) used to measure zero width: the Settings dialog's own tab
+// bar (`settings_dialog/view.rs`'s `tab_menus`) could not fit all four
+// tabs on one line at this locale/text-scale, starving the last one.
+// Fixed by the architect's own call (review 207, "## Round 3"): the
+// room came from this task's own 0.74 bump and text-size change, so
+// this task fixes it, rather than leaving it to T096 - `tab_menus`'s
+// row now wraps (`.wrap()`, the same fix `header/view.rs` and
+// `cache_page/view.rs`'s prune row already use), so a fourth tab that
+// does not fit moves to a second line instead of shrinking to nothing.
 //
-// This round's own first pass wrongly suspected a `cargo test`
-// thread-parallelism race in `cosmic-text`'s shaping cache, because
-// some early full-suite runs passed. Two application-level fixes were
-// tried on that theory and both failed to change the outcome: (1)
-// pre-warming "概要"'s shape once per binary before any real
-// measurement, and (2) re-measuring up to 3 extra times on a
-// suspicious near-zero-width result. Neither changed the outcome, and
-// a real, independent bug was then found and fixed instead:
-// `collection_key_routing.rs`'s `populated_gallery_app()` called
-// `App::new()` without holding `ARAMA_DATA_HOME_TEST_LOCK` (unlike
-// every other `App::new()` caller in this binary), so it could run
-// between this matrix combination's own `App::new()` and its
-// measurement and reset the process-wide theme/scale/locale out from
-// under it. Fixed this round by giving that file's five tests the same
-// lock and scratch data home every other such test already uses - a
-// real, worth-keeping fix, confirmed by an audit of every `App::new()`
-// caller and every `set_locale`/`set_theme`/`set_text_scale` call site
-// in this binary's own test code (none else omits the lock).
-//
-// **That fix alone did not make this deterministic, on further
-// testing beyond what review 207's own R2 round 2 asked for.** The two
-// checks requested - `settings_page` alone, 5 runs; the full `arama`
-// binary (`cargo test -p arama --locked --no-fail-fast`), 3 runs - came
-// back 100% consistent (5/5 and 3/3 failing identically) at the time
-// they were run, which is what justified removing `#[ignore]` and
-// adding the `KnownDefect` entry below. Re-running the same full-binary
-// command 4 more times afterward, with the fix and this entry both in
-// place, came back 4/4 *not* reproducing instead (the self-check just
-// below fired: "looks fixed"), under near-identical thermal/load
-// conditions (`[guard] peak CPU` 90-96C in every one of all 7
-// full-binary runs, old and new) - ruling out "the machine was just
-// less loaded this time" as the explanation. A standalone, isolated run
-// of only this one test still reproduces 100% reliably (5/5) regardless.
-// No second missing-lock bug was found despite the same audit above -
-// `collection_key_routing.rs` really was the only omission. This still
-// looks most consistent with this task's own original theory (a
-// `cosmic-text` internal shape-cache race, decided once, early, by
-// whichever thread wins first access to the shared `font_system` lock
-// for this exact glyph run - "sticky" for the rest of that one
-// process, which is why in-process retries never recovered, but able
-// to land differently process-to-process depending on unrelated
-// threads' own scheduling) rather than fully resolved by the
-// `collection_key_routing.rs` fix alone. Reported in full, with both
-// rounds' own data, rather than asserted either way without re-checking
-// - see the README's "Round 3" for the complete picture and the
-// question this leaves open.
+// Two earlier Round 2/Round 3 investigations are now moot and were
+// removed from this comment rather than kept as dead narrative: a
+// `std::sync::Once`-guarded font pre-warm, and a bounded re-measurement
+// retry, were both tried against a theory that this was a `cargo
+// test`-thread-parallelism race in `cosmic-text`'s shaping cache;
+// neither changed the outcome, because the room really was too narrow,
+// not a measurement race. The full investigation history (including a
+// real, independently-worth-keeping bug found and fixed along the way,
+// `collection_key_routing.rs`'s missing `ARAMA_DATA_HOME_TEST_LOCK`)
+// stays in the README's "Round 2" and "Round 3" sections, not here -
+// once the overflow itself is fixed, this file does not need to carry
+// that narrative to explain a passing test.
 
 // ---------------------------------------------------------------------
 // Known layout defects (RFC 053 §6.5)
@@ -252,32 +220,18 @@ struct KnownDefect {
     task: &'static str,
 }
 
-/// **T102 round 2 (review 207, R2 round 2): a provisional entry - see
-/// the long comment just above this section for why "provisional".**
-/// `ja / Light / 760x520 / Larger`'s "概要" (the Settings dialog's
-/// About tab label, starved to zero width - the four tab labels do not
-/// fit a 760px window at this locale/text-scale) is a genuine defect,
-/// owned by **T096** (RFC 055 §3.1, Settings tab bar/form) - this
-/// entry records it, not fixes it. It reproduces 100% reliably in a
-/// standalone run of `settings_page` alone, but **not** reliably in a
-/// full `cargo test -p arama` run even after fixing the one real bug
-/// found this round (`collection_key_routing.rs`'s missing data-home
-/// lock) - of 7 full-binary runs across this round, 3 reproduced it
-/// and 4 did not, the self-check below firing "looks fixed" on each of
-/// those 4. This entry can therefore make a future `--no-fail-fast`
-/// gate fail unpredictably until the architect decides how to treat a
-/// defect that will not hold still for `KNOWN_LAYOUT_DEFECTS`'s own
-/// "must still be failing or be removed" self-check - this round's own
-/// open question, not resolved here.
-const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[KnownDefect {
-    state: "settings_page",
-    locale: arama_i18n::Locale::Ja,
-    theme: arama_env::ThemePreset::Light,
-    window: (760.0, 520.0),
-    text_scale: arama_env::TextScale::Larger,
-    text_contains: "概要",
-    task: "T096",
-}];
+/// Empty again - **not an oversight**. T102 round 2/3 (review 207)
+/// briefly held one entry here, for `ja / Light / 760x520 / Larger`'s
+/// "概要" (the Settings dialog's About tab, starved to zero width).
+/// T102 round 4 (review 207, "## Round 3"): the architect decided this
+/// task fixes the overflow directly instead of carrying it here - the
+/// room came from this task's own 0.74 bump and text-size change, and
+/// the entry could not hold anyway (reproduced in only 3 of 7
+/// full-binary runs, which this list's own self-check cannot tolerate
+/// - see the README's "Round 3" for that investigation). `tab_menus`'s
+/// row now wraps (`settings_dialog/view.rs`) instead, so there is
+/// nothing left to record here.
+const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[];
 
 fn is_known_defect(state: &str, combo: Combination, content: &str) -> bool {
     KNOWN_LAYOUT_DEFECTS.iter().any(|defect| {
@@ -671,13 +625,6 @@ fn gallery_populated() {
 }
 
 #[test]
-// T102 round 2 (review 207, R2 round 2): `ja / Light / 760x520 /
-// Larger`'s "概要" is a real `KNOWN_LAYOUT_DEFECTS` entry owned by
-// T096, not an `#[ignore]` - but its own reproducibility at the full-
-// binary level is not yet settled (see the long comment just above
-// "Known layout defects" and that entry's own doc comment for the
-// full, honest picture: a real bug was found and fixed this round,
-// but it did not fully resolve the question).
 fn settings_page() {
     run_matrix("settings_page", |app, _combo| {
         app.setup.finished = true;
