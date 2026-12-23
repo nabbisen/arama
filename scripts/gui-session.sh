@@ -531,17 +531,19 @@ for w in json.load(sys.stdin):
     outer_width="$(python3 -c "print(round($width / $scale))")"
     outer_height="$(python3 -c "print(round($height / $scale))")"
 
-    # Review 203 R1: `set-column-width` (niri 26.04) has no `--id` - it acts
-    # on whatever column is *focused* when it runs, and on a crowded
-    # workspace (20+ tiled windows elsewhere) focus can move between this
-    # call and the one before it, so the resize does not reliably land on
-    # this window. A tiled window's size is the scrolling layout's to
-    # decide; a floating one is sized by id, which is what every command
-    # here now uses. `move-window-to-floating --id` is safe to call every
-    # time (unlike `toggle-window-floating`, which would re-tile a window
-    # already floating from a previous session's leftover state). Never
-    # act on "the focused" window or column from here on.
-    niri msg action move-window-to-floating --id "$outer_window_id" >/dev/null
+    # Review 203 R1 originally floated this window here, since
+    # `set-column-width` (niri 26.04) has no `--id` - it acts on whatever
+    # column is *focused* when it runs, and on a crowded workspace (20+
+    # tiled windows elsewhere) focus can move between this call and the
+    # one before it, so a column-width resize does not reliably land on
+    # this window. `set-window-width`/`set-window-height` are different:
+    # both take `--id` and act on that window specifically regardless of
+    # focus, confirmed directly against this niri build on a tiled (not
+    # floating) window - exact pixel size landed with zero drift. The
+    # owner's own preference (2026-12-23) is a tiled window for dev-team
+    # GUI testing, including subprocesses, so this window is left tiled
+    # (its default state once mapped) and sized in place; never floated.
+    # Never act on "the focused" window or column from here on.
     niri msg action set-window-width --id "$outer_window_id" -- "$outer_width" >/dev/null
     niri msg action set-window-height --id "$outer_window_id" -- "$outer_height" >/dev/null
     sleep 0.3
