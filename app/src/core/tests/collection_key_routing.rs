@@ -131,6 +131,22 @@ fn id_is_reachable(app: &App, target: &'static str) -> bool {
     probe.found
 }
 
+/// Review 207 R2 (round 2): must be called only after the caller has
+/// already taken `ARAMA_DATA_HOME_TEST_LOCK` and pointed
+/// `ARAMA_DATA_HOME` at its own scratch directory - exactly like every
+/// other `App::new()` call in this binary (`tests.rs`, `layout_matrix.rs`,
+/// `confirm_rechecks_the_activity.rs`, `folder_tree_toggle_keeps_focus.rs`,
+/// and others). This file's own five tests used to call `App::new()`
+/// (via this helper) without that lock or a scratch home - unlike every
+/// other such test - which let `App::new()`'s unconditional
+/// settings.json/locale/theme/scale load (`app/src/core.rs:535-549`)
+/// run concurrently with another test's own locked measurement window
+/// and reset the process-wide theme/scale/locale out from under it.
+/// That is what made `layout_matrix::settings_page`'s `ja/Light/
+/// 760x520/Larger` failure look non-deterministic under `cargo test`'s
+/// thread parallelism (review 207, R2 round 2): some full runs passed
+/// only because this file's own unguarded `App::new()` happened not to
+/// interleave with that combination's own measurement.
 fn populated_gallery_app() -> App {
     let mut app = App::new().0;
     app.setup.finished = true;
@@ -156,6 +172,15 @@ fn arrow_right() -> (Key, Modifiers) {
 /// case covers every non-collection control the review names).
 #[test]
 fn arrow_does_nothing_when_no_collection_has_focus() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("collection-key-routing-arrow-no-focus");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
     let mut app = populated_gallery_app();
     let before = app.gallery.current_item_path();
 
@@ -174,6 +199,14 @@ fn arrow_does_nothing_when_no_collection_has_focus() {
         "an arrow routed with no collection focused must not move the gallery's current \
          item"
     );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 /// Review 202 R3.1/R3.2: with the gallery really focused, the real
@@ -183,6 +216,15 @@ fn arrow_does_nothing_when_no_collection_has_focus() {
 /// checked afterward via `id_is_reachable`.
 #[test]
 fn arrow_moves_the_gallery_when_the_gallery_is_focused_and_focus_follows() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("collection-key-routing-arrow-moves");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
     let mut app = populated_gallery_app();
     assert_eq!(
         app.gallery.current_item_path(),
@@ -215,12 +257,29 @@ fn arrow_moves_the_gallery_when_the_gallery_is_focused_and_focus_follows() {
          the move - what the real move_current's own `focus(CURRENT_ITEM_ID)` Task \
          would land on"
     );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 /// Review 202 R2/R3.6: Shift+F10 opens the menu for the current item,
 /// at its on-screen (scroll-corrected) bounds.
 #[test]
 fn shift_f10_opens_the_menu_at_the_items_on_screen_bounds_when_the_gallery_is_scrolled() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("collection-key-routing-shift-f10-scrolled");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
     let mut app = populated_gallery_app();
 
     // The item's *unscrolled* bounds (what `Operation::focusable`
@@ -263,12 +322,29 @@ fn shift_f10_opens_the_menu_at_the_items_on_screen_bounds_when_the_gallery_is_sc
          ({unscrolled:?}) - that is exactly the bug review 202 R2 found"
     );
     assert!(app.context_menu.is_open());
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 /// Review 202 R3.6: Shift+F10/Menu must do nothing when some other
 /// control (not the gallery) has focus.
 #[test]
 fn shift_f10_does_nothing_when_another_control_has_focus() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("collection-key-routing-shift-f10-other-focus");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
     let mut app = populated_gallery_app();
     let result = RoutingResult {
         focused: Some(FocusedCollection::Tree),
@@ -288,11 +364,28 @@ fn shift_f10_does_nothing_when_another_control_has_focus() {
         !app.context_menu.is_open(),
         "Shift+F10 must not open the menu when the tree (not the gallery) has focus"
     );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 /// Review 202 R3.6: also nothing when no collection has focus at all.
 #[test]
 fn shift_f10_does_nothing_when_no_collection_has_focus() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("collection-key-routing-shift-f10-no-focus");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
     let mut app = populated_gallery_app();
     let result = RoutingResult {
         focused: None,
@@ -309,4 +402,12 @@ fn shift_f10_does_nothing_when_no_collection_has_focus() {
     let _ = app.update(Message::GalleryContextMenuKeyRouted(result));
 
     assert!(!app.context_menu.is_open());
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
 }

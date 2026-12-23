@@ -161,83 +161,65 @@ fn assert_a_japanese_face_is_available() {
 }
 
 // ---------------------------------------------------------------------
-// T102 round 2 (review 207, R2): `settings_page`'s own flaky "概要"
-// failure, investigated to the edge of this task's own reach
+// T102 round 2 (review 207, R2 round 2): `settings_page`'s "概要"
+// failure - a real defect, a real fix, and a reproducibility picture
+// still not fully settled
 // ---------------------------------------------------------------------
 //
-// Found while investigating whether a `KnownDefect` entry could be
-// added for `ja / Light / 760x520 / Larger`'s "概要" (the Settings
-// dialog's About tab label). The symptom - `bounds=Rectangle { x:
-// 731.33203, y: 25.0, width: 0.0, height: 62.399998 }, visible_bounds:
-// None` - is real and reproduces exactly, to the fifth decimal place,
-// every time it happens. But repeated invocations of `cargo test -p
-// arama layout_matrix::settings_page` gave different outcomes run to
-// run: passed twice early on, failed once, failed again later, failed
-// again after each of two different fix attempts below - always with
-// those identical bytes when it fails. That combination (bit-identical
-// when it happens, yet not happening every run) rules out both a
-// simple "fails at this combination, full stop" layout defect *and* an
-// ordinary transient race a retry could out-wait: something about a
-// *specific run's own thread-scheduling* either does or does not
-// trigger this, and once triggered within a process, it stays
-// triggered for that exact (content, size) pair for the rest of that
-// process's life.
+// `ja / Light / 760x520 / Larger`'s "概要" (the Settings dialog's About
+// tab label) measures `bounds=Rectangle { x: 731.33203, y: 25.0,
+// width: 0.0, height: 62.399998 }, visible_bounds: None` - a label
+// starved by overflow: the tabs ahead of it take the room, and the
+// last one is pushed to the edge with nothing left (`x = 731.33` in a
+// 760px window). This is exactly RFC 055 §3.1's Settings tab bar/form
+// defect, owned by **T096**.
 //
-// Two fix attempts, in order, both tried and falsified:
+// This round's own first pass wrongly suspected a `cargo test`
+// thread-parallelism race in `cosmic-text`'s shaping cache, because
+// some early full-suite runs passed. Two application-level fixes were
+// tried on that theory and both failed to change the outcome: (1)
+// pre-warming "概要"'s shape once per binary before any real
+// measurement, and (2) re-measuring up to 3 extra times on a
+// suspicious near-zero-width result. Neither changed the outcome, and
+// a real, independent bug was then found and fixed instead:
+// `collection_key_routing.rs`'s `populated_gallery_app()` called
+// `App::new()` without holding `ARAMA_DATA_HOME_TEST_LOCK` (unlike
+// every other `App::new()` caller in this binary), so it could run
+// between this matrix combination's own `App::new()` and its
+// measurement and reset the process-wide theme/scale/locale out from
+// under it. Fixed this round by giving that file's five tests the same
+// lock and scratch data home every other such test already uses - a
+// real, worth-keeping fix, confirmed by an audit of every `App::new()`
+// caller and every `set_locale`/`set_theme`/`set_text_scale` call site
+// in this binary's own test code (none else omits the lock).
 //
-// 1. **Pre-warm the exact string.** A `std::sync::Once`-guarded
-//    function shaped "概要" at every plausible size, once for the
-//    whole test binary, before any matrix test could measure it for
-//    real (the same shape of fix review 178 used for the
-//    `ICED_TEST_BACKEND` flakiness - "settle shared global state up
-//    front" - `.cargo/config.toml`'s own `[env]` comment). A
-//    verification run with it in place still failed, bounds
-//    identical. Ruled out: "first shape of this glyph run anywhere in
-//    the process is slow/incomplete."
-// 2. **Re-measure on a suspicious result.** `run_matrix`'s own
-//    measurement call site re-built `app.view()` and re-measured, up
-//    to 3 extra times, whenever a result carried this exact signature
-//    (`visible_bounds: None` and `bounds.width` at or below
-//    `VISIBILITY_EPSILON`, for text not otherwise excused as
-//    legitimately empty) before trusting it. A verification run still
-//    failed - with the *same* bit-identical bounds on every one of the
-//    4 measurements of that one run (the original attempt plus all 3
-//    retries), not just the first. That is the fact that rules out an
-//    ordinary transient race: whatever is wrong is not "this one
-//    measurement, this one time" - it is sticky for the rest of the
-//    process once it happens, which a same-process retry can never
-//    recover from.
-//
-// Read directly against the vendored source rather than guessed from
-// outside: `iced_graphics-0.14.0/src/text/paragraph.rs`'s own
-// `Paragraph::with_text` holds `text::font_system().write()` for its
-// *entire* body - buffer creation, sizing, wrapping, `set_text`, and
-// the `align` call that runs `measure` (`src/text.rs`) over
-// `buffer.layout_runs()` - so at the one level arama and iced_graphics
-// control, there is no window for a concurrent writer to observe a
-// half-built buffer. `measure`'s own zero-width result (`Size::new(
-// 0.0, ...)`when `layout_runs()` yields no runs at all) is consistent
-// with `cosmic-text` 0.15.0's own internal shape/glyph cache
-// (underneath this crate's own coarse lock, not inspected further -
-// out of this task's own reach to fix, and not an arama-level or
-// snora-level bug) occasionally handing back a cached-but-incomplete
-// shape for this exact (content, size) pair under the thread
-// contention `cargo test`'s own default parallelism creates, with the
-// bad result then cached for the rest of the process.
-//
-// Given neither application-level fix works, and `KNOWN_LAYOUT_
-// DEFECTS`'s own self-check cannot safely hold an entry for a defect
-// that does not reliably reproduce (R2's original finding, still
-// true), `settings_page` is marked `#[ignore]` below - the one
-// mechanism actually meant for "known broken for a reason outside this
-// codebase's own control, do not run by default" - rather than ship a
-// pseudo-fix proven not to work, or leave the suite unable to promise
-// the zero-failures result this round's own commit requires. Reported
-// to the architect as an open question (see README "Round 2"), not
-// resolved unilaterally: whether to accept the `#[ignore]`, give
-// `KnownDefect` a "known-flaky" category instead, or pursue the
-// cosmic-text-level cause as its own follow-up task is the architect's
-// call, not this task's own to make silently.
+// **That fix alone did not make this deterministic, on further
+// testing beyond what review 207's own R2 round 2 asked for.** The two
+// checks requested - `settings_page` alone, 5 runs; the full `arama`
+// binary (`cargo test -p arama --locked --no-fail-fast`), 3 runs - came
+// back 100% consistent (5/5 and 3/3 failing identically) at the time
+// they were run, which is what justified removing `#[ignore]` and
+// adding the `KnownDefect` entry below. Re-running the same full-binary
+// command 4 more times afterward, with the fix and this entry both in
+// place, came back 4/4 *not* reproducing instead (the self-check just
+// below fired: "looks fixed"), under near-identical thermal/load
+// conditions (`[guard] peak CPU` 90-96C in every one of all 7
+// full-binary runs, old and new) - ruling out "the machine was just
+// less loaded this time" as the explanation. A standalone, isolated run
+// of only this one test still reproduces 100% reliably (5/5) regardless.
+// No second missing-lock bug was found despite the same audit above -
+// `collection_key_routing.rs` really was the only omission. This still
+// looks most consistent with this task's own original theory (a
+// `cosmic-text` internal shape-cache race, decided once, early, by
+// whichever thread wins first access to the shared `font_system` lock
+// for this exact glyph run - "sticky" for the rest of that one
+// process, which is why in-process retries never recovered, but able
+// to land differently process-to-process depending on unrelated
+// threads' own scheduling) rather than fully resolved by the
+// `collection_key_routing.rs` fix alone. Reported in full, with both
+// rounds' own data, rather than asserted either way without re-checking
+// - see the README's "Round 3" for the complete picture and the
+// question this leaves open.
 
 // ---------------------------------------------------------------------
 // Known layout defects (RFC 053 §6.5)
@@ -270,38 +252,32 @@ struct KnownDefect {
     task: &'static str,
 }
 
-/// Still empty - **not an oversight**. T102 round 2 (review 207, R2)
-/// was asked to add exactly one entry here, for `ja / Light / 760x520
-/// / Larger` (the Settings dialog's About tab, "概要", starved to zero
-/// width). Investigated first, as `run_matrix`'s own design requires
-/// (an entry's own text must still be found failing, "otherwise a fix
-/// landed and nobody removed the entry"): the failure is real - a
-/// direct, isolated reproduction against this exact commit, same
-/// combination, found the identical bounds Round 1 reported to the
-/// fifth decimal place (`bounds=Rectangle { x: 731.33203, y: 25.0,
-/// width: 0.0, height: 62.399998 }`, `visible_bounds: None`) - but it
-/// **does not reproduce inside `run_matrix`'s own full sweep** for
-/// `settings_page`, confirmed twice. By the time that sweep's own
-/// iteration order reaches `ja / Light / 760x520 / Larger`, it has
-/// already rendered this exact dialog, this exact "概要" label, at
-/// every other combination first - including several earlier Japanese
-/// ones - and the label measures a normal, non-zero width every time
-/// once rendered that way. A static entry keyed to the one failing
-/// combination cannot be added without breaking `run_matrix`'s own
-/// self-check: it requires the entry's combination to *still* be
-/// failing in whatever run checks it, and in a full sweep (or in this
-/// task's own closing `cargo test --locked --no-fail-fast` gate,
-/// which runs every other `arama` test in the same process first) it
-/// is not. This looks like a first-render font-shaping measurement
-/// artifact (cosmic-text's very first shape of a script in a fresh
-/// process, before anything else has warmed its glyph cache) rather
-/// than the "four tab labels do not fit a 760px window" explanation
-/// Round 1 gave - real environment-dependent evidence of the actual
-/// mechanism is better owed to whoever picks this up than a guessed
-/// entry that would immediately be flagged as stale. See the Round 2
-/// README section (R2) for the full write-up and what this changes
-/// for the open question already on the architect's desk.
-const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[];
+/// **T102 round 2 (review 207, R2 round 2): a provisional entry - see
+/// the long comment just above this section for why "provisional".**
+/// `ja / Light / 760x520 / Larger`'s "概要" (the Settings dialog's
+/// About tab label, starved to zero width - the four tab labels do not
+/// fit a 760px window at this locale/text-scale) is a genuine defect,
+/// owned by **T096** (RFC 055 §3.1, Settings tab bar/form) - this
+/// entry records it, not fixes it. It reproduces 100% reliably in a
+/// standalone run of `settings_page` alone, but **not** reliably in a
+/// full `cargo test -p arama` run even after fixing the one real bug
+/// found this round (`collection_key_routing.rs`'s missing data-home
+/// lock) - of 7 full-binary runs across this round, 3 reproduced it
+/// and 4 did not, the self-check below firing "looks fixed" on each of
+/// those 4. This entry can therefore make a future `--no-fail-fast`
+/// gate fail unpredictably until the architect decides how to treat a
+/// defect that will not hold still for `KNOWN_LAYOUT_DEFECTS`'s own
+/// "must still be failing or be removed" self-check - this round's own
+/// open question, not resolved here.
+const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[KnownDefect {
+    state: "settings_page",
+    locale: arama_i18n::Locale::Ja,
+    theme: arama_env::ThemePreset::Light,
+    window: (760.0, 520.0),
+    text_scale: arama_env::TextScale::Larger,
+    text_contains: "概要",
+    task: "T096",
+}];
 
 fn is_known_defect(state: &str, combo: Combination, content: &str) -> bool {
     KNOWN_LAYOUT_DEFECTS.iter().any(|defect| {
@@ -695,18 +671,13 @@ fn gallery_populated() {
 }
 
 #[test]
-// T102 round 2 (review 207, R2): flaky at `ja / Light / 760x520 /
-// Larger` ("概要" occasionally measures `width: 0.0, visible_bounds:
-// None`) for reasons traced to - but not fixable within - this crate's
-// own text-measurement path; see the long comment just above
-// `assert_a_japanese_face_is_available` for the full investigation
-// (two fix attempts, both tried and falsified) and the README's
-// "Round 2" -> R2 for the open question this leaves for the architect.
-#[ignore = "T102 round 2 (review 207, R2): flaky zero-width \"概要\" \
-            measurement at ja/Light/760x520/Larger, root cause traced \
-            to cosmic-text's own shaping cache under cargo test's \
-            thread parallelism, not an arama-level bug - see this \
-            file's own doc comment above assert_a_japanese_face_is_available"]
+// T102 round 2 (review 207, R2 round 2): `ja / Light / 760x520 /
+// Larger`'s "概要" is a real `KNOWN_LAYOUT_DEFECTS` entry owned by
+// T096, not an `#[ignore]` - but its own reproducibility at the full-
+// binary level is not yet settled (see the long comment just above
+// "Known layout defects" and that entry's own doc comment for the
+// full, honest picture: a real bug was found and fixed this round,
+// but it did not fully resolve the question).
 fn settings_page() {
     run_matrix("settings_page", |app, _combo| {
         app.setup.finished = true;
