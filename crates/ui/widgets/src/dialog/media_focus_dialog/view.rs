@@ -232,3 +232,6 @@ impl MediaFocusDialog {
             .into()
     }
 }
+
+#[cfg(test)]
+mod tests;

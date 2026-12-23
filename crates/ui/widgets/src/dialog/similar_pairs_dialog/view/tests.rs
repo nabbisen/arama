@@ -527,7 +527,6 @@ fn current_pair_row_keeps_its_content_size_at_100_percent_and_at_larger() {
     let _guard = TEXT_SCALE_TEST_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let renderer = headless_renderer();
     let dialog = dialog_with_a_long_list();
 
     // Wide enough for two thumbnails plus the score badge's own fixed
@@ -541,6 +540,19 @@ fn current_pair_row_keeps_its_content_size_at_100_percent_and_at_larger() {
         ("Larger", arama_env::TextScale::Larger),
     ] {
         arama_theme::set_text_scale(scale);
+
+        // A fresh renderer per iteration, not one reused across both -
+        // `iced_tiny_skia`'s own raster cache panics ("Image should be
+        // allocated", `raster.rs:146`) the *second* time the same
+        // nonexistent path (every thumbnail here is a fixture path that
+        // does not exist on disk, by design - see the module doc on why
+        // that is safe for a pure `layout()` call) is measured through
+        // one renderer - confirmed by reproducing it directly: this
+        // test, run in isolation, panicked on the `Larger` iteration
+        // before this fix, with the exact same message and location.
+        // Each iteration gets its own renderer so the cache never sees
+        // a path twice.
+        let renderer = headless_renderer();
 
         let mut element: iced::Element<'_, Message> = dialog.view();
         let mut tree = Tree::new(element.as_widget());

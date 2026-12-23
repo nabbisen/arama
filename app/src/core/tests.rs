@@ -1570,6 +1570,8 @@ mod focus_continuity_after_activation;
 mod folder_tree_toggle_keeps_focus;
 #[path = "tests/gallery_current_item_scroll.rs"]
 mod gallery_current_item_scroll;
+#[path = "tests/gallery_focus_stays_through_row_churn.rs"]
+mod gallery_focus_stays_through_row_churn;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
