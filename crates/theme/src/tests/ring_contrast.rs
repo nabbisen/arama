@@ -71,7 +71,9 @@ const SURFACES: [Surface; 2] = [
 
 #[test]
 fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for preset in ThemePreset::all() {
         set_theme(*preset);
@@ -103,33 +105,46 @@ fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
     set_theme(ThemePreset::default());
 }
 
+/// Extended by handoff T102 §6.5 to every text-scale step, not just
+/// every preset: 0.71's `with_text_scale` grows `ring_width` (and
+/// shifts `ring_offset` to keep the gap, its own doc comment says) at
+/// Large and Larger, so the band must still hold there, not only at
+/// `Percent100`.
 #[test]
 fn focus_ring_keeps_its_band_from_every_control_every_preset() {
-    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    let _guard = THEME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for preset in ThemePreset::all() {
-        set_theme(*preset);
-        let t = tokens();
+        for scale in TextScale::all() {
+            set_theme(*preset);
+            set_text_scale(*scale);
+            let t = tokens();
 
-        eprintln!(
-            "=== T101 ring band, {preset:?}: ring_offset={:.1}, ring_width={:.1} ===",
-            t.focus.ring_offset, t.focus.ring_width
-        );
+            eprintln!(
+                "=== T102 ring band, {preset:?} / {scale:?}: ring_offset={:.1}, \
+                 ring_width={:.1} ===",
+                t.focus.ring_offset, t.focus.ring_width
+            );
 
-        assert!(
-            t.focus.ring_offset >= t.focus.ring_width + 2.0,
-            "{preset:?}: ring_offset {:.1} must be at least ring_width {:.1} + 2.0 - this is \
-             the property 0.68 relies on to give the ring exactly one neighbour, the \
-             surface (`FocusTokens::ring_offset`'s own doc, \
-             snora-design-0.69.0/src/focus.rs:39-52). A ring without this band touches \
-             the control's own fill, which is what made a focused `primary` button read \
-             as the same button, 2px larger, on 0.65 (1.00:1, this file's own module doc) - \
-             not a property arama's own style functions control (handoff T101 §5, §10): \
-             this asserts snora's own token, not arama's.",
-            t.focus.ring_offset,
-            t.focus.ring_width
-        );
+            assert!(
+                t.focus.ring_offset >= t.focus.ring_width + 2.0,
+                "{preset:?} / {scale:?}: ring_offset {:.1} must be at least ring_width {:.1} \
+                 + 2.0 - this is the property 0.68 relies on to give the ring exactly one \
+                 neighbour, the surface (`FocusTokens::ring_offset`'s own doc, \
+                 snora-design-0.74.0/src/focus.rs). A ring without this band touches the \
+                 control's own fill, which is what made a focused `primary` button read as \
+                 the same button, 2px larger, on 0.65 (1.00:1, this file's own module doc) - \
+                 not a property arama's own style functions control (handoff T101 §5, §10; \
+                 T102 §6.5 for the text-scale axis): this asserts snora's own token, not \
+                 arama's.",
+                t.focus.ring_offset,
+                t.focus.ring_width
+            );
+        }
     }
 
+    set_text_scale(TextScale::default());
     set_theme(ThemePreset::default());
 }

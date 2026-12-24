@@ -13,24 +13,25 @@ impl Setup {
         let tokens = arama_theme::tokens();
         let downloader = self.downloader.view().map(Message::DownloaderMessage);
 
-        let download_button = snora::design::control(&tokens, text(t("setup.download")))
-            .padding(10)
-            .style(arama_theme::primary)
-            .on_press_maybe(
-                if self.disk_status.can_download
-                    && self.downloader.can_start_downloads()
-                    && !self.downloader.is_downloading
-                {
-                    Some(Message::Download)
-                } else {
-                    None
-                },
-            );
+        let download_button =
+            snora::design::control(&tokens, text(t("setup.download")), arama_theme::direction())
+                .padding(arama_theme::scaled(10.0))
+                .style(arama_theme::primary)
+                .on_press_maybe(
+                    if self.disk_status.can_download
+                        && self.downloader.can_start_downloads()
+                        && !self.downloader.is_downloading
+                    {
+                        Some(Message::Download)
+                    } else {
+                        None
+                    },
+                );
 
         let buttons = container(
             row![
                 download_button,
-                snora::design::control(&tokens, text(t("setup.skip")))
+                snora::design::control(&tokens, text(t("setup.skip")), arama_theme::direction())
                     .style(arama_theme::secondary)
                     .on_press_maybe(if !self.downloader.is_downloading {
                         Some(Message::Skip)

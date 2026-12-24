@@ -10,7 +10,6 @@ use arama_ui_widgets::{
     dialog::{confirm_dialog, media_focus_dialog, settings_dialog, similar_pairs_dialog},
 };
 use iced::Point;
-use snora::ToastAttention;
 
 use super::NavPage;
 
@@ -147,20 +146,18 @@ pub enum Message {
     ToggleAside,
     DialogClose,
     CloseMenus,
+    /// T102 (snora 0.70 -> 0.74, RFC-148): the only message a toast ever
+    /// sends now - published by its own × or, for a transient toast,
+    /// by the stack itself once its own kept time runs out. `ToastSweep`
+    /// and `ToastAttention` (arama's own hold-and-sweep wiring, replaced
+    /// by the stack's own kept time in 0.70 and removed in 0.73) are
+    /// gone.
     ToastDismiss(u64),
-    ToastSweep,
-    /// T070 (snora 0.52 -> 0.57, RFC-113/RFC-120): the reader's pointer or
-    /// keyboard focus reached or left a toast - forwarded to
-    /// `self.holds.attend(...)`, which is what makes a toast wait while
-    /// someone is still reading it instead of expiring mid-sentence.
-    ToastAttention(u64, ToastAttention),
     /// RFC 047 S6 / review 161 #3: a non-capturing subscription tick
     /// (`subscription()`) - it carries no state itself, since
     /// `Subscription::map`'s closure must not capture anything.
     /// `handle_similar_pairs_progress_tick` reads the live
-    /// `ScanControl` snapshot and forwards it into the dialog, the same
-    /// pattern `ToastSweep` already uses for reading `self.toasts`
-    /// inside `update` rather than inside the subscription closure.
+    /// `ScanControl` snapshot and forwards it into the dialog.
     SimilarPairsProgressTick,
     CursorMove(Point),
     /// RFC 054 §3.1: every key press, routed through `update::keyboard::route_key`

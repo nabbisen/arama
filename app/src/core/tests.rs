@@ -1242,70 +1242,91 @@ fn stale_pair_scan_guard_holds_through_the_real_open_close_open_path() {
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
-/// T070 (snora 0.52 -> 0.57, RFC-113/RFC-120), §5: the toast attention
-/// hold, through the real `App::update` path (`Message::ToastAttention`,
-/// `Message::ToastSweep`) - never by calling `Holds::attend`/`Holds::sweep`
-/// directly, which would prove the type works but not that it is wired in.
+/// T102 (snora 0.70 -> 0.74, RFC-148): arama keeps no toast time of its
+/// own any more - the stack keeps each toast's time and publishes the
+/// toast's own `on_dismiss` when it is due. snora's own testing guide
+/// (`docs/src/guides/testing.md`, confirmed from the published guide
+/// page) says a host application's test needs no clock for this:
+/// "snora keeps a toast's time ... so your test needs no clock: assert
+/// the lifetime you set" - simulated by sending the toast's own
+/// `on_dismiss` message directly, the same arm a real time-out and a
+/// real press of the × both reach. snora's own internal clock-driven
+/// proof that the stack honors a toast's lifetime (`toast_countdown.rs`,
+/// using its private `common::removal::Rig` test harness, "Applications
+/// should not depend on these internals") is not something arama's own
+/// test binary can reach; §6.3's real-window observation, with times,
+/// is the evidence that a transient toast actually waits out its time
+/// and an attended one is not dismissed meanwhile.
 #[test]
-fn toast_attention_hold_survives_a_sweep_and_expires_once_released() {
+fn toast_dismiss_removes_exactly_that_toast() {
     let _guard = ARAMA_DATA_HOME_TEST_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
-    let scratch = scratch_data_home("toast-attention-hold");
+    let scratch = scratch_data_home("toast-dismiss-exact");
+    unsafe {
+        std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
+    }
+
+    let mut app = App::new().0;
+    let (id_a, id_b) = (1, 2);
+    for id in [id_a, id_b] {
+        app.toasts.push(snora::Toast::new(
+            id,
+            snora::ToastIntent::Info,
+            "t",
+            "m",
+            Message::ToastDismiss(id),
+        ));
+    }
+
+    let _ = app.update(Message::ToastDismiss(id_a));
+    assert!(
+        !app.toasts.iter().any(|t| t.id == id_a),
+        "ToastDismiss(id) must remove exactly that toast"
+    );
+    assert!(
+        app.toasts.iter().any(|t| t.id == id_b),
+        "ToastDismiss(id) must not remove any other toast"
+    );
+
+    unsafe {
+        match &previous {
+            Some(value) => std::env::set_var(arama_env::DATA_HOME_ENV_VAR, value),
+            None => std::env::remove_var(arama_env::DATA_HOME_ENV_VAR),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// An unknown id (already removed, or never pushed) removes nothing -
+/// `Vec::retain` is already total over this, but the handoff (§6.3)
+/// asks the case stated, not inferred from the implementation.
+#[test]
+fn toast_dismiss_with_an_unknown_id_removes_nothing() {
+    let _guard = ARAMA_DATA_HOME_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = std::env::var_os(arama_env::DATA_HOME_ENV_VAR);
+    let scratch = scratch_data_home("toast-dismiss-unknown");
     unsafe {
         std::env::set_var(arama_env::DATA_HOME_ENV_VAR, &scratch);
     }
 
     let mut app = App::new().0;
     let id = 1;
-    // A short real lifetime, not a mocked clock: `handle_toast_sweep`/
-    // `handle_toast_attention` call `Instant::now()` internally (matching
-    // every other real caller), so there is no injectable time to control
-    // from here - the same shape as this file's other short-real-sleep
-    // timing tests (e.g. the thumbnail-phase ones).
-    app.toasts.push(
-        snora::Toast::new(
-            id,
-            snora::ToastIntent::Info,
-            "t",
-            "m",
-            Message::ToastDismiss(id),
-        )
-        .with_lifetime(snora::ToastLifetime::Transient(
-            std::time::Duration::from_millis(50),
-        )),
-    );
-
-    let _ = app.update(Message::ToastAttention(
+    app.toasts.push(snora::Toast::new(
         id,
-        snora::ToastAttention::PointerEntered,
+        snora::ToastIntent::Info,
+        "t",
+        "m",
+        Message::ToastDismiss(id),
     ));
-    std::thread::sleep(std::time::Duration::from_millis(100));
-    let _ = app.update(Message::ToastSweep);
+
+    let _ = app.update(Message::ToastDismiss(999));
     assert!(
         app.toasts.iter().any(|t| t.id == id),
-        "a toast with attention held must survive a sweep past its own lifetime"
-    );
-
-    // Released: the countdown restarts in full from now, so an
-    // immediate sweep must not expire it either.
-    let _ = app.update(Message::ToastAttention(
-        id,
-        snora::ToastAttention::PointerLeft,
-    ));
-    let _ = app.update(Message::ToastSweep);
-    assert!(
-        app.toasts.iter().any(|t| t.id == id),
-        "releasing attention must restart the countdown in full, not expire the toast instantly"
-    );
-
-    // Now past the restarted deadline, with nothing holding it.
-    std::thread::sleep(std::time::Duration::from_millis(100));
-    let _ = app.update(Message::ToastSweep);
-    assert!(
-        !app.toasts.iter().any(|t| t.id == id),
-        "once attention has ended and its restarted lifetime has passed, the toast must expire"
+        "dismissing an unknown id must remove nothing"
     );
 
     unsafe {
@@ -1529,10 +1550,14 @@ fn arriving_at_settings_refreshes_the_file_system_tab_even_without_reselecting_i
 
 #[path = "tests/cache_activity.rs"]
 mod cache_activity;
+#[path = "tests/cache_page_toast_is_the_last_tab_stop.rs"]
+mod cache_page_toast_is_the_last_tab_stop;
 #[path = "tests/collection_key_routing.rs"]
 mod collection_key_routing;
 #[path = "tests/confirm_rechecks_the_activity.rs"]
 mod confirm_rechecks_the_activity;
+#[path = "tests/control_width_matrix.rs"]
+mod control_width_matrix;
 #[path = "tests/deferred_indexing.rs"]
 mod deferred_indexing;
 #[path = "tests/dialog_focus_returns_on_close.rs"]
@@ -1549,10 +1574,14 @@ mod focus_continuity_after_activation;
 mod folder_tree_toggle_keeps_focus;
 #[path = "tests/gallery_current_item_scroll.rs"]
 mod gallery_current_item_scroll;
+#[path = "tests/gallery_focus_stays_through_row_churn.rs"]
+mod gallery_focus_stays_through_row_churn;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]
 mod layout_probe;
+#[path = "tests/locale_radio_group_at_first_option_left_arrow.rs"]
+mod locale_radio_group_at_first_option_left_arrow;
 #[path = "tests/pending_indexing_wait_reason_is_shown_where_the_user_acted.rs"]
 mod pending_indexing_wait_reason_is_shown_where_the_user_acted;
 #[path = "tests/reordered_cache_require_starts_nothing_for_a_replaced_run.rs"]

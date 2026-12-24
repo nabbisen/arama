@@ -38,9 +38,15 @@ impl Gallery {
             text_input(&t("gallery.filter.placeholder"), &self.filter)
                 .id(Self::FILTER_INPUT_ID)
                 .on_input(Message::FilterChanged),
-            snora::design::control(&arama_theme::tokens(), text(t("gallery.filter.clear")))
-                .style(arama_theme::primary)
-                .on_press_maybe(filter_active.then_some(Message::FilterClear)),
+            snora::design::control(
+                &arama_theme::tokens(),
+                text(t("gallery.filter.clear")),
+                arama_theme::direction(),
+            )
+            // T102 §6.11: a mark alone (the ✕ glyph, no words).
+            .mark_alone()
+            .style(arama_theme::primary)
+            .on_press_maybe(filter_active.then_some(Message::FilterClear)),
             text(if filter_active {
                 format!(
                     "{} {} {}",
@@ -181,9 +187,20 @@ impl Gallery {
             // second calculation of the grid's columns" - a padded cell
             // would silently disagree with `grid_geometry`'s own
             // `cell_width`).
-            snora::design::control(&arama_theme::tokens(), cell)
+            snora::design::control(&arama_theme::tokens(), cell, arama_theme::direction())
                 .id(iced::widget::Id::from(Self::CURRENT_ITEM_ID))
                 .on_press(Message::Activate)
+                // T102 §6.11: a wrapper that must keep its content's
+                // size - only the current cell is wrapped, so with room
+                // for the slash it would be 44px wider than its
+                // neighbours and the grid would jump each time the
+                // current item moves. Never disabled (always carries
+                // `on_press` above), so no slash is ever drawn across
+                // it either way. `.padding(0)` stays 0 (§6.11): the
+                // control's default padding would itself grow the cell
+                // past `grid_geometry`'s own `cell_width` (see the
+                // comment above).
+                .mark_alone()
                 .padding(0)
                 .into()
         } else {

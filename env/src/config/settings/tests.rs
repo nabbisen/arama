@@ -27,18 +27,23 @@ fn theme_preset_serde_round_trip() {
     }
 }
 
+/// T102 §6.5: `TextScale::factor` is deleted along with
+/// `arama-theme::scale_typography` - the scaling itself moved to
+/// snora's own `Tokens::with_text_scale`, read through `arama-theme`'s
+/// `text_scale_step` mapping, not through a factor on this type any
+/// more. `crates/theme/src/tests.rs`'s own
+/// `text_scale_resulting_body_px_per_step` states the resulting body
+/// px per step (16.0, 20.0, 24.0) through that real path; this test
+/// covers what is left here: the three steps, their order and their
+/// default.
 #[test]
-fn text_scale_factors_and_default() {
+fn text_scale_steps_and_default() {
     assert_eq!(TextScale::default(), TextScale::Default);
     assert_eq!(TextScale::all().len(), 3);
-    assert_eq!(TextScale::Default.factor(), 1.0);
-    assert_eq!(TextScale::Large.factor(), 1.25);
-    assert_eq!(TextScale::Larger.factor(), 1.5);
-    // The resulting body px per step, stated plainly (handoff §13):
-    // 16.0, 20.0, 24.0.
-    assert_eq!(16.0 * TextScale::Default.factor(), 16.0);
-    assert_eq!(16.0 * TextScale::Large.factor(), 20.0);
-    assert_eq!(16.0 * TextScale::Larger.factor(), 24.0);
+    assert_eq!(
+        TextScale::all(),
+        &[TextScale::Default, TextScale::Large, TextScale::Larger]
+    );
 }
 
 #[test]

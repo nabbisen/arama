@@ -71,13 +71,17 @@ impl CachePage {
             text_input(&t("cache.form.placeholder"), &self.dir_input)
                 .on_input(|s| Message::Internal(Internal::DirInput(s)))
                 .on_submit(Message::Internal(Internal::CachePressed)),
-            snora::design::control(&tokens, text(t("cache.form.button")))
-                .style(arama_theme::primary)
-                .on_press_maybe(if cache_this_dir_enabled {
-                    Some(Message::Internal(Internal::CachePressed))
-                } else {
-                    None
-                }),
+            snora::design::control(
+                &tokens,
+                text(t("cache.form.button")),
+                arama_theme::direction(),
+            )
+            .style(arama_theme::primary)
+            .on_press_maybe(if cache_this_dir_enabled {
+                Some(Message::Internal(Internal::CachePressed))
+            } else {
+                None
+            }),
         ]
         .spacing(10);
 
@@ -103,7 +107,12 @@ impl CachePage {
             text(t("cache.prune.unit_mib")).style(text::secondary),
             snora::design::control(
                 &tokens,
-                row![icon_scissors().size(14), text(t("cache.prune.button"))].spacing(4)
+                row![
+                    icon_scissors().size(arama_theme::scaled(14.0)),
+                    text(t("cache.prune.button"))
+                ]
+                .spacing(4),
+                arama_theme::direction(),
             )
             .id(CachePage::PRUNE_BUTTON_ID)
             .style(arama_theme::primary)
@@ -163,8 +172,10 @@ impl CachePage {
             text_input(&t("cache.filter.placeholder"), &self.filter)
                 .id(CachePage::FILTER_INPUT_ID)
                 .on_input(|s| Message::Internal(Internal::FilterInput(s))),
-            snora::design::control(&tokens, icon_refresh_cw())
+            snora::design::control(&tokens, icon_refresh_cw(), arama_theme::direction(),)
                 .id(CachePage::REFRESH_BUTTON_ID)
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
                 .style(arama_theme::primary)
                 .on_press_maybe(if self.busy {
                     None
@@ -256,10 +267,16 @@ impl CachePage {
             // ⏳ caching… + stop button
             row![
                 text(t("cache.row.caching")),
-                snora::design::control(&tokens, icon_circle_stop().size(14))
-                    .padding(4)
-                    .style(arama_theme::danger)
-                    .on_press(Message::Event(Event::StopRequest)),
+                snora::design::control(
+                    &tokens,
+                    icon_circle_stop().size(arama_theme::scaled(14.0)),
+                    arama_theme::direction(),
+                )
+                .padding(arama_theme::scaled(4.0))
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
+                .style(arama_theme::danger)
+                .on_press(Message::Event(Event::StopRequest)),
             ]
             .spacing(6)
             .into()
@@ -267,16 +284,22 @@ impl CachePage {
             text(format_relative_timestamp(r.latest_cached_at)).into()
         };
 
-        let clear = snora::design::control(&tokens, icon_trash_2().size(14))
-            .padding(4)
-            .style(arama_theme::primary)
-            .on_press_maybe(if indexing_active {
-                None
-            } else {
-                Some(Message::Event(Event::ClearRequest(
-                    r.dir_path.clone().into(),
-                )))
-            });
+        let clear = snora::design::control(
+            &tokens,
+            icon_trash_2().size(arama_theme::scaled(14.0)),
+            arama_theme::direction(),
+        )
+        .padding(arama_theme::scaled(4.0))
+        // T102 §6.11: a mark alone - an icon, no words.
+        .mark_alone()
+        .style(arama_theme::primary)
+        .on_press_maybe(if indexing_active {
+            None
+        } else {
+            Some(Message::Event(Event::ClearRequest(
+                r.dir_path.clone().into(),
+            )))
+        });
 
         // RFC 043: a path is the one string where a misread character
         // changes the meaning - `body_small` over the old 13px literal,

@@ -14,7 +14,6 @@ use iced::{
     widget::{column, container, image, scrollable},
 };
 use lucide_icons::iced::{icon_arrow_left, icon_arrow_right, icon_external_link, icon_folder_open};
-use snora::LayoutDirection;
 
 use super::{MediaFocusDialog, message::Message};
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
@@ -61,7 +60,7 @@ impl MediaFocusDialog {
                 &super::CacheLookupStrategy::ALL[..],
                 Some(&self.cache_lookup_strategy),
                 Message::CacheLookupStrategyChanged,
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
             .opened(self.cache_lookup_select_open)
             .on_open_change(Message::CacheLookupSelectOpenChanged)
@@ -85,38 +84,50 @@ impl MediaFocusDialog {
         let history_previous_stays_enabled_after_press = 1 < self.history_index;
         let history_next_stays_enabled_after_press = self.history_index + 2 < self.history.len();
 
-        let mut history_previous_button = snora::design::control(&tokens, icon_arrow_left())
-            .style(arama_theme::primary)
-            .id(Self::HISTORY_PREVIOUS_ID)
-            .on_press_maybe(if 0 < self.history_index {
-                Some(Message::HistoryPrevious)
-            } else {
-                None
-            });
+        let mut history_previous_button =
+            snora::design::control(&tokens, icon_arrow_left(), arama_theme::direction())
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
+                .style(arama_theme::primary)
+                .id(Self::HISTORY_PREVIOUS_ID)
+                .on_press_maybe(if 0 < self.history_index {
+                    Some(Message::HistoryPrevious)
+                } else {
+                    None
+                });
         if history_previous_stays_enabled_after_press {
             history_previous_button =
                 history_previous_button.keeps_focus(Self::HISTORY_PREVIOUS_ID);
         }
 
-        let mut history_next_button = snora::design::control(&tokens, icon_arrow_right())
-            .style(arama_theme::primary)
-            .id(Self::HISTORY_NEXT_ID)
-            .on_press_maybe(if self.history_index < self.history.len() - 1 {
-                Some(Message::HistoryNext)
-            } else {
-                None
-            });
+        let mut history_next_button =
+            snora::design::control(&tokens, icon_arrow_right(), arama_theme::direction())
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
+                .style(arama_theme::primary)
+                .id(Self::HISTORY_NEXT_ID)
+                .on_press_maybe(if self.history_index < self.history.len() - 1 {
+                    Some(Message::HistoryNext)
+                } else {
+                    None
+                });
         if history_next_stays_enabled_after_press {
             history_next_button = history_next_button.keeps_focus(Self::HISTORY_NEXT_ID);
         }
 
-        let open_with_default_button = snora::design::control(&tokens, icon_external_link())
-            .style(arama_theme::primary)
-            .on_press(Message::OpenWithDefault);
+        let open_with_default_button =
+            snora::design::control(&tokens, icon_external_link(), arama_theme::direction())
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
+                .style(arama_theme::primary)
+                .on_press(Message::OpenWithDefault);
 
-        let explore_button = snora::design::control(&tokens, icon_folder_open())
-            .style(arama_theme::primary)
-            .on_press(Message::FileManagerShow);
+        let explore_button =
+            snora::design::control(&tokens, icon_folder_open(), arama_theme::direction())
+                // T102 §6.11: a mark alone - an icon, no words.
+                .mark_alone()
+                .style(arama_theme::primary)
+                .on_press(Message::FileManagerShow);
 
         let control_buttons = row![
             cache_lookup_strategy_select,
@@ -183,9 +194,15 @@ impl MediaFocusDialog {
 
                         let cell: Element<'_, Message> = if self.current_strip_index == Some(index)
                         {
-                            snora::design::control(&tokens, item)
+                            snora::design::control(&tokens, item, arama_theme::direction())
                                 .id(Self::CURRENT_STRIP_ITEM_ID)
                                 .on_press(Message::Activate)
+                                // T102 §6.11: a wrapper that must keep
+                                // its content's size - only the
+                                // current strip item, never disabled,
+                                // same reasoning as the gallery's
+                                // current cell.
+                                .mark_alone()
                                 .padding(0)
                                 .into()
                         } else {
@@ -203,10 +220,11 @@ impl MediaFocusDialog {
         };
         let similar_media = column![status, body, similar_media_items_footer];
 
-        let close_button = snora::design::control(&tokens, text(t("focus.close")))
-            .style(arama_theme::primary)
-            .id(Self::CLOSE_BUTTON_ID)
-            .on_press(Message::CloseClick);
+        let close_button =
+            snora::design::control(&tokens, text(t("focus.close")), arama_theme::direction())
+                .style(arama_theme::primary)
+                .id(Self::CLOSE_BUTTON_ID)
+                .on_press(Message::CloseClick);
         let footer = container(close_button).center_x(Fill).padding(10);
 
         column![main_media, view_control, similar_media, footer]
@@ -214,3 +232,6 @@ impl MediaFocusDialog {
             .into()
     }
 }
+
+#[cfg(test)]
+mod tests;

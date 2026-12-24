@@ -14,10 +14,48 @@
 //! this does not need to drive any `Task` to completion: the click
 //! itself is answered synchronously, whatever async loading `Toggled`
 //! separately kicks off).
+//!
+//! **Round 2 (review 207, R1): a plain `"/"` selector is ambiguous, and
+//! was the real cause of this test's `got []` failure - not this task's
+//! own diff or `mark_alone`'s no-op, both confirmed innocent.** snora's
+//! `MarkGlyph::Slash` announces itself to every selector/operation as
+//! the literal text `"/"`, the same character a disabled control looked
+//! like before the mark replaced it
+//! (`snora-interaction-0.74.0/src/em.rs:245`, `("\u{10fd03}", "/")`,
+//! told to every `Operation` at `:145` - "so a selector that found it
+//! still does"). Proven directly against this exact frame (`App::new()`,
+//! no models, aside open) with a diagnostic selector that visited the
+//! whole tree instead of stopping at the first match: **three** text
+//! candidates answer `"/"`, in this traversal order -
+//! 1. `x=143, y=67`: the header's own *Similarity pairs* button
+//!    (`Header::SIMILAR_PAIRS_BUTTON_ID`) - disabled because `App::new()`
+//!    carries no AI model, so its slash is drawn (words class:
+//!    `slash_face.rs`).
+//! 2. `x=161, y=112`: the tree's own root row - the one this test wants -
+//!    inside the tree control's own bounds (`x=101..680, y=101..142`,
+//!    confirmed by printing `TREE_CONTROL_ID`'s own layout in the same
+//!    run).
+//! 3. `x=1228, y=108`: the gallery filter's own clear button - also
+//!    disabled (the gallery is empty in this frame), also drawing a
+//!    slash, at the same position its `"✕"` mark would otherwise be.
+//!
+//! The header renders before the aside in the tree, so the old plain
+//! `simulator.click(root_label())` found candidate 1, not candidate 2 -
+//! `got []` because clicking a disabled button publishes nothing.
+//! [`RootRowInTree`] below fixes this by first locating
+//! `TREE_CONTROL_ID`'s own bounds, then matching `"/"` only within them -
+//! which neither decoy slash can ever satisfy, since both render well
+//! outside the tree. Production is unaffected either way: a real pointer
+//! click lands wherever the pointer physically is, never on "the first
+//! matching text" - this selector ambiguity is purely a test-harness
+//! concern, confirmed by the architect's own review.
 
 use super::*;
+use iced_test::Selector;
 use iced_test::Simulator;
-use iced_test::core::{Event, Size, window};
+use iced_test::core::widget::Id;
+use iced_test::core::{Event, Rectangle, Size, window};
+use iced_test::selector::{Candidate, Target};
 
 /// The root row's own label: `DirectoryTree`'s `render_row`
 /// (`iced-swdir-tree-0.9.3/src/directory_tree/view.rs`) falls back to
@@ -33,6 +71,65 @@ fn root_label() -> String {
     #[cfg(windows)]
     {
         "C:\\".to_string()
+    }
+}
+
+/// A [`Selector`] that matches a text candidate equal to `label`, but
+/// only once it falls inside the folder tree's own wrapper control
+/// (`aside::TREE_CONTROL_ID`) - see the module doc comment above for why
+/// a plain text match is ambiguous here. Depth-first traversal visits
+/// the tree control itself (a `Candidate` carrying `TREE_CONTROL_ID`)
+/// before any of its own child rows, so by the time a row's text is
+/// seen, `tree_bounds` is already known.
+struct RootRowInTree {
+    label: String,
+    tree_id: Id,
+    tree_bounds: Option<Rectangle>,
+}
+
+impl RootRowInTree {
+    fn new(label: String) -> Self {
+        Self {
+            label,
+            tree_id: Id::from(arama_ui_layout::aside::TREE_CONTROL_ID),
+            tree_bounds: None,
+        }
+    }
+}
+
+impl Selector for RootRowInTree {
+    type Output = Target;
+
+    fn select(&mut self, candidate: Candidate<'_>) -> Option<Self::Output> {
+        if candidate.id() == Some(&self.tree_id) {
+            self.tree_bounds = Some(candidate.bounds());
+            return None;
+        }
+
+        let Candidate::Text {
+            bounds, content, ..
+        } = candidate.clone()
+        else {
+            return None;
+        };
+        if content != self.label {
+            return None;
+        }
+
+        let tree_bounds = self.tree_bounds?;
+        let inside = bounds.x >= tree_bounds.x
+            && bounds.y >= tree_bounds.y
+            && bounds.x + bounds.width <= tree_bounds.x + tree_bounds.width
+            && bounds.y + bounds.height <= tree_bounds.y + tree_bounds.height;
+
+        inside.then(|| Target::from(candidate))
+    }
+
+    fn description(&self) -> String {
+        format!(
+            "text == {:?} inside the folder tree's own control (TREE_CONTROL_ID)",
+            self.label
+        )
     }
 }
 
@@ -61,9 +158,10 @@ fn clicking_the_root_row_selects_it_without_pressing_the_tree_wrapper() {
         iced_test::core::time::Instant::now(),
     ))]);
 
-    simulator
-        .click(root_label())
-        .expect("the root row's own label must be found and clickable");
+    simulator.click(RootRowInTree::new(root_label())).expect(
+        "the root row's own label must be found, inside the tree control's own \
+                 bounds, and clickable",
+    );
 
     let messages: Vec<Message> = simulator.into_messages().collect();
     eprintln!("=== click on root row -> {messages:?} ===");

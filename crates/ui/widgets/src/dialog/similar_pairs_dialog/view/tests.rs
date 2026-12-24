@@ -50,11 +50,23 @@ fn scanning_text_names_both_counts_once_a_total_is_known() {
 use std::sync::{Arc, Mutex};
 
 use iced::Size;
+use iced_test::core::layout::Limits;
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::Id;
+use iced_test::core::widget::Tree;
 use iced_test::core::widget::operation::{self, Focusable, Operation, Outcome};
-use iced_test::core::{Font, Rectangle};
+use iced_test::core::{Font, Layout, Rectangle};
 use iced_test::runtime::{UserInterface, user_interface};
+
+/// `arama_theme::set_text_scale` is a process-global atomic - this
+/// crate's `widgets` test binary has not touched it before
+/// `current_pair_row_keeps_its_content_size_at_100_percent_and_at_larger`
+/// below, which is the first test in this binary to; guarded the same
+/// way `crates/theme/src/tests.rs`'s own `THEME_TEST_LOCK` and
+/// `arama-ui-main`'s `gallery/view/tests.rs`'s own
+/// `TEXT_SCALE_TEST_LOCK` guard it there, so a future test elsewhere in
+/// this binary that also reads `arama_theme::tokens()` cannot race it.
+static TEXT_SCALE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 use super::super::types::{SimilarPair, SimilarPairItem};
 use super::super::{SimilarPairsDialog, message::Message};
@@ -489,4 +501,91 @@ fn pair_list_score_text_matches_the_strip_score_text_for_the_same_value() {
         "the pair list's own score text must match the strip's (`similarity_badge`) \
          text for the same value ({badge_text:?}) - found instead: {list_texts:?}"
     );
+}
+
+/// Handoff T102 §6.11: the current pair row's own wrapper
+/// (`snora::design::control(..).mark_alone().padding(0)`, `view.rs`'s
+/// `row_element`) must keep exactly its content's size - with room for
+/// the disabled slash it would be wider than a neighbouring row (never
+/// disabled either way, so no slash is ever drawn across it). Measured
+/// against the real production `view()`: `dialog_with_a_long_list()`'s
+/// own constructor already sets `current_pair_index = Some(0)`
+/// (`SimilarPairsDialog::new`), so pair 0 is the wrapped row and pair 1
+/// a plain neighbour, both built from the identical `row_content`
+/// shape (same fixed-width score badge, same two thumbnail sizes).
+/// Walks the real layout tree the same way
+/// `arama-ui-main`'s `gallery/view/tests.rs`'s `grid_rows_node` does,
+/// through the exact wrapper chain `view()` builds: `column![status,
+/// truncation_notice, header, body, footer]` (root) -> `body`'s
+/// `mouse_area` (transparent - returns its inner node verbatim, no
+/// `Node` of its own, same as the gallery's) -> the `scrollable` ->
+/// its content, `pairs_columns`, directly (no container between them
+/// here) -> pair 0's and pair 1's own nodes, each one child of
+/// `pairs_columns`.
+#[test]
+fn current_pair_row_keeps_its_content_size_at_100_percent_and_at_larger() {
+    let _guard = TEXT_SCALE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let dialog = dialog_with_a_long_list();
+
+    // Wide enough for two thumbnails plus the score badge's own fixed
+    // width; tall enough that laying every one of the 40 pairs out
+    // (this is a plain column, never scrolled away by this raw
+    // `layout()` call) does not matter either way.
+    let window_width = 1000.0_f32;
+
+    for (label, scale) in [
+        ("100%", arama_env::TextScale::Default),
+        ("Larger", arama_env::TextScale::Larger),
+    ] {
+        arama_theme::set_text_scale(scale);
+
+        // A fresh renderer per iteration, not one reused across both -
+        // `iced_tiny_skia`'s own raster cache panics ("Image should be
+        // allocated", `raster.rs:146`) the *second* time the same
+        // nonexistent path (every thumbnail here is a fixture path that
+        // does not exist on disk, by design - see the module doc on why
+        // that is safe for a pure `layout()` call) is measured through
+        // one renderer - confirmed by reproducing it directly: this
+        // test, run in isolation, panicked on the `Larger` iteration
+        // before this fix, with the exact same message and location.
+        // Each iteration gets its own renderer so the cache never sees
+        // a path twice.
+        let renderer = headless_renderer();
+
+        let mut element: iced::Element<'_, Message> = dialog.view();
+        let mut tree = Tree::new(element.as_widget());
+        let limits = Limits::new(Size::ZERO, Size::new(window_width, 20000.0));
+        let node = element
+            .as_widget_mut()
+            .layout(&mut tree, &renderer, &limits);
+        let root = Layout::new(&node);
+
+        let body = root.child(3); // mouse_area (transparent) -> scrollable
+        let pairs_columns = body.child(0); // pairs_columns, scrollable's content directly
+        let current_row = pairs_columns.child(0); // pair 0: current_pair_index == Some(0)
+        let neighbour_row = pairs_columns.child(1); // pair 1: a plain neighbour
+
+        let current_bounds = current_row.bounds();
+        let neighbour_bounds = neighbour_row.bounds();
+
+        eprintln!(
+            "=== T102 {label}: current pair row bounds={current_bounds:?}, \
+             neighbour pair row bounds={neighbour_bounds:?} ==="
+        );
+
+        assert_eq!(
+            current_bounds.width, neighbour_bounds.width,
+            "{label}: the current pair row's wrapper must keep its content's width - a \
+             wider current row would shift the list sideways every time the current \
+             pair changes"
+        );
+        assert_eq!(
+            current_bounds.height, neighbour_bounds.height,
+            "{label}: the current pair row's wrapper must keep its content's height"
+        );
+    }
+
+    arama_theme::set_text_scale(arama_env::TextScale::default());
 }

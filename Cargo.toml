@@ -39,11 +39,11 @@ arama-ui-widgets    = { version = "0", path = "crates/ui/widgets" }
 
 # UI
 iced                = { version = "0.14", features = ["advanced", "image-without-codecs", "tokio"] }
-snora               = { version = "0.69", default-features = false, features = ["design", "widgets", "lucide-icons"] }
+snora               = { version = "0.74", default-features = false, features = ["design", "widgets", "lucide-icons"] }
 # T101: moves with `snora`, in lockstep, always at the same version - it is
 # snora's own test-only crate, used directly (not through `snora`'s `Task`s)
 # by `app/tests` (dev-dependency only; see `app/Cargo.toml`'s comment).
-snora-interaction   = "0.69"
+snora-interaction   = "0.74"
 
 # app control
 app-json-settings   = "2"

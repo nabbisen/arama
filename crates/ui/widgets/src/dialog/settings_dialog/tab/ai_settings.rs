@@ -162,4 +162,6 @@ fn state_from_outcome(outcome: &FfmpegDiscoveryOutcome) -> FfmpegState {
 }
 
 #[cfg(test)]
+mod control_width_matrix;
+#[cfg(test)]
 mod presentation_tests;

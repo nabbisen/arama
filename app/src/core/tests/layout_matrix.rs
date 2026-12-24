@@ -161,16 +161,58 @@ fn assert_a_japanese_face_is_available() {
 }
 
 // ---------------------------------------------------------------------
+// T102 round 4 (review 207, R2 final): `settings_page`'s "概要"
+// overflow - fixed at the source, not carried as a known defect
+// ---------------------------------------------------------------------
+//
+// `ja / Light / 760x520 / Larger`'s "概要" (the Settings dialog's About
+// tab label) used to measure zero width: the Settings dialog's own tab
+// bar (`settings_dialog/view.rs`'s `tab_menus`) could not fit all four
+// tabs on one line at this locale/text-scale, starving the last one.
+// Fixed by the architect's own call (review 207, "## Round 3"): the
+// room came from this task's own 0.74 bump and text-size change, so
+// this task fixes it, rather than leaving it to T096 - `tab_menus`'s
+// row now wraps (`.wrap()`, the same fix `header/view.rs` and
+// `cache_page/view.rs`'s prune row already use), so a fourth tab that
+// does not fit moves to a second line instead of shrinking to nothing.
+//
+// Two earlier Round 2/Round 3 investigations are now moot and were
+// removed from this comment rather than kept as dead narrative: a
+// `std::sync::Once`-guarded font pre-warm, and a bounded re-measurement
+// retry, were both tried against a theory that this was a `cargo
+// test`-thread-parallelism race in `cosmic-text`'s shaping cache;
+// neither changed the outcome, because the room really was too narrow,
+// not a measurement race. The full investigation history (including a
+// real, independently-worth-keeping bug found and fixed along the way,
+// `collection_key_routing.rs`'s missing `ARAMA_DATA_HOME_TEST_LOCK`)
+// stays in the README's "Round 2" and "Round 3" sections, not here -
+// once the overflow itself is fixed, this file does not need to carry
+// that narrative to explain a passing test.
+
+// ---------------------------------------------------------------------
 // Known layout defects (RFC 053 §6.5)
 // ---------------------------------------------------------------------
 
 /// One entry per combination that genuinely fails property 1 today.
 /// Each is asserted (in `run_matrix`) to still fail - removing a fixed
 /// entry is required, not optional, so this list cannot go stale.
+///
+/// **T102 round 2 (review 207, R2): `theme` and `text_scale` joined
+/// the three original fields.** Neither was ever exercised against a
+/// real entry before (this list was empty until this round's own
+/// investigation, below, found why one cannot be added). Leaving
+/// either out would scope a future entry far wider than "exactly this
+/// combination": without `theme`, it would silently cover Dark/
+/// HighContrastLight/HighContrastDark too; without `text_scale`, it
+/// would cover Default and Large as well as Larger. Kept even though
+/// this list is empty again below, so the next real entry does not
+/// have to rediscover this the hard way.
 struct KnownDefect {
     state: &'static str,
     locale: arama_i18n::Locale,
+    theme: arama_env::ThemePreset,
     window: (f32, f32),
+    text_scale: arama_env::TextScale,
     /// A substring of the failing text's own content, to name exactly
     /// which label this entry covers - not "the whole combination."
     text_contains: &'static str,
@@ -178,17 +220,26 @@ struct KnownDefect {
     task: &'static str,
 }
 
-/// Empty today: every screen state this delivery covers passed property
-/// 1 at every combination, including the 760 x 520 minimum, on this
-/// tree. If a future combination regresses, this is where its entry
-/// goes - with the task that owns fixing it, not a workaround here.
+/// Empty again - **not an oversight**. T102 round 2/3 (review 207)
+/// briefly held one entry here, for `ja / Light / 760x520 / Larger`'s
+/// "概要" (the Settings dialog's About tab, starved to zero width).
+/// T102 round 4 (review 207, "## Round 3"): the architect decided this
+/// task fixes the overflow directly instead of carrying it here - the
+/// room came from this task's own 0.74 bump and text-size change, and
+/// the entry could not hold anyway (reproduced in only 3 of 7
+/// full-binary runs, which this list's own self-check cannot tolerate
+/// - see the README's "Round 3" for that investigation). `tab_menus`'s
+/// row now wraps (`settings_dialog/view.rs`) instead, so there is
+/// nothing left to record here.
 const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[];
 
 fn is_known_defect(state: &str, combo: Combination, content: &str) -> bool {
     KNOWN_LAYOUT_DEFECTS.iter().any(|defect| {
         defect.state == state
             && defect.locale.code() == combo.locale.code()
+            && defect.theme == combo.theme
             && defect.window == combo.window
+            && defect.text_scale == combo.text_scale
             && content.contains(defect.text_contains)
     })
 }
@@ -351,12 +402,26 @@ fn assert_property_1(state: &str, combo: Combination, found: Vec<iced_test::sele
     for defect in KNOWN_LAYOUT_DEFECTS {
         if defect.state != state
             || defect.locale.code() != combo.locale.code()
+            || defect.theme != combo.theme
             || defect.window != combo.window
+            || defect.text_scale != combo.text_scale
         {
             continue;
         }
         // The entry's own text must still be present and still failing -
         // otherwise a fix landed and nobody removed the entry (§6.5).
+        //
+        // T102 round 2 (review 207, R2): `theme`/`text_scale` joined
+        // this filter the same round they were added to `KnownDefect` -
+        // without them, this loop fires once for *every* combo sharing
+        // just state/locale/window (e.g. the `Default` and `Large`
+        // text-scale iterations too, each visited before `Larger`),
+        // not only the one real failing combination, wrongly reporting
+        // the entry as stale everywhere else it is not supposed to
+        // apply. Confirmed the hard way: the first run with only the
+        // three original fields panicked at `ja / Light / 760x520 /
+        // Default`, the very first combo this loop reached that
+        // matched on state/locale/window alone.
         panic!(
             "{state}: KNOWN_LAYOUT_DEFECTS entry for \"{}\" ({}) is listed as still \
              failing at {combo}, but no text containing that substring was found \
@@ -495,8 +560,7 @@ fn run_matrix(state_name: &'static str, mut build: impl FnMut(&mut App, Combinat
             "{state_name}: App::new() did not apply the combination's own text scale at {combo}"
         );
 
-        let element = app.view();
-        let found = find_all_text_with(App::settings(), combo.window, element);
+        let found = find_all_text_with(App::settings(), combo.window, app.view());
         assert_combination_actually_rendered(state_name, combo, &found);
 
         assert_property_1(state_name, combo, found);

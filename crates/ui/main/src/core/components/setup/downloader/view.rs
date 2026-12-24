@@ -78,13 +78,18 @@ impl Downloader {
                                 row![
                                     snora::design::control(
                                         &tokens,
-                                        text(t("setup.ffmpeg.recheck"))
+                                        text(t("setup.ffmpeg.recheck")),
+                                        arama_theme::direction()
                                     )
                                     .style(arama_theme::primary)
                                     .on_press(Message::RecheckFfmpeg(id)),
-                                    snora::design::control(&tokens, text(t("setup.ffmpeg.select")))
-                                        .style(arama_theme::primary)
-                                        .on_press(Message::SelectFfmpegDirectory),
+                                    snora::design::control(
+                                        &tokens,
+                                        text(t("setup.ffmpeg.select")),
+                                        arama_theme::direction()
+                                    )
+                                    .style(arama_theme::primary)
+                                    .on_press(Message::SelectFfmpegDirectory),
                                 ]
                                 .spacing(10),
                             );

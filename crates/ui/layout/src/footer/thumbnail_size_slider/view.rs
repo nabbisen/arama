@@ -4,7 +4,6 @@ use arama_i18n::t;
 use iced::Element;
 use iced::widget::row;
 use iced::widget::text;
-use snora::LayoutDirection;
 
 use super::SLIDER_STEP;
 
@@ -29,7 +28,7 @@ impl ThumbnailSizeSlider {
                 MIN_THUMBNAIL_SIZE as f32..=MAX_THUMBNAIL_SIZE as f32,
                 self.value as f32,
                 |v| Message::ValueChanged(v.round() as u16),
-                LayoutDirection::Ltr,
+                arama_theme::direction(),
             )
             .step(SLIDER_STEP as f32)
             .width(120.0)

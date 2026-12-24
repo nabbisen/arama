@@ -27,8 +27,8 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use arama_env::{TextScale, ThemePreset};
-use iced::{Border, Shadow, Theme, theme, widget::button};
-use snora::design::{Tokens, Typography, style::color::to_iced_color};
+use iced::{Theme, theme, widget::button};
+use snora::design::{Tokens, style::color::to_iced_color};
 
 // ---------------------------------------------------------------------------
 // Global preset state
@@ -94,18 +94,34 @@ pub fn current_text_scale() -> TextScale {
 /// `Tokens` is small and `Clone`; the per-button clone cost in `view()` is
 /// negligible.
 ///
-/// RFC 052 §2.1: scales [`Typography`] by [`current_text_scale`] before
-/// returning - the one place that matters, since every typography
-/// accessor below (`body_size`, `label_size`, ...) and
-/// `App::settings()`'s own `default_text_size` all read `tokens()`
-/// rather than `tokens_for_preset()` directly. `iced_theme()` below
-/// calls `tokens_for_preset()` instead, deliberately unscaled: it only
-/// ever reads `tokens.palette` (colour), never `typography`, so scaling
-/// it there would be dead code, not a second place this needs doing.
+/// RFC 052 §2.1 / handoff T102 §6.5 (snora 0.71, 0.74): scales by
+/// [`current_text_scale`] before returning, through snora's own
+/// [`Tokens::with_text_scale`] rather than arama's former
+/// `scale_typography` (which scaled `Typography` alone) - this is the
+/// one place that matters, since every typography accessor below
+/// (`body_size`, `label_size`, ...) and `App::settings()`'s own
+/// `default_text_size` all read `tokens()` rather than
+/// `tokens_for_preset()` directly. `with_text_scale` scales every text
+/// role, every target floor, every icon and the focus ring's own width
+/// together - spacing and the grid's geometry do not follow it
+/// (snora's design guide, "What follows the scale"; T097's grid is
+/// unaffected). `iced_theme()` below calls `tokens_for_preset()`
+/// instead, deliberately unscaled: it only ever reads `tokens.palette`
+/// (colour), never `typography`, so scaling it there would be dead
+/// code, not a second place this needs doing.
 pub fn tokens() -> Tokens {
-    let mut tokens = tokens_for_preset(current_theme());
-    tokens.typography = scale_typography(tokens.typography, current_text_scale());
-    tokens
+    tokens_for_preset(current_theme()).with_text_scale(text_scale_step(current_text_scale()))
+}
+
+/// arama's three steps (RFC 052 §2), mapped onto snora's five
+/// (handoff T102 §6.5, owner-authorized 2026-12-15) - no new step is
+/// added on either side.
+fn text_scale_step(scale: TextScale) -> snora::design::TextScale {
+    match scale {
+        TextScale::Default => snora::design::TextScale::Percent100,
+        TextScale::Large => snora::design::TextScale::Percent125,
+        TextScale::Larger => snora::design::TextScale::Percent150,
+    }
 }
 
 fn tokens_for_preset(preset: ThemePreset) -> Tokens {
@@ -117,24 +133,38 @@ fn tokens_for_preset(preset: ThemePreset) -> Tokens {
     }
 }
 
-/// Scales every [`snora::design::TextRole::size`] in `typography` by
-/// `scale.factor()`. `line_height` is left untouched: it is already a
-/// multiplier relative to `size` (`TextRole`'s own doc comment), so it
-/// stays proportionally correct without being scaled a second time.
-fn scale_typography(typography: Typography, scale: TextScale) -> Typography {
-    let factor = scale.factor();
-    let scale_role = |role: snora::design::TextRole| snora::design::TextRole {
-        size: role.size * factor,
-        line_height: role.line_height,
-    };
-    Typography {
-        body: scale_role(typography.body),
-        body_small: scale_role(typography.body_small),
-        label: scale_role(typography.label),
-        title: scale_role(typography.title),
-        heading: scale_role(typography.heading),
-        display: scale_role(typography.display),
-    }
+/// The writing direction every `snora::design::control` and `AppLayout`
+/// in arama is built with (0.74, RFC-151 requires one as `control`'s
+/// required last argument; handoff T102 §6.2).
+///
+/// Always [`snora::LayoutDirection::Ltr`]: both of arama's languages
+/// (English, Japanese) are written left to right. A right-to-left
+/// language (Arabic, Hebrew, Persian) is the one thing that changes
+/// this function - and only this function: every call site reads it
+/// from here rather than writing `LayoutDirection::Ltr` by hand, so the
+/// layout and its controls can never disagree about direction.
+pub fn direction() -> snora::LayoutDirection {
+    snora::LayoutDirection::Ltr
+}
+
+/// Scales a hand-set icon size or control padding by the active text
+/// scale (0.73 §4, handoff T102 §6.5): `Tokens::with_text_scale` grows
+/// every text role, every target floor, icons and the focus ring it
+/// owns, but **a size or padding set by hand does not follow it** -
+/// snora's own design guide names exactly this case and gives exactly
+/// this fix: "multiply it by `tokens.text_scale().factor()`". Called at
+/// every `.size(..)` arama sets on an icon that sits inside a
+/// `snora::design::control`, and every `.padding(..)` arama sets on a
+/// control itself, so that control's target still grows with its text
+/// at Large/Larger (WCAG 2.5.8) - one helper, not one multiplication
+/// written out at each site.
+///
+/// Spacing between controls and the grid's own geometry are
+/// deliberately **not** run through this: snora's own spacing tokens do
+/// not follow the scale either (snora's design guide, "What follows the
+/// scale"), and the grid's geometry is T097's to change.
+pub fn scaled(value: f32) -> f32 {
+    value * tokens().text_scale().factor()
 }
 
 /// The base iced [`Theme`] for the active preset (layer C).
@@ -195,46 +225,6 @@ pub fn secondary(_theme: &Theme, status: button::Status) -> button::Style {
 /// Danger button style — destructive actions such as "Stop".
 pub fn danger(_theme: &Theme, status: button::Status) -> button::Style {
     snora::design::style::button::danger(&tokens(), status)
-}
-
-/// `primary`, except its `Disabled` arm keeps the label fully readable
-/// and marks "off" by shape - no fill, an outline - instead of a
-/// uniform alpha fade (RFC 052 §4, T077).
-///
-/// `primary`'s own `Disabled` arm (`snora-style` 0.57.0's
-/// `disabled_alpha`, ×0.45 on both the fill and the text, composited
-/// over the page) measures 1.49-1.83:1 across arama's four presets
-/// (measured directly: `composite_over` the faded fill over
-/// `palette.surface` - the role `iced_theme()` actually paints the
-/// app's background from, not `palette.background` - then the faded
-/// text over that), far below WCAG 1.4.3's 4.5:1 floor. A control
-/// whose disabled state *is* the message (RFC 052 §4) needs to stay
-/// readable while disabled, not just legible when enabled.
-///
-/// `text_primary` against `palette.surface` measures 15.55-21.00:1 on
-/// the same four presets - comfortably clear regardless of which
-/// `Disabled` arm is actually painted over, since the fill is gone
-/// entirely. The outline (`palette.border`, the dedicated "borders and
-/// separators" role) is what marks the button as inactive (WCAG 1.4.1:
-/// not by colour alone) - a border carries no contrast requirement of
-/// its own, only the text and fill do.
-pub fn primary_readable_when_disabled(theme: &Theme, status: button::Status) -> button::Style {
-    match status {
-        button::Status::Disabled => {
-            let t = tokens();
-            button::Style {
-                background: None,
-                text_color: to_iced_color(t.palette.text_primary),
-                border: Border::default()
-                    .width(1.0)
-                    .color(to_iced_color(t.palette.border))
-                    .rounded(t.radius.md),
-                shadow: Shadow::default(),
-                ..button::Style::default()
-            }
-        }
-        other => primary(theme, other),
-    }
 }
 
 // ---------------------------------------------------------------------------

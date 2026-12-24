@@ -103,32 +103,14 @@ impl App {
         }
     }
 
+    /// T102 (snora 0.70 -> 0.74, RFC-148): removes exactly that toast.
+    /// `Message::ToastDismiss` is published by a toast's own × and, for
+    /// a transient toast, by the stack itself once its own kept time
+    /// runs out - arama keeps no toast time of its own any more.
+    /// Dismissing an id not present (already removed, e.g. by a race
+    /// between the × and the stack's own expiry) removes nothing.
     pub(super) fn handle_toast_dismiss(&mut self, id: u64) -> Task<Message> {
         self.toasts.retain(|t| t.id != id);
-        Task::none()
-    }
-
-    pub(super) fn handle_toast_sweep(&mut self) -> Task<Message> {
-        // T070 (snora 0.52 -> 0.57): `snora::toast::sweep_expired` is
-        // removed in 0.57 - `Holds::sweep` is its replacement, and also
-        // respects whatever toast the reader is currently attending to
-        // (RFC-113/RFC-120), which the free function never knew about.
-        self.holds
-            .sweep(&mut self.toasts, std::time::Instant::now());
-        Task::none()
-    }
-
-    /// T070 (snora 0.52 -> 0.57, RFC-113/RFC-120): the end state, not the
-    /// deprecated `on_toast_hover`/`ToastHover`/`Holds::hover` trio (removed
-    /// in 0.59.0) - a toast now waits while the reader's pointer *or*
-    /// keyboard focus is on it, not only the pointer.
-    pub(super) fn handle_toast_attention(
-        &mut self,
-        id: u64,
-        attention: snora::ToastAttention,
-    ) -> Task<Message> {
-        self.holds
-            .attend(id, attention, &mut self.toasts, std::time::Instant::now());
         Task::none()
     }
 
