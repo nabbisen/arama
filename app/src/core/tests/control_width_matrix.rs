@@ -20,8 +20,8 @@
 //! buttons and its "wav2vec2 errored" Retry button) need `AiSettings`'s
 //! own `pub(crate)` state setters, invisible outside `arama-ui-widgets`
 //! - measured instead by
-//! `crates/ui/widgets/src/dialog/settings_dialog/tab/ai_settings/control_width_matrix.rs`,
-//! a sibling of that tab's own `presentation_tests.rs`, same reasoning.
+//!   `crates/ui/widgets/src/dialog/settings_dialog/tab/ai_settings/control_width_matrix.rs`,
+//!   a sibling of that tab's own `presentation_tests.rs`, same reasoning.
 
 use super::*;
 use iced_test::core::renderer::Headless;
@@ -413,7 +413,7 @@ fn print_all_control_widths() {
         eprintln!("--- Media focus dialog (one history entry, no similar media) ---");
         eprintln!(
             "media_focus close/history/open-with-default/folder (words+marks, by id and positional) = {:?}",
-            &p.focusables
+            p.focusables
         );
         eprintln!(
             "media_focus close button width (words, by id) = {:?}",

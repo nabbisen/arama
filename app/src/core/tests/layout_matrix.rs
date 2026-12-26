@@ -229,8 +229,8 @@ struct KnownDefect {
 /// the entry could not hold anyway (reproduced in only 3 of 7
 /// full-binary runs, which this list's own self-check cannot tolerate
 /// - see the README's "Round 3" for that investigation). `tab_menus`'s
-/// row now wraps (`settings_dialog/view.rs`) instead, so there is
-/// nothing left to record here.
+///   row now wraps (`settings_dialog/view.rs`) instead, so there is
+///   nothing left to record here.
 const KNOWN_LAYOUT_DEFECTS: &[KnownDefect] = &[];
 
 fn is_known_defect(state: &str, combo: Combination, content: &str) -> bool {

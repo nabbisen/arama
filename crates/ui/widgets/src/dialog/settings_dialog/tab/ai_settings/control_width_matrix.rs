@@ -113,10 +113,10 @@ impl<T> iced_test::core::widget::Operation<T> for TextWidth {
         _bounds: iced_test::core::Rectangle,
         text: &str,
     ) {
-        if text == self.target {
-            if let Some(b) = self.last_focusable {
-                *self.found.lock().unwrap() = Some(b.width);
-            }
+        if text == self.target
+            && let Some(b) = self.last_focusable
+        {
+            *self.found.lock().unwrap() = Some(b.width);
         }
     }
 
@@ -127,9 +127,9 @@ impl<T> iced_test::core::widget::Operation<T> for TextWidth {
 
 /// Site 21 (`view.rs:21`): the *Load* button under "clip model missing"
 /// - shown whenever `clip::model().ready()` is `false`, which it always
-/// is in this headless test environment (no real model download
-/// happens here, matching `wav2vec2`'s own default-`Missing` reasoning
-/// right below `AiSettings::default()`'s own doc-adjacent code).
+///   is in this headless test environment (no real model download
+///   happens here, matching `wav2vec2`'s own default-`Missing` reasoning
+///   right below `AiSettings::default()`'s own doc-adjacent code).
 #[test]
 fn clip_load_button_width() {
     let settings = AiSettings::default();
