@@ -5164,9 +5164,9 @@ dependencies = [
 
 [[package]]
 name = "snora"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "992eff7c0ac5b1626d967e868912e33f37e9a437dcd44372bbf73e3a534abd86"
+checksum = "d7b32b3144e523d91e2b17c7f1137bc7efd8cc1fb281dffb332bcc1ec8475f79"
 dependencies = [
  "iced",
  "iced_runtime",
@@ -5179,24 +5179,24 @@ dependencies = [
 
 [[package]]
 name = "snora-core"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f367eb43e2cf45ffa4f1cc0f45629c7a2f17ed0e03aac275ecbd1a5e1bca094"
+checksum = "a8dca37806268b2d6c500db8b3091ecd30fd80ca5b9e0b5c4927b97b961c308c"
 dependencies = [
  "lucide-icons",
 ]
 
 [[package]]
 name = "snora-design"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "615317278cb4afc669f6cfb5cf4d69b4fcdf2f5541688933facd98067dcdde1c"
+checksum = "2c2ced3bf903e9a93d2a2964c3d8e0ab703856d4aad7e3a9d839886f7e4ec762"
 
 [[package]]
 name = "snora-interaction"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "505ee5abaf259cbf1fc7cbcec0b00a5ad176e66654c64d9a9dc2d7bd9e5e8a06"
+checksum = "3d6647ab123283be3ea95d74bafb68ca8dc7f2a2a35aeb1b62e936c4adcaf7bd"
 dependencies = [
  "iced",
  "iced_core",
@@ -5205,9 +5205,9 @@ dependencies = [
 
 [[package]]
 name = "snora-style"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d24b7a7e6543e0a53167e6cd544c4805c5f67bd19641817f9bab427b71afb8f"
+checksum = "82a2ef9e19b28e58088b8d08957d55002c437579a879761fb4b44f48c6e919d2"
 dependencies = [
  "iced",
  "snora-design",
@@ -5215,9 +5215,9 @@ dependencies = [
 
 [[package]]
 name = "snora-widgets"
-version = "0.74.0"
+version = "0.77.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "518ecf98d1ff4f1ba0c5bbdc6ddc39de40ffb1c923078a27094d7e88d4164e4d"
+checksum = "83244eb96eb4d56df4a62883d88a8bcd4593cd98f49464dcfb63b1006b32550b"
 dependencies = [
  "iced",
  "iced_core",

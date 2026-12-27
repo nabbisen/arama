@@ -161,12 +161,13 @@ pub enum Message {
     SimilarPairsProgressTick,
     CursorMove(Point),
     /// RFC 054 §3.1: every key press, routed through `update::keyboard::route_key`
-    /// to `snora::keyboard::traverse` (Tab/Shift+Tab) or `focus_zone`
-    /// (F6/Shift+F6) in `update` (Escape is not routed here - snora's own
-    /// engine has handled it since 0.55, via `on_close_modals`/
-    /// `on_close_menus` in `view.rs`) - this variant carries the raw
-    /// event rather than a pre-decided intent so arama installs exactly
-    /// one keyboard subscription for everything this RFC adds.
+    /// to `focus_zone` (F6/Shift+F6) in `update` (Escape is not routed
+    /// here - snora's own engine has handled it since 0.55, via
+    /// `on_close_modals`/`on_close_menus` in `view.rs`). T108 (snora
+    /// 0.77): Tab/Shift+Tab are no longer routed here at all -
+    /// `render` answers them itself (RFC-161); this variant carries the
+    /// raw event rather than a pre-decided intent so arama installs
+    /// exactly one keyboard subscription for everything this RFC adds.
     KeyPressed(iced::keyboard::Key, iced::keyboard::Modifiers),
     /// T087 (handoff §6.2-§6.5): the result of asking the live tree
     /// which collection (if any) holds focus, carried back alongside the

@@ -26,7 +26,16 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 - **Images are now decoded in the background**, not on the screen's own
   thread, so a large or slow-to-read file never makes arama's window stop
   responding while it loads.
-- **Moved to snora 0.74** (from 0.69).
+- **Moved to snora 0.77** (from 0.69).
+- **A dialog taller than the window now scrolls.**
+- **A control with no room of its own is no longer reachable by Tab.**
+- **A long toast message now scrolls instead of being cut**, and a toast
+  stands aside from the control the keyboard is currently on.
+- **A pressed control shows a ring, also when pressed by key** (Enter or
+  Space), not only by a click.
+- **A disabled control no longer keeps focus** - arama's own workaround for
+  this (added for snora 0.69) is removed; snora itself now lets a disabled
+  control go.
 - **A toast still waits while you are on it, and still leaves once its time
   is up** - now kept by snora itself, not by arama.
 - **Focus stays on the item you chose while the gallery fills during
