@@ -19,16 +19,26 @@
 >
 > **Added 2026-12-22, with the owner's authorization of the 0.45.0 order**
 > (*"Authorized. Revise it."*): **this task starts after T102 (now snora
-> 0.74), T106 (snora's text input) and T107 (packaging checks in CI;
-> added 2026-12-23, owner: *"Yes."*)**, so the foundation is measured on
+> 0.74), T108 (snora 0.77; added 2026-12-23, retargeted 2026-12-24 and 2026-12-27, owner: *"Yes."*), T106
+> (snora's text input), T107 (packaging checks in CI; added 2026-12-23,
+> owner: *"Yes."*) and T109 (Store submission from the tag; added
+> 2026-12-26, owner: *"Yes."*)**, so the foundation is measured on
 > the controls arama keeps. Two consequences:
 > - The `LayoutDirection` each helper takes is `arama_theme::direction()`,
 >   which T102 adds; no helper writes `Ltr`.
-> - From 0.74, a control with words is 44 px wider (room for the disabled
->   slash), and snora cuts one word wider than its room on a control, a tab
->   label, a breadcrumb, a menu item and the header's title. RFC 055 §1,
+> - From 0.74, a control with words is wider by 1.25 em + 2 px on each side
+>   (room for the disabled slash): 39 px at arama's 14 px labels. snora cuts
+>   one word wider than its room on a control, a tab label, a breadcrumb, a
+>   menu item and the header's title. RFC 055 §1,
 >   principle 6 (a path is shortened in the middle, never cut silently)
 >   stands; T102 §6.9 lists where arama puts a path into one of these.
+>
+> **Added 2026-12-23, from review 207 (T102):** **the layout matrix must
+> measure the same alone and in the full test binary** (§6, item 7, first
+> bullet). In T102, the Settings tab row at `ja / 760×520 / Larger` failed
+> 5 times in 5 when `settings_page` ran alone, but only 3 times in 7 in the
+> full `arama` test binary. A check that misses what it exists to find
+> cannot carry this task's new rules.
 >
 > **Two places where this handoff departs from the RFC's wording, confirmed by
 > the owner with the authorization** (RFC 055 §2 and §4 now say the same):
@@ -301,7 +311,26 @@ files (T092).
      which states got which rules.
    - **Time:** report the matrix's wall time before and after. RFC 053 §2.5's
      60 s budget holds.
-7. **The matrix's known list, which may only shrink.** Replace
+7. **The matrix's known list, which may only shrink.**
+   - **First, make the matrix measure the same alone and in the full
+     binary** (banner, 2026-12-23).
+     - *What it is not:* a race inside one measurement. Re-measuring in
+       the same process gave identical results every time.
+     - *The first suspect:* the process-wide `font_system`
+       (`iced::advanced::graphics::text::font_system()`) holds the system's
+       fonts plus whatever fonts other tests in the binary loaded, in the
+       order they ran. The face that shapes "概要" may then depend on that
+       order.
+     - *What to do:*
+       - say which face shapes it alone and which in the full binary;
+       - make the matrix independent of what other tests did, for example
+         by loading its fonts first and explicitly, or by giving it a test
+         binary of its own;
+       - add a test that fails if the two disagree.
+     - *If the cause is elsewhere:* report it with the evidence before
+       changing anything.
+
+   Replace
    `KNOWN_LAYOUT_DEFECTS` with a committed data file beside the matrix (for
    example `app/src/core/tests/layout_known_failures.txt`), read with
    `include_str!`. One line per failure: `<rule> <state> <owning task>`.
@@ -350,6 +379,9 @@ inline modules; files named for what they check, not for a task number).
 - `scroll_area`: a control at each edge, focused, has its ring inside the
   viewport, at Default and Larger text, in light and high contrast; scrolled
   to the end, the last control's ring is inside too.
+- The matrix, determinism: one combination known to fail at a size
+  (a plant, not committed) fails both alone and in the full binary, in
+  5 runs of each. Report the runs.
 - The matrix: each of the five rules **fails on a plant** in a scratch
   worktree, and the plant is not committed (an extra 20 px margin on one
   block; a fixed-width form label column; the gallery's `scroll_area` without

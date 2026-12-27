@@ -186,6 +186,8 @@ it has no handoff.
 | T104 | [The *Similarity pairs* dialog keeps its *Close* button in view](./T104-similarity-pairs-close-in-view-handoff.md) | RFC 054 §3.3, §5; RFC 053 | authorized 2026-12-16 |
 | T105 | [Focus stays on a button after a press that changes the controls around it](./T105-focus-stays-after-a-press-handoff.md) | RFC 054 §3.3, §5; snora 0.69 `keeps_focus` | authorized 2026-12-19 |
 | T106 | [snora's text input: fields whose edge, hint and focus you can see](./T106-snora-text-input-handoff.md) | RFC 052 §2; RFC 054 §3.3; RFC 055 §7; WCAG 1.4.11 | authorized 2026-12-22 |
+| T109 | [The release tag also submits arama to the Microsoft Store, checked before anything is published](./T109-store-submission-from-the-tag-handoff.md) | RFC 045 Half B; RFC 042 §3b; RFC 034; RFC 037 | authorized 2026-12-26 |
+| T108 | [snora 0.77: snora's stale-focus fix replaces arama's workaround, controls that do not fit are no longer lost, and Tab works by itself](./T108-snora-0.77-handoff.md) | RFC 053; RFC 052 §2.2; RFC 054 §3.1, §3.5; T105 | authorized 2026-12-23; retargeted to 0.76 2026-12-24 and to 0.77 2026-12-27 |
 | T107 | [Packaging checks in arama's CI: the MetaInfo and desktop file stay valid, and a release's version, date and screenshots match its tag](./T107-packaging-checks-in-ci-handoff.md) | RFC 051 §3, §6; RFC 055 §7; `docs/src/dev/release.md` | authorized 2026-12-23 |
 | T095 | [The layout foundation: one rhythm, a page frame, a measured form, and checks that only let it get better](./T095-layout-foundation-handoff.md) | RFC 055 §1, §2, §4, §5, §6 Q1, §7 | 2026-12-07 |
 

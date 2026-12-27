@@ -1,7 +1,9 @@
 # RFC 045: Automated Microsoft Store submission
 
-**Status:** **Accepted by the project owner, 2026-08-25.** §12's gating
-question remains open and is refined in §5.1.
+**Status:** **Accepted by the project owner, 2026-08-25.** Half A shipped.
+**§12's gating question was settled by the owner on 2026-12-26** (§13): no
+approval click. Half B is task T109
+(`rfcs/handoffs/T109-store-submission-from-the-tag-handoff.md`).
 **Depends on:** [RFC 042](./042-windows-store-distribution.md) (phase one — shipped
 manually), [RFC 034](../done/034-release-workflow-reliability.md),
 [RFC 037](../done/037-release-publication-atomicity.md),
@@ -408,3 +410,37 @@ a result, which is why it belongs in Half A rather than in a review comment.
 - **Does the Store listing lag matter enough to submit on every tag?** RFC 042
   §3b said yes "for now"; the gate makes reversing it free, since not approving
   is the same as not submitting.
+
+## 13. Decisions, 2026-12-26
+
+Recorded here, as §5 asked, because they narrow what §5 recommended.
+
+- **No approval click** (§5, §12). The owner removed the
+  `microsoft-store` environment's required reviewer: *"I unchecked
+  'Required reviewers' there for easiness on release automation. It is my
+  decision for now."*
+  - The standing rule still holds: a tag, and so a release and a Store
+    submission, is made only after the owner authorizes it in words.
+    The architect asks for that authorization every time, and records
+    it before the tag.
+  - The click would have been the same decision twice. omriss's owner
+    refused it for the same reason (their letter, §0.2).
+- **Release tags only.** In place of the reviewer, the environment's
+  deployment rule accepts only tags shaped like a version
+  (`[0-9]*.[0-9]*.[0-9]*`). The architect set it with the owner's
+  authorization, and proved it, as omriss did: a throwaway branch named
+  `0.0.0-env-probe` was refused before any step ran, and a control
+  environment with the same pattern accepted it. Everything the probe
+  made was deleted.
+  - This answers §11's residual risk differently. Nobody approves a
+    run; a run on anything but a release tag cannot read the
+    secrets.
+- **Five secrets, not four.** `STORE_PRODUCT_ID` joined §7's list, on
+  the environment, not the repository.
+- **§1's action is replaced.** `microsoft/microsoft-store-apppublisher`
+  installs `msstore` at `latest` even when the action is pinned (omriss
+  §6, lesson 4). T109 installs one pinned CLI version, checked by SHA-256.
+- **§10's credential dry run cannot happen before a tag:** the tag rule
+  refuses every branch. T109's `store-check` signs in and reads the
+  app before anything is published. A failure there publishes nothing.
+

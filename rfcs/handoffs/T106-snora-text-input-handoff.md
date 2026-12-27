@@ -5,7 +5,9 @@
 > `.git-exclude/upstream/snora/receive/0.74.0/snora-0.74.0-to-app-teams-release-news.md`).
 >
 > **When to start:** after T102 is accepted and on `main` (this task needs
-> snora 0.74 and T102's `arama_theme::direction()`). Start from current
+> snora 0.74 and T102's `arama_theme::direction()`). **Added 2026-12-23:**
+> after T108 too, so the fields move on snora 0.77 (owner: *"Yes."*, 2026-12-23,
+> 2026-12-24 and 2026-12-27). Start from current
 > `main`. One task at a time. **T107 (packaging checks in CI) follows this
 > one, then T095.**
 
@@ -254,7 +256,7 @@ None new. The usual isolation applies: nothing is written outside
   cannot give; snora says it draws such a hint upright. §6.5 checks it.
 - **A headless test that finds a field by its placeholder** may need its
   selector changed. Report each, with why, before changing it.
-- **snora 0.75 may be released during the task.** Finish on 0.74.
+- **A newer snora may be released during the task.** Finish on 0.77.
 
 ## 15. Required evidence
 

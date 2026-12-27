@@ -10,7 +10,7 @@ permanent; implemented and archived RFCs are never deleted.
 | ID | Title | Priority |
 |----|-------|----------|
 | 042 | [Windows Store distribution and the CPU/GPU binary](./proposed/042-windows-store-distribution.md) | Medium — Phase 0 answered; route undecided |
-| 045 | [Automated Microsoft Store submission](./proposed/045-automated-store-submission.md) | Medium — owner requested 2026-08-25; blocked on credentials + gating decision |
+| 045 | [Automated Microsoft Store submission](./proposed/045-automated-store-submission.md) | Medium — owner requested 2026-08-25; Half A shipped; credentials and gating settled 2026-12-26; Half B is T109 |
 | 046 | [Audio model fidelity, and the gap that let it survive](./proposed/046-audio-model-fidelity.md) | **Critical** — external audit 2026-09-01; narrowed to route A or B 2026-10-21, decision owner-reserved |
 | 048 | [Library scale — rendering cost and ordering](./proposed/048-library-scale.md) | High — external audit 2026-09-01; phased 2026-10-21, §3 moved to RFC 047 |
 | 050 | [Which device is actually running the model, and saying so](./proposed/050-compute-device-visibility.md) | Medium — portfolio review 2026-10-21; lifted out of RFC 042 |
