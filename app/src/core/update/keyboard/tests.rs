@@ -414,29 +414,15 @@ mod real_routing {
     }
 }
 
-#[test]
-fn plain_tab_routes_to_traverse() {
-    assert_eq!(
-        route_key(&TAB, Modifiers::empty()),
-        Some(KeyRoute::Traverse)
-    );
-}
-
-#[test]
-fn shift_tab_also_routes_to_traverse() {
-    assert_eq!(route_key(&TAB, Modifiers::SHIFT), Some(KeyRoute::Traverse));
-}
-
-#[test]
-fn ctrl_tab_alt_tab_and_logo_tab_are_not_tab() {
-    for modifiers in [Modifiers::CTRL, Modifiers::ALT, Modifiers::LOGO] {
-        assert_eq!(
-            route_key(&TAB, modifiers),
-            None,
-            "Tab with {modifiers:?} must not route to Traverse"
-        );
-    }
-}
+// T108 (snora 0.77): Tab/Shift+Tab are no longer a route `route_key`
+// decides at all - `render` answers them itself (RFC-161). Before this
+// task, `plain_tab_routes_to_traverse`, `shift_tab_also_routes_to_
+// traverse` and `ctrl_tab_alt_tab_and_logo_tab_are_not_tab` asserted
+// `route_key(&TAB, ..)` was `Some(KeyRoute::Traverse)` for a plain or
+// Shift+Tab press and `None` for Ctrl/Alt/Logo+Tab; `KeyRoute::Traverse`
+// no longer exists, and there is nothing left to assert here - the one
+// remaining case, that Tab (plain or modified) never matches `KeyRoute::
+// Zone` either, is covered by `other_keys_route_nowhere` below.
 
 #[test]
 fn plain_f6_routes_to_zone_forward() {
@@ -468,6 +454,29 @@ fn other_keys_route_nowhere() {
         route_key(&Key::Character("a".into()), Modifiers::empty()),
         None
     );
+}
+
+/// T108 (snora 0.77): Tab and Shift+Tab, plain or modified, now route
+/// nowhere through `route_key` at all - the whole `KeyRoute::Traverse`
+/// case this used to test (`plain_tab_routes_to_traverse`, `shift_tab_
+/// also_routes_to_traverse`, `ctrl_tab_alt_tab_and_logo_tab_are_not_
+/// tab`, removed above) is gone, not replaced by a new one: `render`
+/// answers Tab itself, so `route_key` has nothing to decide about it.
+#[test]
+fn tab_never_routes_anywhere() {
+    for modifiers in [
+        Modifiers::empty(),
+        Modifiers::SHIFT,
+        Modifiers::CTRL,
+        Modifiers::ALT,
+        Modifiers::LOGO,
+    ] {
+        assert_eq!(
+            route_key(&TAB, modifiers),
+            None,
+            "Tab with {modifiers:?} must not route anywhere - render answers it itself"
+        );
+    }
 }
 
 // --- T087 (RFC 054 §3.5, handoff §6.2-§6.6): the pure key-classifying

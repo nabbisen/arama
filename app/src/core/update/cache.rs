@@ -20,7 +20,6 @@ use arama_env::{
     cache_thumbnail_dir_path, diagnostic,
 };
 use arama_i18n::{t, t_with};
-use arama_ui_main::focus::unfocus_stale;
 use arama_ui_main::views::cache_page;
 use arama_ui_widgets::dialog::settings_dialog;
 use iced::Task;
@@ -608,44 +607,11 @@ impl App {
             .gallery
             .refresh_visible(self.window_scale_factor)
             .map(Message::GalleryMessage);
-        // T105 rework (review 206 round 2, R7): round 2's own first
-        // attempt at this re-issued `focus(PRUNE_TARGET_INPUT_ID)` from
-        // this handler - that was the wrong fix (review 206, round 2
-        // verdict): it yanks focus back to Target on *every* prune
-        // completion, even from a user who has since moved on, which is
-        // exactly what the notes promise will not happen ("Focus stays
-        // where you leave it").
-        //
-        // The real cause is a bug in snora-interaction itself (not
-        // arama's - see `arama_ui_main::core::focus`'s own doc comment for the full
-        // explanation and the snora team's confirmation): a disabled
-        // control is skipped entirely by `Control::operate`, so the
-        // `focus(PRUNE_TARGET_INPUT_ID)` issued from `Event::
-        // PruneRequest` above (queued while Prune was still disabled)
-        // never visited Prune to unfocus it - its own leftover
-        // `is_focused` from before the press survives until some other
-        // event clears it, which does not reliably happen before a fast
-        // prune re-enables Prune again right here.
-        //
-        // The fix: clear *Prune's own* stale focus by its id, once -
-        // right here, where `finish_pruning` (just above) has already
-        // committed, so this is always applied to a view that already
-        // reflects Prune's true, settled state: still disabled (nothing
-        // to unfocus) or freshly re-enabled (and then visited, and
-        // explicitly unfocused, by this very operation). Wherever focus
-        // actually is - Target, from the press above, or wherever the
-        // user has since gone - is left completely untouched. Removable
-        // once a snora release ships the fix (the snora team has
-        // confirmed and endorsed this workaround in the meantime; the
-        // release notes will say which release, to be named here once
-        // known).
-        let unfocus_prune = unfocus_stale(cache_page::CachePage::PRUNE_BUTTON_ID);
-        Task::batch([
-            reload,
-            self.start_pending_indexing(),
-            unfocus_prune,
-            gallery_task,
-        ])
+        // T108: from snora 0.75, a disabled control lets go of focus as
+        // soon as it is rebuilt with no handler (RFC-157) - Prune needs
+        // no help from arama to clear its own stale focus once
+        // re-enabled here.
+        Task::batch([reload, self.start_pending_indexing(), gallery_task])
     }
 
     /// Task 039: the confirm dialog is already closed by the time this

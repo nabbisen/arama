@@ -8,7 +8,7 @@ use arama_sidecar::media::video::video_engine::discovery::{
     FfmpegDiscoveryTicket, FilesystemIssue, PreferenceRetainReason, PreferenceTransition,
     SearchLimit, clear_selection, prepare_selection, publish_validated_selection,
 };
-use arama_ui_main::focus::{focus_if_unclaimed, unfocus_stale};
+use arama_ui_main::focus::focus_if_unclaimed;
 use arama_ui_widgets::dialog::settings_dialog::AiSettings;
 use iced::Task;
 use iced::widget::operation::focus;
@@ -381,37 +381,23 @@ impl App {
         task
     }
 
-    /// T105 rework (review 206 round 4/R11): the one place every
-    /// re-enable site for *Select ffmpeg folder*'s Accepted path (the
-    /// interactive pick that starts an async candidate check,
+    /// T105 rework (review 206 round 4/R11), T108 (snora 0.77): the one
+    /// place every re-enable site for *Select ffmpeg folder*'s Accepted
+    /// path (the interactive pick that starts an async candidate check,
     /// `FfmpegRequestIntent::Selection`) calls, so the fix is defined
     /// once rather than copy-pasted into each of the four call sites
-    /// below. Bundles:
-    /// 1. R7's `unfocus_stale` - clears this control's own stale
-    ///    `is_focused`, left behind by the same disable-elsewhere/
-    ///    re-enable-elsewhere snora bug *Prune* and *Refresh* have (see
-    ///    `arama_ui_main::core::focus`'s own doc comment for the full
-    ///    account);
-    /// 2. `focus_if_unclaimed` - focuses the button again, but only if
-    ///    nothing else currently holds focus, so a user who has moved
-    ///    on while the candidate check ran keeps whatever they moved
-    ///    to, and a user who left nothing focused gets the button back,
-    ///    as the notes promise ("focus is back on Select ffmpeg
-    ///    folder").
-    ///
-    /// Review 206 round 4/R15: these two must run in that order, not
-    /// merely be batched together - `Task::batch` merges the two
-    /// streams with `SelectAll` (`iced_runtime-0.14.0/src/task.rs`),
-    /// which promises nothing about which one's operation reaches the
-    /// widget tree first. If `focus_if_unclaimed` ran first, the
-    /// button's own stale `is_focused` (not yet cleared) would itself
-    /// count as "something is focused", so it would never focus the
-    /// button at all - exactly the bug R11 exists to fix. `chain` runs
-    /// the second task only once the first has completely finished.
+    /// below. From snora 0.75, a disabled control lets go of focus as
+    /// soon as it is rebuilt with no handler (RFC-157), so the button
+    /// has no stale focus left for arama to clear - but snora does not
+    /// give focus back on re-enabling, by design, so `focus_if_unclaimed`
+    /// stays: it focuses the button again, but only if nothing else
+    /// currently holds focus, so a user who has moved on while the
+    /// candidate check ran keeps whatever they moved to, and a user who
+    /// left nothing focused gets the button back, as the notes promise
+    /// ("focus is back on Select ffmpeg folder").
     fn reenable_select_ffmpeg_folder(&mut self) -> Task<Message> {
         self.settings_page.set_ffmpeg_select_enabled(true);
-        unfocus_stale(AiSettings::SELECT_FFMPEG_FOLDER_ID)
-            .chain(focus_if_unclaimed(AiSettings::SELECT_FFMPEG_FOLDER_ID))
+        focus_if_unclaimed(AiSettings::SELECT_FFMPEG_FOLDER_ID)
     }
 
     pub(super) fn pick_ffmpeg_directory(&mut self) -> Task<Message> {
