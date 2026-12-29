@@ -20,6 +20,13 @@
 >
 > **When to start:** after T102 is accepted and on `main`; before T106.
 > Start from current `main`. One task at a time.
+>
+> **Paused 2026-12-29 at `6eda3b5` (`t108-work`), waiting for T110**
+> (owner: *"Yes."*). Review 208, round 2, found that five tests fail on
+> 0.76+ through an iced software-renderer bug that arama reaches whenever
+> an image cannot be decoded. T110 removes that path. Once T110 is on
+> `main`, rebase `t108-work` onto it, confirm the five tests pass
+> unchanged, then finish review 208's R2 to R4.
 
 # T108 Handoff — snora 0.77: snora's stale-focus fix replaces arama's workaround, controls that do not fit are no longer lost, and Tab works by itself
 

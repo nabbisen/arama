@@ -42,6 +42,11 @@ verified without a scale measurement.
 - **§1 — the gallery's cost bounded by what is visible.** This is the
   structural work, and §8's sizing question becomes answerable only once it
   lands.
+- **Added 2026-12-29:** T110 delivers §1's pixel half. arama decodes the
+  images it shows itself, keeps the decoded previews within a byte budget,
+  and decodes only the cells in view. The gallery still builds a widget
+  per file; that half stays here, and can reuse T110's visible-range
+  tracking.
 
 **Why this order and not the reverse.** §1 is the more important finding — a
 design limit *"turned into a setting and then into advice"* is the thing the
