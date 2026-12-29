@@ -184,12 +184,15 @@ it, and a debug build names each control squeezed to nothing.
     lets go "as soon as it is rebuilt with no handler, so it needs
     neither an operation nor an event", which covers that case too.
 
-  - **Home and End are arama's keys in two dialogs.**
-    `app/src/core/update/keyboard.rs` (`is_collection_navigation_key`,
-    and the per-collection `…_move_for_key` functions) sends them to the
-    *Similarity pairs* list and to the media focus strip, where they move
-    the current item to the first or last. From 0.76, the same keys also
-    scroll the dialog.
+  - **In the two dialogs, arama's own keys are arrows only.**
+    `app/src/core/update/keyboard.rs` lets Home and End through its gate
+    (`is_collection_navigation_key`). But `similar_pairs_move_for_key`
+    maps only Up and Down, and `media_strip_move_for_key` only Left and
+    Right; only the gallery, a page, maps Home and End. From 0.76, Home,
+    End, Page Up and Page Down scroll a dialog: in these two dialogs,
+    those four keys are snora's alone. *(Corrected 2026-12-29: this item
+    first said arama mapped Home and End in both dialogs. Review 208 found
+    the error.)*
 
 ## 3. Applicable RFC and requirements
 
