@@ -15,6 +15,8 @@ use iced::{
 };
 use lucide_icons::iced::{icon_arrow_left, icon_arrow_right, icon_external_link, icon_folder_open};
 
+use crate::media_preview;
+
 use super::{MediaFocusDialog, message::Message};
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
 use crate::similarity_badge;
@@ -26,8 +28,13 @@ impl MediaFocusDialog {
 
         let path_text = container(text(path.to_string_lossy().to_string())).center_x(Fill);
 
-        let handle = Handle::from_path(&path);
-        let img = image(handle);
+        // T110 (handoff §6.1, §6.5): arama decodes this file itself,
+        // off the UI thread (`self.preview_store`) - no `Handle::
+        // from_path` here any more, so a missing, damaged or video
+        // file says why instead of crashing the software renderer
+        // (upstream iced #3554 item 2) or drawing nothing.
+        let preview = self.preview_store.preview(&path);
+        let img = media_preview::view::full(&preview);
         let img_container = if self.actual_size {
             scrollable(
                 container(img)

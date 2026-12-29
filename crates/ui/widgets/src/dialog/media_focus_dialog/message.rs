@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use arama_env::cache_lookup_strategy::CacheLookupStrategy;
 
 use crate::dialog::similarity_read_outcome::SimilarityReadOutcome;
+use crate::media_preview::PreviewResult;
 
 use super::types::SimilarMediaItem;
 
@@ -38,4 +39,6 @@ pub enum Message {
     /// T087: Enter (or Space) on the current strip item - opens it, the
     /// same as a double click.
     Activate,
+    /// T110 (handoff §6.2, §6.4): the main image's own decode result.
+    PreviewResult(PreviewResult),
 }

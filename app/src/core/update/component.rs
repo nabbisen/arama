@@ -95,14 +95,14 @@ impl App {
                 image_cell::message::Message::SelectCurrent(_) => (),
                 image_cell::message::Message::ImageSelect => {
                     if let Some(path) = &self.image_cell_path {
-                        let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
+                        let mut media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
                             path,
                             self.settings.cache_lookup_strategy,
                             self.settings.similarity_threshold,
                             self.ffmpeg_authority.toolchain().cloned(),
                         );
-                        let dialog = Dialog::MediaFocusDialog(media_focus_dialog.clone());
                         let default_task = media_focus_dialog.default_task();
+                        let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
 
                         self.dialog = Some(dialog);
 
@@ -149,14 +149,14 @@ impl App {
             // hover ever set, and arrow-key navigation never touches).
             gallery::message::Message::Activate => {
                 if let Some(path) = self.gallery.current_item_path() {
-                    let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
+                    let mut media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
                         &path,
                         self.settings.cache_lookup_strategy,
                         self.settings.similarity_threshold,
                         self.ffmpeg_authority.toolchain().cloned(),
                     );
-                    let dialog = Dialog::MediaFocusDialog(media_focus_dialog.clone());
                     let default_task = media_focus_dialog.default_task();
+                    let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
 
                     self.dialog = Some(dialog);
 
@@ -378,14 +378,14 @@ impl App {
             };
 
             if let Some(path) = open_path {
-                let media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
+                let mut media_focus_dialog = media_focus_dialog::MediaFocusDialog::new(
                     path,
                     self.settings.cache_lookup_strategy,
                     self.settings.similarity_threshold,
                     self.ffmpeg_authority.toolchain().cloned(),
                 );
-                let dialog = Dialog::MediaFocusDialog(media_focus_dialog.clone());
                 let default_task = media_focus_dialog.default_task();
+                let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
 
                 self.dialog = Some(dialog);
 

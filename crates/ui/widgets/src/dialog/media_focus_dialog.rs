@@ -4,6 +4,8 @@ use arama_env::cache_lookup_strategy::CacheLookupStrategy;
 use arama_sidecar::media::video::video_engine::FfmpegToolchain;
 use iced::Task;
 
+use crate::media_preview::{Fit, PreviewStore};
+
 #[cfg(test)]
 mod history_focus;
 pub mod message;
@@ -14,6 +16,14 @@ mod view;
 
 use message::Message;
 use types::SimilarMediaItem;
+
+/// T110 (handoff §6.4): "the media viewer's main image: one entry" -
+/// not a real byte cap (`PreviewStore::set_current` already drops
+/// every other entry on every move, so only ever one is ever held),
+/// but a constant is still given a name and a doc comment rather than
+/// a bare `u64::MAX` at the call site, so a reader does not mistake
+/// this for an arbitrary number.
+const MAIN_IMAGE_PREVIEW_BUDGET_BYTES: u64 = u64::MAX;
 
 #[derive(Clone, Debug)]
 pub struct MediaFocusDialog {
@@ -57,6 +67,11 @@ pub struct MediaFocusDialog {
     /// that starts their own refetch - that placement must not be
     /// overridden once the refetch's result arrives later.
     strip_focus_on_ready: bool,
+    /// T110 (handoff §6.4): the main image's own preview store - one
+    /// entry, the currently-open history item's. `view.rs` draws its
+    /// `Preview` with `media_preview::view::full` instead of building
+    /// a `Handle` from `self.history[self.history_index]` itself.
+    preview_store: PreviewStore,
 }
 
 impl MediaFocusDialog {
@@ -99,6 +114,7 @@ impl MediaFocusDialog {
             // The dialog's own first lookup (T087 §6.4) - the strip
             // should take focus once it actually arrives non-empty.
             strip_focus_on_ready: true,
+            preview_store: PreviewStore::new(MAIN_IMAGE_PREVIEW_BUDGET_BYTES),
         }
     }
 
@@ -108,12 +124,24 @@ impl MediaFocusDialog {
         self.cache_lookup_select_open = false;
     }
 
-    pub fn default_task(&self) -> Task<Message> {
+    /// T110 (handoff §6.4): starts decoding the currently-open history
+    /// item's main image, off the UI thread. Called from `new`'s own
+    /// caller (`default_task`, below) and again every time the open
+    /// path changes (`update.rs`: `SimilarMediaItemDoubleClicked`,
+    /// `HistoryPrevious`, `HistoryNext`).
+    fn request_main_image_preview(&mut self) -> Task<Message> {
+        let path = self.history[self.history_index].clone();
+        self.preview_store
+            .set_current(path, Fit::Original, Message::PreviewResult)
+    }
+
+    pub fn default_task(&mut self) -> Task<Message> {
         let cloned = self.clone();
-        Task::perform(
+        let similar_media_task = Task::perform(
             async move { cloned.similar_media() },
             Message::SimilarMediaReady,
-        )
+        );
+        Task::batch([similar_media_task, self.request_main_image_preview()])
     }
 
     /// T087 (handoff §6.4): the current strip item's path, for Enter to

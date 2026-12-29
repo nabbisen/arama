@@ -203,6 +203,26 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         "focus.strategy" => "Cache lookup strategy",
         "focus.close" => "Close",
 
+        // T110 (handoff §6.6): `media_preview::view`'s own words - the
+        // compact form (a cell, any surface) says only that nothing can
+        // be shown; the full form (the media viewer's main image) gives
+        // the reason.
+        "preview.compact.unavailable" => "No preview",
+        "preview.full.loading" => "Loading…",
+        "preview.full.missing" => {
+            "This file can't be found. It may have been moved or deleted."
+        }
+        "preview.full.unreadable" => {
+            "This file can't be read. arama may not have permission to open it."
+        }
+        "preview.full.not_an_image" => {
+            "This file can't be shown. It may be damaged, or in a format arama can't display."
+        }
+        "preview.full.too_large" => "This image is too large to show here.",
+        "preview.full.video" => {
+            "Videos aren't played here. To play it, open it in your default app."
+        }
+
         // Header
         "header.folder" => "Folder",
         "header.dir_nav.folder_select_title" => "Folder select",

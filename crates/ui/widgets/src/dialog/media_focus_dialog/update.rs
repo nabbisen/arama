@@ -41,10 +41,11 @@ impl MediaFocusDialog {
                 self.strip_focus_on_ready = true;
 
                 let cloned = self.clone();
-                return Task::perform(
+                let refetch = Task::perform(
                     async move { cloned.similar_media() },
                     Message::SimilarMediaReady,
                 );
+                return Task::batch([refetch, self.request_main_image_preview()]);
             }
             Message::HistoryPrevious => {
                 // T105 rework (review 206 R3): the pressed index, before
@@ -66,12 +67,13 @@ impl MediaFocusDialog {
                     async move { cloned.similar_media() },
                     Message::SimilarMediaReady,
                 );
+                let preview = self.request_main_image_preview();
                 if pressed_index == 1 {
                     // The new index is 0: ← just disabled itself -
                     // focus → instead, in this same update.
-                    return Task::batch([focus(Self::HISTORY_NEXT_ID), refetch]);
+                    return Task::batch([focus(Self::HISTORY_NEXT_ID), refetch, preview]);
                 }
-                return refetch;
+                return Task::batch([refetch, preview]);
             }
             Message::HistoryNext => {
                 let pressed_index = self.history_index;
@@ -84,12 +86,13 @@ impl MediaFocusDialog {
                     async move { cloned.similar_media() },
                     Message::SimilarMediaReady,
                 );
+                let preview = self.request_main_image_preview();
                 if pressed_index + 2 == self.history.len() {
                     // The new index is `len - 1`: → just disabled
                     // itself - focus ← instead, in this same update.
-                    return Task::batch([focus(Self::HISTORY_PREVIOUS_ID), refetch]);
+                    return Task::batch([focus(Self::HISTORY_PREVIOUS_ID), refetch, preview]);
                 }
-                return refetch;
+                return Task::batch([refetch, preview]);
             }
             Message::OpenWithDefault => {
                 let path = self.history[self.history_index].clone();
@@ -139,6 +142,7 @@ impl MediaFocusDialog {
             // `current_strip_item_path()` and dispatches the same
             // `SimilarMediaItemDoubleClicked` this arm already handles.
             Message::Activate => (),
+            Message::PreviewResult(result) => self.preview_store.apply_result(result),
         }
         Task::none()
     }

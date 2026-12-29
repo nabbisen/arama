@@ -32,6 +32,11 @@ snora = { workspace = true }
 
 disk-space = { workspace = true }
 file-handle = { workspace = true }
+# T110 (handoff §4, §6.1): `media_preview::decode` reads and decodes
+# image files itself, off the UI thread - the same `image` crate iced
+# already uses internally, already in the workspace and the lock file
+# (handoff §13: "no new dependency").
+image = { workspace = true }
 lucide-icons = { workspace = true }
 rayon = { workspace = true }
 swdir = { workspace = true }

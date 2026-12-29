@@ -267,6 +267,23 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         } // キャッシュ検索範囲
         "focus.close" => "\u{9589}\u{3058}\u{308b}", // 閉じる
 
+        // T110 (handoff §6.6): see `en.rs`'s own comment for this group.
+        "preview.compact.unavailable" => "プレビューなし",
+        "preview.full.loading" => "読み込み中…",
+        "preview.full.missing" => {
+            "このファイルが見つかりません。移動または削除された可能性があります。"
+        }
+        "preview.full.unreadable" => {
+            "このファイルを読み込めません。開く権限がない可能性があります。"
+        }
+        "preview.full.not_an_image" => {
+            "このファイルは表示できません。破損しているか、arama が表示できない形式の可能性があります。"
+        }
+        "preview.full.too_large" => "この画像は大きすぎるため、ここでは表示できません。",
+        "preview.full.video" => {
+            "ここでは動画を再生しません。再生するには既定のアプリで開いてください。"
+        }
+
         // Header
         "header.folder" => "\u{30d5}\u{30a9}\u{30eb}\u{30c0}\u{30fc}", // フォルダー
         "header.dir_nav.folder_select_title" => "フォルダーを選択",

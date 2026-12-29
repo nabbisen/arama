@@ -1,0 +1,18 @@
+# T110 (handoff §6.7): keeps the workspace from regressing back to
+# handing iced a path or bytes it decodes itself, which panics the
+# software renderer (tiny-skia) on a decode failure's *second* lookup
+# (upstream iced #3554, item 2 - `crates/ui/widgets/src/media_preview/
+# decode.rs`'s own module doc comment has the full mechanism). Every
+# image shown anywhere in arama goes through `media_preview` instead
+# (rfcs/handoffs/T110-arama-decodes-the-images-it-shows-handoff.md).
+#
+# `iced::widget::image::Handle` re-exports `iced_core::image::Handle`;
+# these three methods are inherent methods on that type, defined in
+# `iced_core` itself (confirmed by reading `iced_core-0.14.0/src/
+# image.rs` directly - clippy's own path resolution follows the type's
+# *defining* crate, not the `iced` facade crate that re-exports it).
+disallowed-methods = [
+    { path = "iced_core::image::Handle::from_path", reason = "arama decodes images itself, off the UI thread, and checks the result before handing iced anything - see `crates/ui/widgets/src/media_preview/decode.rs`. A `Handle::from_path` lets iced decode the file itself; on the software renderer, a decode failure panics the *next* lookup of that handle (upstream iced #3554, item 2). Use `media_preview::store::PreviewStore` and `media_preview::view::{compact, full}` instead (T110 handoff)." },
+    { path = "iced_core::image::Handle::from_bytes", reason = "same failure mode as `from_path` (iced still decodes the bytes itself, off arama's own checks) - see the `from_path` entry above and `crates/ui/widgets/src/media_preview/decode.rs`. Use `media_preview` instead (T110 handoff)." },
+    { path = "iced_core::image::Handle::from_rgba", reason = "the one call site allowed is `media_preview::decode::Decoded::into_handle`, which carries its own `#[expect(clippy::disallowed_methods, ...)]` because `Decoded`'s constructor has already checked the width, height and pixel count this method itself cannot verify (a mismatch is also a tiny-skia panic, the same upstream iced #3554 item 2 - just reached a different way). No other call site should ever need this: get a `Preview` from `media_preview::store::PreviewStore` and draw it with `media_preview::view` instead (T110 handoff)." },
+]

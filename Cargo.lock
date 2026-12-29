@@ -284,6 +284,7 @@ dependencies = [
  "iced",
  "iced_runtime",
  "iced_test",
+ "image",
  "lucide-icons",
  "rayon",
  "snora",

@@ -13,6 +13,7 @@
 
 pub mod context_menu;
 pub mod dialog;
+pub mod media_preview;
 mod similarity_badge;
 #[cfg(test)]
 pub(crate) mod test_support;
