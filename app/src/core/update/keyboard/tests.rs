@@ -168,7 +168,7 @@ mod real_routing {
         }
         let mut outer = BTreeMap::new();
         outer.insert(dir, inner);
-        app.gallery.set_dir_path_thumbnail_path_map(outer);
+        let _ = app.gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
         app
     }
 

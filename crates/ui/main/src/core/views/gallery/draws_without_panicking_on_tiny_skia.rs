@@ -44,7 +44,11 @@ fn settle(gallery: &mut Gallery) {
 #[test]
 fn a_deleted_thumbnail_draws_without_panicking_and_says_so() {
     let mut gallery = Gallery::default();
-    gallery.set_dir_path_thumbnail_path_map(one_file_folder("/nonexistent-t110-fixture-thumb.png"));
+    let _ = gallery.set_dir_path_thumbnail_path_map(
+        one_file_folder("/nonexistent-t110-fixture-thumb.png"),
+        100,
+        1.0,
+    );
     settle(&mut gallery);
 
     let element = gallery.view(THUMBNAIL_SIZE, 1.0);
@@ -67,7 +71,7 @@ fn a_real_decodable_thumbnail_draws_without_panicking() {
         "/../../../packaging/icons/hicolor/32x32/io.github.nabbisen.arama.png"
     );
     let mut gallery = Gallery::default();
-    gallery.set_dir_path_thumbnail_path_map(one_file_folder(real_png));
+    let _ = gallery.set_dir_path_thumbnail_path_map(one_file_folder(real_png), 100, 1.0);
     settle(&mut gallery);
 
     // Private-field access, legal from this descendant module (same

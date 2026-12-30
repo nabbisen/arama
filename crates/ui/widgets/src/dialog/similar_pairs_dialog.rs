@@ -27,6 +27,7 @@ use crate::media_preview::{self, Fit, PreviewStore};
 #[cfg(test)]
 mod draws_without_panicking_on_tiny_skia;
 pub mod message;
+mod remeasure;
 mod types;
 mod update;
 mod view;
@@ -131,6 +132,11 @@ impl SimilarPairsDialog {
     /// not one specific widget), the same way `view/tests.rs`'s own
     /// `Inventory` already reads `container` bounds by id for `Close`.
     pub const SCORE_BADGE_ID: &'static str = "similar-pairs-dialog-score-badge";
+    /// T110 (review 209 round 3, R12/R13): this list's own scrollable -
+    /// previously unidentified, so nothing could ever ask it for its
+    /// real on-screen bounds (`remeasure::task`'s own doc comment
+    /// explains why that question has to be askable at all).
+    pub const SCROLLABLE_ID: &'static str = "similar-pairs-dialog-scrollable";
 
     pub fn new<T: Into<DirNode>>(
         dir_node: T,
@@ -244,6 +250,16 @@ impl SimilarPairsDialog {
             Fit::Cover { side_px },
             message::Message::PreviewResult,
         )
+    }
+
+    /// T110 (review 209 round 3, R13): call after anything app-level
+    /// that may have changed what this list should show without this
+    /// dialog's own `update` ever running for it - a window resize or
+    /// a rescale (`app/src/core/update.rs`'s own handlers for both).
+    /// `message::Message::Remeasured`'s handler is what actually asks
+    /// this list's own `PreviewStore` again, once this `Task` resolves.
+    pub fn refresh_visible(&self) -> Task<message::Message> {
+        remeasure::task()
     }
 
     /// T087 (handoff §6.4): the current pair's left path, for Enter to

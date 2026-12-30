@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use arama_ui_widgets::media_preview::{self, visible_item_range, wanted_item_range};
+use arama_ui_widgets::media_preview;
 use iced::Task;
 use iced::widget::operation::focus;
 
@@ -8,9 +8,27 @@ use crate::components::gallery::image_cell;
 
 use super::{
     Gallery, SPACING,
-    geometry::{grid_geometry, move_down, move_up, visual_rows},
-    message::{Message, Move},
+    geometry::{
+        grid_geometry, move_down, move_up, visible_item_range, visual_rows, wanted_item_range,
+    },
+    message::{Measured, Message, Move},
+    remeasure,
 };
+
+/// T110 (review 209 round 3, R14): the folder heading's own slot height
+/// along the gallery's scroll axis - its line height (read fresh from
+/// the current theme/text-scale, so a text-scale change is reflected
+/// with no extra wiring) plus `SPACING`, the same "a slot already
+/// includes its own trailing gap" convention `row_extent` below uses.
+/// `view.rs`'s heading is a bare `text(...)` with no explicit `.size()`,
+/// so it draws at the app's own default text size
+/// (`app/src/core/settings.rs`'s `default_text_size`, `tokens().
+/// typography.body.size`) - `body_size`/`body_line_height` are the
+/// matching pair.
+fn heading_slot_height() -> f32 {
+    let size = arama_theme::body_size();
+    f32::from(arama_theme::body_line_height().to_absolute(size)) + f32::from(SPACING)
+}
 
 impl Gallery {
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -21,12 +39,25 @@ impl Gallery {
             }
             Message::ImageCellMessage(_) => Task::none(),
             Message::CursorExit => Task::none(),
-            Message::FilterChanged(s) => {
-                self.filter = s;
+            // T110 (review 209 round 3, R13): the filter changes which
+            // entries are visible - `remeasure::task` asks again for
+            // what should actually be on screen now, rather than
+            // leaving the previous filter's requests (or none at all,
+            // before the first real scroll) stale until some other
+            // trigger happens to fire.
+            Message::FilterChanged {
+                filter,
+                thumbnail_size,
+                window_scale_factor,
+            } => {
+                self.filter = filter;
                 self.reconcile_current();
-                Task::none()
+                remeasure::task(thumbnail_size, window_scale_factor)
             }
-            Message::FilterClear => {
+            Message::FilterClear {
+                thumbnail_size,
+                window_scale_factor,
+            } => {
                 self.filter.clear();
                 self.reconcile_current();
                 // T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`,
@@ -35,7 +66,10 @@ impl Gallery {
                 // .then_some(..))`), so it is a replacement, not a
                 // disclosure - focus its successor, the filter field
                 // itself, explicitly, in this same `update`.
-                focus(Self::FILTER_INPUT_ID)
+                Task::batch([
+                    focus(Self::FILTER_INPUT_ID),
+                    remeasure::task(thumbnail_size, window_scale_factor),
+                ])
             }
             Message::Move {
                 mv,
@@ -70,31 +104,101 @@ impl Gallery {
                 self.preview_store.apply_result(result);
                 Task::none()
             }
+            // T110 (review 209 round 3, R12/R13): a real measurement of
+            // the grid's width and the scrollable's own bounds/offset -
+            // the normal path a real `on_scroll` never gets to run for
+            // a list that fits entirely on screen (this `Measured`'s own
+            // doc comment explains why), and what every R13 trigger
+            // (`refresh_visible`, the filter, the thumbnail-size slider,
+            // a window resize, a rescale) asks for instead of trusting a
+            // `last_viewport` that trigger may itself have made stale.
+            Message::Remeasured {
+                measured,
+                thumbnail_size,
+                window_scale_factor,
+            } => self.apply_measurement(measured, thumbnail_size, window_scale_factor),
         }
     }
 
-    /// T110 (handoff §6.4, R9): asks `self.preview_store` for previews
-    /// of every cell on screen right now plus the margin around it
-    /// (`visible_item_range`/`wanted_item_range`, `self.last_viewport`),
-    /// and for the current item's cell even if it falls outside that -
-    /// handoff §6.4's "a programmatic scroll... counts too". Shared by
-    /// a real scroll (`Message::Scrolled`) and a keyboard move
-    /// (`move_current`, below), so there is one place this union
-    /// happens, not two.
+    /// T110 (review 209 round 3, R12): stores a freshly measured
+    /// viewport (offset 0 and the real measured extent, the first time
+    /// this ever runs - exactly what R12 requires: "a list that fits
+    /// should then be requested whole", which falls out of
+    /// `wanted_item_range`'s own margin unchanged, with no special case
+    /// needed here - see that function's own doc comment) and asks for
+    /// what should be on screen now. Shared by a real `on_scroll`
+    /// (`Message::Scrolled`) and a fresh `Message::Remeasured`
+    /// (`remeasure::task`) - one place this happens, not two.
+    fn apply_measurement(
+        &mut self,
+        measured: Measured,
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    ) -> Task<Message> {
+        if !measured.found {
+            // The scrollable was not found in the live tree - nothing
+            // has been drawn yet (or the operation ran against a stale
+            // tree). Not an error: the next trigger (or the next real
+            // frame) tries again.
+            return Task::none();
+        }
+        self.last_viewport = Some(media_preview::Viewport {
+            scroll_offset: measured.scroll_offset,
+            viewport_extent: measured.viewport_extent,
+        });
+        self.request_wanted_previews(
+            measured.grid_width.unwrap_or(0.0),
+            thumbnail_size,
+            window_scale_factor,
+        )
+    }
+
+    /// T110 (review 209 round 3, R13): call after anything that may
+    /// have changed which cells should be visible, or what they should
+    /// show, other than a map rebuild (`Gallery::
+    /// set_dir_path_thumbnail_path_map`, which already remeasures
+    /// itself) or the filter (`Message::FilterChanged`/`FilterClear`,
+    /// handled above) - Prune (`recheck_cache: true`, since the map's
+    /// own paths are unchanged but the cache file they point at may not
+    /// be - R2's freshness check only runs again for a path actually
+    /// marked for one), a window resize or a rescale (`recheck_cache:
+    /// false` for both - nothing about the cache changed, only the
+    /// viewport or the physical pixel size requested did).
+    pub fn refresh_visible(
+        &mut self,
+        recheck_cache: bool,
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    ) -> Task<Message> {
+        if recheck_cache {
+            let current_paths = self
+                .dir_path_thumbnail_path_map
+                .values()
+                .flat_map(|files| files.values())
+                .map(PathBuf::from);
+            self.preview_store.invalidate_stale(current_paths);
+        }
+        remeasure::task(thumbnail_size, window_scale_factor)
+    }
+
+    /// T110 (handoff §6.4, R9; review 209 round 3, R14): asks
+    /// `self.preview_store` for previews of every cell on screen right
+    /// now plus the margin around it (`geometry::visible_item_range`/
+    /// `wanted_item_range`, `self.last_viewport`), and for the current
+    /// item's cell even if it falls outside that - handoff §6.4's "a
+    /// programmatic scroll... counts too". Shared by a real scroll
+    /// (`Message::Scrolled`), a fresh measurement (`apply_measurement`)
+    /// and a keyboard move (`move_current`, below), so there is one
+    /// place this union happens, not three.
     ///
-    /// **Known approximation** (flagged for the architect in this
-    /// round's review-request package, not silently decided): the
-    /// gallery draws **one grid per folder** (`geometry::visual_rows`),
-    /// with a folder heading and a possibly-short last row between
-    /// folders - `visible_item_range`/`wanted_item_range` assume one
-    /// uniform grid with no such breaks. Near a folder boundary this
-    /// can ask for a few items that are not quite exactly on screen, or
-    /// miss a few that are, by at most one folder's own header height
-    /// and short last row - the one-screen-either-side margin (handoff
-    /// §6.4) absorbs most of that in practice. A pixel-exact version
-    /// would need to walk `visual_rows`' own row heights (including
-    /// each heading's measured text height) to convert a scroll offset
-    /// into a row index, which this round does not attempt.
+    /// R14: `geometry::visible_item_range`/`wanted_item_range` (not
+    /// `media_preview`'s generic, uniform-grid versions any more) walk
+    /// the gallery's own **one grid per folder** layout
+    /// (`geometry::visual_rows`/`layout_pieces`) exactly, heading and
+    /// short last row included - review 209 round 3 found the old
+    /// uniform-grid approximation's error grows with every folder above
+    /// the viewport, landing more than a screen away from what is
+    /// actually drawn near the bottom of a deep tree.
     fn request_wanted_previews(
         &mut self,
         available_width: f32,
@@ -108,17 +212,32 @@ impl Gallery {
 
         let geometry = grid_geometry(available_width, thumbnail_size, SPACING);
         let row_extent = (thumbnail_size + SPACING) as f32;
-        let total_items = entries.len();
+        let dirs: Vec<&PathBuf> = entries.iter().map(|(dir, _, _)| *dir).collect();
+        let heading_extent = heading_slot_height();
 
         let (visible_range, wanted_range) = match self.last_viewport {
             Some(viewport) => (
-                visible_item_range(viewport, row_extent, geometry.columns, total_items),
-                wanted_item_range(viewport, row_extent, geometry.columns, total_items),
+                visible_item_range(
+                    &dirs,
+                    geometry.columns,
+                    heading_extent,
+                    row_extent,
+                    viewport,
+                ),
+                wanted_item_range(
+                    &dirs,
+                    geometry.columns,
+                    heading_extent,
+                    row_extent,
+                    viewport,
+                ),
             ),
-            // Before the first scroll (handoff §6.4: "its size before
-            // the first scroll"): nothing is known to be on screen yet
-            // except the current item, unioned in below - an empty
-            // range here is honest, not a guess at one.
+            // Before the first measurement: nothing is known to be on
+            // screen yet except the current item, unioned in below -
+            // `apply_measurement` is what actually fills this in, the
+            // moment anything (a trigger, or the view's own first
+            // frame) asks for a measurement; an empty range here is
+            // honest, not a guess at one.
             None => (0..0, 0..0),
         };
 

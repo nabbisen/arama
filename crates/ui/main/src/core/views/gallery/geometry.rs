@@ -129,5 +129,144 @@ pub(crate) fn move_down(rows: &[Vec<usize>], current_index: usize) -> usize {
     }
 }
 
+/// T110 (review 209 round 3, R14): one piece of the gallery's drawn
+/// content, top to bottom, in the exact order `view.rs`'s
+/// `columns_in_rows` builds its `column![...]` from - either a folder
+/// heading (drawn once per folder, before that folder's own first row)
+/// or one row of cells. `Row` carries the **contiguous** range of
+/// original item indices that row draws - always contiguous, since
+/// [`visual_rows`] only ever pushes indices in increasing order onto a
+/// row before starting the next one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LayoutPiece {
+    Heading,
+    Row(std::ops::Range<usize>),
+}
+
+/// T110 (R14): [`visual_rows`]'s own row grouping, re-expressed as the
+/// flat, top-to-bottom sequence of pieces `view.rs` actually draws -
+/// a heading inserted exactly where `columns_in_rows` inserts one (its
+/// own `last_dir != Some(dir)` check, reproduced here against the same
+/// `group_keys` and the same `rows`, not computed a second, different
+/// way). This is the **one** place that turns the row model into the
+/// sequence [`visible_item_range`]/[`wanted_item_range`] walk - no
+/// second grouping of folders happens anywhere else.
+pub(crate) fn layout_pieces<K: PartialEq>(group_keys: &[K], columns: usize) -> Vec<LayoutPiece> {
+    let rows = visual_rows(group_keys, columns);
+    let mut pieces = Vec::with_capacity(rows.len() * 2);
+    let mut last_key: Option<&K> = None;
+    for row in &rows {
+        // `visual_rows` never emits an empty row.
+        let first = row[0];
+        if last_key != Some(&group_keys[first]) {
+            pieces.push(LayoutPiece::Heading);
+            last_key = Some(&group_keys[first]);
+        }
+        let last = *row.last().expect("visual_rows never emits an empty row");
+        pieces.push(LayoutPiece::Row(first..last + 1));
+    }
+    pieces
+}
+
+/// T110 (R14): the item indices whose row's own drawn position
+/// intersects `[viewport.scroll_offset - prefetch, viewport.
+/// scroll_offset + viewport.viewport_extent + prefetch)`, walking
+/// [`layout_pieces`] with each piece's own slot height - `heading_slot`
+/// for a heading, `row_slot` for an item row - rather than assuming one
+/// uniform grid the way `media_preview::visible_range`'s generic
+/// functions do (handoff §6.4's own approximation, accepted for the
+/// strip and the pairs list, which draw no headings at all; review 209
+/// round 3, R14, for why the gallery needs its own exact version: the
+/// positional error of the uniform-grid approximation grows with every
+/// folder above the viewport, so near the bottom of a deep tree with
+/// hundreds of folders the computed range can land more than a screen
+/// away from what is actually drawn).
+///
+/// Each slot is expected to already include its own trailing gap (the
+/// `column![...].spacing(SPACING)` gap after that piece, before the
+/// next one) - `row_slot` is `thumbnail_size + SPACING`, the same
+/// convention `update.rs`'s old uniform-grid `row_extent` already used;
+/// `heading_slot` is the folder-heading text's own measured line height
+/// plus `SPACING`, read fresh from the current theme/text-scale by the
+/// caller (`update.rs`) so this function itself stays free of any
+/// theme dependency (module boundaries, handoff §11).
+///
+/// Returns `0..0` only when `group_keys` is empty or the viewport
+/// (after the margin) does not overlap any row at all - the latter
+/// should not happen in practice (`viewport.viewport_extent` is always
+/// at least the real scroll area's own height), but is handled rather
+/// than panicking.
+fn item_range_with_prefetch<K: PartialEq>(
+    group_keys: &[K],
+    columns: usize,
+    heading_slot: f32,
+    row_slot: f32,
+    viewport: arama_ui_widgets::media_preview::Viewport,
+    prefetch: f32,
+) -> std::ops::Range<usize> {
+    if group_keys.is_empty() {
+        return 0..0;
+    }
+    let prefetch = prefetch.max(0.0);
+    let start_pos = (viewport.scroll_offset - prefetch).max(0.0);
+    let end_pos = viewport.scroll_offset + viewport.viewport_extent + prefetch;
+
+    let pieces = layout_pieces(group_keys, columns);
+    let mut cursor = 0.0f32;
+    let mut found: Option<std::ops::Range<usize>> = None;
+    for piece in &pieces {
+        let height = match piece {
+            LayoutPiece::Heading => heading_slot.max(0.0),
+            LayoutPiece::Row(_) => row_slot.max(0.0),
+        };
+        let top = cursor;
+        let bottom = cursor + height;
+        if let LayoutPiece::Row(range) = piece
+            && bottom > start_pos
+            && top < end_pos
+        {
+            found = Some(match found {
+                None => range.clone(),
+                Some(found) => found.start.min(range.start)..found.end.max(range.end),
+            });
+        }
+        cursor = bottom;
+    }
+    found.unwrap_or(0..0)
+}
+
+/// T110 (R14): the strictly on-screen items right now - no prefetch
+/// margin. The subset of [`wanted_item_range`] `PreviewStore::
+/// sync_wanted`'s eviction rule must never touch (review 209, R3).
+pub(crate) fn visible_item_range<K: PartialEq>(
+    group_keys: &[K],
+    columns: usize,
+    heading_slot: f32,
+    row_slot: f32,
+    viewport: arama_ui_widgets::media_preview::Viewport,
+) -> std::ops::Range<usize> {
+    item_range_with_prefetch(group_keys, columns, heading_slot, row_slot, viewport, 0.0)
+}
+
+/// T110 (R14): [`visible_item_range`] extended by one viewport's worth
+/// on each side (handoff §6.4: "plus one screen either side").
+pub(crate) fn wanted_item_range<K: PartialEq>(
+    group_keys: &[K],
+    columns: usize,
+    heading_slot: f32,
+    row_slot: f32,
+    viewport: arama_ui_widgets::media_preview::Viewport,
+) -> std::ops::Range<usize> {
+    let prefetch = viewport.viewport_extent.max(0.0);
+    item_range_with_prefetch(
+        group_keys,
+        columns,
+        heading_slot,
+        row_slot,
+        viewport,
+        prefetch,
+    )
+}
+
 #[cfg(test)]
 mod tests;

@@ -16,7 +16,7 @@ use arama_ui_widgets::media_preview::Viewport;
 use crate::components::gallery::image_cell;
 
 use super::super::Gallery;
-use super::super::message::{Message, Move};
+use super::super::message::{Measured, Message, Move};
 
 const THUMBNAIL_SIZE: u16 = 100;
 /// `(THUMBNAIL_SIZE + SPACING) * 2` exactly - two columns fit with no
@@ -37,7 +37,7 @@ fn six_file_gallery() -> Gallery {
     outer.insert(dir, inner);
 
     let mut gallery = Gallery::new();
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
     gallery
 }
 
@@ -172,7 +172,7 @@ fn two_folder_gallery_with_a_short_last_row() -> Gallery {
     outer.insert(dir_b, inner_b);
 
     let mut gallery = Gallery::new();
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
     gallery
 }
 
@@ -293,7 +293,7 @@ fn current_item_is_kept_across_a_new_map_when_it_still_exists() {
     inner.insert("g0".to_string(), "g0-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
 
     assert_eq!(
         current_key(&gallery),
@@ -314,7 +314,7 @@ fn current_item_falls_back_to_the_first_entry_when_a_new_map_drops_it() {
     inner.insert("g1".to_string(), "g1-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
 
     assert_eq!(
         current_key(&gallery),
@@ -329,7 +329,7 @@ fn current_item_is_none_when_a_new_map_is_empty() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f3");
 
-    gallery.set_dir_path_thumbnail_path_map(BTreeMap::new());
+    let _ = gallery.set_dir_path_thumbnail_path_map(BTreeMap::new(), 100, 1.0);
 
     assert_eq!(
         current_key(&gallery),
@@ -343,7 +343,11 @@ fn current_item_is_kept_across_a_filter_when_it_still_matches() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f3");
 
-    let _ = gallery.update(Message::FilterChanged("f3".to_string()));
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "f3".to_string(),
+        thumbnail_size: 100,
+        window_scale_factor: 1.0,
+    });
 
     assert_eq!(
         current_key(&gallery),
@@ -360,7 +364,11 @@ fn current_item_falls_back_to_the_first_match_when_a_filter_excludes_it() {
     // "f0" matches every entry's filename ("f0".."f5" all start with
     // "f") except it excludes "f3" specifically by requiring "f0"'s
     // own digit - use a filter that keeps f0/f1 only, excluding f3.
-    let _ = gallery.update(Message::FilterChanged("f0".to_string()));
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "f0".to_string(),
+        thumbnail_size: 100,
+        window_scale_factor: 1.0,
+    });
 
     assert_eq!(
         current_key(&gallery),
@@ -375,7 +383,11 @@ fn current_item_is_none_when_a_filter_matches_nothing() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f3");
 
-    let _ = gallery.update(Message::FilterChanged("no-such-file".to_string()));
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "no-such-file".to_string(),
+        thumbnail_size: 100,
+        window_scale_factor: 1.0,
+    });
 
     assert_eq!(
         current_key(&gallery),
@@ -387,10 +399,17 @@ fn current_item_is_none_when_a_filter_matches_nothing() {
 #[test]
 fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() {
     let mut gallery = six_file_gallery();
-    let _ = gallery.update(Message::FilterChanged("no-such-file".to_string()));
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "no-such-file".to_string(),
+        thumbnail_size: 100,
+        window_scale_factor: 1.0,
+    });
     assert_eq!(current_key(&gallery), None);
 
-    let _ = gallery.update(Message::FilterClear);
+    let _ = gallery.update(Message::FilterClear {
+        thumbnail_size: 100,
+        window_scale_factor: 1.0,
+    });
 
     assert_eq!(
         current_key(&gallery),
@@ -431,6 +450,86 @@ fn scrolled_requests_the_visible_row_as_visible_and_the_rest_as_nearest_first_ma
                 .preview_store
                 .is_requested(std::path::Path::new(margin)),
             "{margin} is in the one-screen-either-side margin and must be requested too"
+        );
+    }
+}
+
+/// T110 (review 209 round 3, R12): the regression the round exists to
+/// fix - a list short enough to fit inside its own scrollable never
+/// gets a real `on_scroll` at all (`iced_widget::scrollable`'s
+/// `notify_viewport` returns early whenever content does not exceed
+/// the viewport - confirmed by reading its own source, not inferred).
+/// Before this round, nothing but a real `Scrolled` ever populated
+/// `last_viewport`, so such a gallery asked for nothing beyond its
+/// current item until the user happened to scroll something that could
+/// not actually scroll. `Message::Remeasured` is what now fills
+/// `last_viewport` instead, from a real measurement - this is a
+/// measurement whose own `viewport_extent` is deliberately far larger
+/// than six files' entire drawn height (heading plus three full rows),
+/// the "fits on screen" case R12 names - every item must come out
+/// requested, with no `Message::Scrolled` sent at any point in this
+/// test.
+#[test]
+fn a_list_that_fits_on_screen_is_requested_in_full_with_no_scroll_ever_sent() {
+    let mut gallery = six_file_gallery();
+
+    let _ = gallery.update(Message::Remeasured {
+        measured: Measured {
+            grid_width: Some(AVAILABLE_WIDTH),
+            scroll_offset: 0.0,
+            viewport_extent: 1_000.0,
+            found: true,
+        },
+        thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
+    });
+
+    for file in ["f0-thumb", "f1-thumb", "f2-thumb", "f3-thumb", "f4-thumb", "f5-thumb"] {
+        assert!(
+            gallery.preview_store.is_requested(std::path::Path::new(file)),
+            "{file} fits on screen and must be requested even though `Scrolled` never ran"
+        );
+    }
+}
+
+/// T110 (review 209 round 3, R12): the second required case - before
+/// the viewport is known at all (no `Scrolled`, and before the very
+/// first `Remeasured` resolves), only the current item is requested;
+/// the moment a real measurement names a viewport shorter than the
+/// gallery's own content (heading plus three rows here), only the
+/// first screen (plus its margin) is requested - row2 (`f4`/`f5`) sits
+/// well past even the margin and must stay unrequested, proving this
+/// is not "request everything" in disguise.
+#[test]
+fn a_list_longer_than_screen_requests_only_the_first_screen_with_no_scroll_yet() {
+    let mut gallery = six_file_gallery();
+
+    let _ = gallery.update(Message::Remeasured {
+        measured: Measured {
+            grid_width: Some(AVAILABLE_WIDTH),
+            // Shorter than one row's own height - small enough that no
+            // folder heading at any ordinary text size covers it,
+            // which is all this test's reasoning about row1 vs row2
+            // depends on, not the heading's exact measured height.
+            scroll_offset: 0.0,
+            viewport_extent: 110.0,
+            found: true,
+        },
+        thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
+    });
+
+    for file in ["f0-thumb", "f1-thumb", "f2-thumb", "f3-thumb"] {
+        assert!(
+            gallery.preview_store.is_requested(std::path::Path::new(file)),
+            "{file} is in the first screen or its margin and must be requested"
+        );
+    }
+    for file in ["f4-thumb", "f5-thumb"] {
+        assert!(
+            !gallery.preview_store.is_requested(std::path::Path::new(file)),
+            "{file} (row2) is well past the first screen and its margin - requesting it \
+             would mean this asked for everything, not the first screen"
         );
     }
 }
@@ -492,7 +591,7 @@ fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
     inner.insert("f0".to_string(), "f0-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
 
     assert!(
         !gallery

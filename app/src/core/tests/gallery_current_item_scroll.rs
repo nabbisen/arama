@@ -193,8 +193,9 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
 
     let mut app = App::new().0;
     app.setup.finished = true;
-    app.gallery
-        .set_dir_path_thumbnail_path_map(forty_files_one_folder());
+    let _ = app
+        .gallery
+        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 100, 1.0);
 
     // `Move::End` always picks the last entry (`gallery/update.rs`:
     // `Move::End => last`) regardless of column count, so
@@ -446,8 +447,9 @@ fn first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_scroll_zero() 
 
     let mut app = App::new().0;
     app.setup.finished = true;
-    app.gallery
-        .set_dir_path_thumbnail_path_map(forty_files_one_folder());
+    let _ = app
+        .gallery
+        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 100, 1.0);
 
     const AVAILABLE_WIDTH: f32 = 220.0;
     const THUMBNAIL_SIZE: u16 = 100;

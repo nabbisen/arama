@@ -37,7 +37,11 @@ impl Gallery {
         let filter_row = row![
             text_input(&t("gallery.filter.placeholder"), &self.filter)
                 .id(Self::FILTER_INPUT_ID)
-                .on_input(Message::FilterChanged),
+                .on_input(move |filter| Message::FilterChanged {
+                    filter,
+                    thumbnail_size,
+                    window_scale_factor,
+                }),
             snora::design::control(
                 &arama_theme::tokens(),
                 text(t("gallery.filter.clear")),
@@ -46,7 +50,10 @@ impl Gallery {
             // T102 §6.11: a mark alone (the ✕ glyph, no words).
             .mark_alone()
             .style(arama_theme::primary)
-            .on_press_maybe(filter_active.then_some(Message::FilterClear)),
+            .on_press_maybe(filter_active.then_some(Message::FilterClear {
+                thumbnail_size,
+                window_scale_factor,
+            })),
             text(if filter_active {
                 format!(
                     "{} {} {}",

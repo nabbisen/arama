@@ -245,8 +245,11 @@ fn explorer_gallery_populated_has_a_stop_at_the_current_item() {
         // thing it is about (a populated gallery), not a second,
         // unrelated baseline to keep track of.
         app.header.set_similar_pairs_available(true);
-        app.gallery
-            .set_dir_path_thumbnail_path_map(thirty_files_across_two_folders());
+        let _ = app.gallery.set_dir_path_thumbnail_path_map(
+            thirty_files_across_two_folders(),
+            100,
+            1.0,
+        );
     });
     // One more than the empty-gallery fixture's 9 (`explorer_aside_
     // closed_has_stops`): the current item's own wrapper control - the

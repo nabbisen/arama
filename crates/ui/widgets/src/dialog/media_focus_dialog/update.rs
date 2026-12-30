@@ -3,6 +3,7 @@ use iced::widget::operation::focus;
 
 use super::MediaFocusDialog;
 use super::message::{Message, Move};
+use super::remeasure;
 
 impl MediaFocusDialog {
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -35,11 +36,26 @@ impl MediaFocusDialog {
                 let strip_paths = self.similar_media.iter().map(Self::strip_decode_path);
                 self.strip_preview_store.invalidate_stale(strip_paths);
                 let preview_task = self.request_strip_previews();
+                // T110 (review 209 round 3, R12/R13): a fresh strip is
+                // this dialog's own "map rebuild" trigger - `preview_
+                // task` above already asks again using whatever
+                // `strip_last_viewport` happens to be cached (right
+                // away, no round trip needed), but a strip that fits
+                // on screen may never have had a real `StripScrolled`
+                // at all (same root cause `remeasure`'s own doc
+                // comment explains for the gallery) - `remeasure::
+                // task()` is what actually measures the real tree and
+                // corrects that, shortly after this same frame.
+                let remeasure_task = remeasure::task();
 
                 if self.current_strip_index.is_some() && self.strip_focus_on_ready {
-                    return Task::batch([focus(Self::CURRENT_STRIP_ITEM_ID), preview_task]);
+                    return Task::batch([
+                        focus(Self::CURRENT_STRIP_ITEM_ID),
+                        preview_task,
+                        remeasure_task,
+                    ]);
                 }
-                return preview_task;
+                return Task::batch([preview_task, remeasure_task]);
             }
             Message::SimilarMediaItemDoubleClicked(path) => {
                 self.history.push(path.clone());
@@ -195,6 +211,21 @@ impl MediaFocusDialog {
                 return self.request_strip_previews();
             }
             Message::StripPreviewResult(result) => self.strip_preview_store.apply_result(result),
+            // T110 (review 209 round 3, R12/R13): a real measurement of
+            // the strip's own scrollable - see `remeasure`'s own doc
+            // comment and `request_strip_previews`'s on why this is the
+            // path that actually fixes R12, not merely a duplicate of
+            // what `StripScrolled` already does.
+            Message::StripRemeasured(measured) => {
+                if !measured.found {
+                    return Task::none();
+                }
+                self.strip_last_viewport = Some(crate::media_preview::Viewport {
+                    scroll_offset: measured.scroll_offset,
+                    viewport_extent: measured.viewport_extent,
+                });
+                return self.request_strip_previews();
+            }
         }
         Task::none()
     }

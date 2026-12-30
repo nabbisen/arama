@@ -81,8 +81,8 @@ impl App {
             .map(Message::GalleryMessage);
 
         match message {
-            gallery::message::Message::FilterChanged(_)
-            | gallery::message::Message::FilterClear => (),
+            gallery::message::Message::FilterChanged { .. }
+            | gallery::message::Message::FilterClear { .. } => (),
             gallery::message::Message::ImageCellMessage(message) => match message {
                 image_cell::message::Message::ImageCellEnter(path) => {
                     self.image_cell_path_update(Some(path));
@@ -143,12 +143,14 @@ impl App {
             // `current` and asked for scroll+refocus (through `task`
             // above) - nothing to do for a plain arrow/Home/End.
             gallery::message::Message::Move { .. } => (),
-            // T110 (handoff §6.4, R9): `Gallery::update` already did
-            // everything these two need - recorded the new viewport
-            // and asked its own `PreviewStore` for whatever is now
-            // wanted (`Scrolled`), or applied a decode's result
-            // (`PreviewResult`) - both entirely through `task` above.
+            // T110 (handoff §6.4, R9; review 209 round 3, R12/R13):
+            // `Gallery::update` already did everything these three
+            // need - recorded the new viewport and asked its own
+            // `PreviewStore` for whatever is now wanted (`Scrolled`,
+            // `Remeasured`), or applied a decode's result
+            // (`PreviewResult`) - all entirely through `task` above.
             gallery::message::Message::Scrolled { .. }
+            | gallery::message::Message::Remeasured { .. }
             | gallery::message::Message::PreviewResult(_) => (),
             // T087 (handoff §6.2): Enter (or Space) on the current item -
             // opens the same dialog a double click would, reading the
@@ -284,7 +286,17 @@ impl App {
             .map(Message::FooterMessage);
 
         if let footer::message::Message::ThumbnailSizeChanged(value) = message {
-            self.thumbnail_size_update(value)
+            self.thumbnail_size_update(value);
+            // T110 (review 209 round 3, R13): a new thumbnail size
+            // changes every cell's own slot height, so which cells are
+            // actually on screen changes too - ask the gallery again
+            // right away, rather than waiting for a scroll or some
+            // other trigger to happen to fire afterward.
+            let remeasure_task = self
+                .gallery
+                .refresh_visible(false, self.settings.thumbnail_size, self.window_scale_factor)
+                .map(Message::GalleryMessage);
+            return Task::batch([task, remeasure_task]);
         }
 
         task

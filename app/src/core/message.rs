@@ -207,6 +207,19 @@ pub enum Message {
     /// notification that the window - and therefore a real scale
     /// factor to ask for - now exists.
     WindowOpened(iced::window::Id),
+    /// T110 (review 209 round 3, R13): `iced::event::listen_with`
+    /// reported `Event::Window(window::Event::Resized(_))` - the one
+    /// R13 trigger `WindowScaleFactorChanged`'s own `Rescaled` match
+    /// never covers (confirmed by reading `iced_core-0.14.0/src/
+    /// window/event.rs`: `Resized` and `Rescaled` are distinct
+    /// variants). A window resize changes the gallery's and any open
+    /// dialog's scrollable bounds with no passive signal at all when
+    /// their content still fits - `update`'s handler re-measures both
+    /// rather than reading the event's own reported size, the same
+    /// reasoning `remeasure::task`'s own doc comment gives for asking
+    /// the real tree instead of trusting a number carried on the
+    /// message.
+    WindowResized,
     /// The keyboard subscription's fallback for events this RFC does not
     /// use (`KeyReleased`, `ModifiersChanged`) - `Subscription::map`
     /// requires producing a `Message` for every event on the stream, and

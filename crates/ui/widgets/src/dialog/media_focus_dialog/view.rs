@@ -222,6 +222,7 @@ impl MediaFocusDialog {
             // never decides what to decode (no file work in `view()`).
             mouse_area(
                 scrollable(container(similar_media_items))
+                    .id(Self::STRIP_SCROLLABLE_ID)
                     .horizontal()
                     .on_scroll(Message::StripScrolled),
             )

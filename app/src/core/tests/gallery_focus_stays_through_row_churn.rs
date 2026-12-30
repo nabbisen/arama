@@ -160,8 +160,11 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // entry. `visible_entries`/`reconcile_current`
     // (`crates/ui/main/src/core/views/gallery.rs`) pick the first (and
     // only) entry as current the moment the map is set.
-    app.gallery
-        .set_dir_path_thumbnail_path_map(one_folder_with_keys(dir.clone(), &["f05"]));
+    let _ = app.gallery.set_dir_path_thumbnail_path_map(
+        one_folder_with_keys(dir.clone(), &["f05"]),
+        100,
+        1.0,
+    );
     let current_before = app.gallery.current_item_path();
     assert!(
         current_before.is_some(),
@@ -208,11 +211,11 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // `current`, but `visible_entries`' flat, map-order sequence now
     // draws it fifth instead of first: real row churn, not merely a
     // same-position rebuild.
-    app.gallery
-        .set_dir_path_thumbnail_path_map(one_folder_with_keys(
-            dir,
-            &["f01", "f02", "f03", "f04", "f05"],
-        ));
+    let _ = app.gallery.set_dir_path_thumbnail_path_map(
+        one_folder_with_keys(dir, &["f01", "f02", "f03", "f04", "f05"]),
+        100,
+        1.0,
+    );
     let current_after = app.gallery.current_item_path();
     assert_eq!(
         current_after, current_before,

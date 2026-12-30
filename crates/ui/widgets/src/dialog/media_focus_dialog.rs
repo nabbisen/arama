@@ -11,6 +11,7 @@ mod draws_without_panicking_on_tiny_skia;
 #[cfg(test)]
 mod history_focus;
 pub mod message;
+mod remeasure;
 mod similar_media;
 mod types;
 mod update;
@@ -129,6 +130,11 @@ impl MediaFocusDialog {
     /// T105 rework (review 206 R3): the history → button, the mirror
     /// of [`Self::HISTORY_PREVIOUS_ID`] at the other end of the range.
     pub const HISTORY_NEXT_ID: &'static str = "media-focus-dialog-history-next-button";
+    /// T110 (review 209 round 3, R12/R13): the strip's own scrollable -
+    /// previously unidentified, so nothing could ever ask it for its
+    /// real on-screen bounds (`remeasure::task`'s own doc comment
+    /// explains why that question has to be askable at all).
+    pub const STRIP_SCROLLABLE_ID: &'static str = "media-focus-dialog-strip-scrollable";
 
     pub fn new<T: Into<PathBuf>>(
         path: T,
@@ -254,6 +260,16 @@ impl MediaFocusDialog {
             Message::SimilarMediaReady,
         );
         Task::batch([similar_media_task, self.request_main_image_preview()])
+    }
+
+    /// T110 (review 209 round 3, R13): call after anything app-level
+    /// that may have changed what the strip should show without this
+    /// dialog's own `update` ever running for it - a window resize or
+    /// a rescale (`app/src/core/update.rs`'s own handlers for both).
+    /// `Message::StripRemeasured`'s handler is what actually asks the
+    /// strip's own `PreviewStore` again, once this `Task` resolves.
+    pub fn refresh_strip_visible(&self) -> Task<Message> {
+        remeasure::task()
     }
 
     /// T087 (handoff §6.4): the current strip item's path, for Enter to

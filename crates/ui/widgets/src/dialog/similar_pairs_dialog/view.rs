@@ -191,6 +191,7 @@ impl SimilarPairsDialog {
             // call - `view()` itself never decides what to decode.
             mouse_area(
                 scrollable(pairs_columns)
+                    .id(Self::SCROLLABLE_ID)
                     .height(Fill)
                     .on_scroll(Message::Scrolled),
             )

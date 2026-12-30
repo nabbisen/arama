@@ -48,4 +48,25 @@ pub enum Message {
     /// finished decoding (or turned out unavailable, cancelled, or
     /// unchanged).
     StripPreviewResult(PreviewResult),
+    /// T110 (review 209 round 3, R12/R13): a real measurement of the
+    /// strip's own scrollable - what fixes R12 (a strip short enough to
+    /// fit on screen never fires a real `StripScrolled` at all, the
+    /// same root cause the gallery's own `Measured`'s doc comment
+    /// explains) and what every R13 trigger (a fresh fetch, a window
+    /// resize, a rescale) asks for instead of trusting a
+    /// `strip_last_viewport` that trigger may itself have made stale.
+    StripRemeasured(StripMeasured),
+}
+
+/// T110 (review 209 round 3, R12): a real measurement of the strip's
+/// own scrollable (`MediaFocusDialog::STRIP_SCROLLABLE_ID`), along its
+/// horizontal scroll axis - the strip's counterpart to the gallery's
+/// `gallery::message::Measured`, without a grid-width sensor (the strip
+/// is a single row, not a wrapping grid, so it has no equivalent to
+/// measure).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StripMeasured {
+    pub scroll_offset: f32,
+    pub viewport_extent: f32,
+    pub found: bool,
 }

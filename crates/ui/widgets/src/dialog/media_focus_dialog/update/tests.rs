@@ -9,7 +9,7 @@
 use arama_env::cache_lookup_strategy::CacheLookupStrategy;
 
 use super::super::MediaFocusDialog;
-use super::super::message::{Message, Move};
+use super::super::message::{Message, Move, StripMeasured};
 use super::super::types::SimilarMediaItem;
 use crate::dialog::similarity_read_outcome::SimilarityReadOutcome;
 
@@ -169,6 +169,88 @@ fn select_current_item_sets_the_index_directly() {
         dialog.current_strip_item_path(),
         Some(std::path::PathBuf::from("c.png"))
     );
+}
+
+/// T110 (review 209 round 3, R12): the regression this round exists to
+/// fix - a strip short enough to fit inside its own scrollable never
+/// gets a real `StripScrolled` at all (`iced_widget::scrollable`'s own
+/// `notify_viewport` returns early whenever content does not exceed
+/// the viewport). Before this round, nothing but the strip's current
+/// item was requested until a scroll happened that could not actually
+/// happen. `Message::StripRemeasured` is what now fills `strip_last_
+/// viewport` instead, from a real measurement - deliberately far
+/// larger than six cells' own drawn width here, the "fits on screen"
+/// case R12 names. No `Message::StripScrolled` is ever sent in this
+/// test.
+#[test]
+fn a_strip_that_fits_on_screen_is_requested_in_full_with_no_scroll_ever_sent() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![
+        item("a.png", 0.9),
+        item("b.png", 0.8),
+        item("c.png", 0.7),
+        item("d.png", 0.6),
+        item("e.png", 0.5),
+        item("f.png", 0.4),
+    ]));
+
+    let _ = dialog.update(Message::StripRemeasured(StripMeasured {
+        scroll_offset: 0.0,
+        viewport_extent: 10_000.0,
+        found: true,
+    }));
+
+    for file in ["a.png", "b.png", "c.png", "d.png", "e.png", "f.png"] {
+        assert!(
+            dialog
+                .strip_preview_store
+                .is_requested(std::path::Path::new(file)),
+            "{file} fits on screen and must be requested even though `StripScrolled` never ran"
+        );
+    }
+}
+
+/// T110 (review 209 round 3, R12): the second required case - a real
+/// measurement naming a viewport narrower than one cell's own extent
+/// (`CELL_EXTENT` = 404px: 384 + 20 padding) must request only the
+/// first cell and its margin, not every item - proving this is not
+/// "request everything" in disguise.
+#[test]
+fn a_strip_longer_than_screen_requests_only_the_first_cell_with_no_scroll_yet() {
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![
+        item("a.png", 0.9),
+        item("b.png", 0.8),
+        item("c.png", 0.7),
+        item("d.png", 0.6),
+        item("e.png", 0.5),
+        item("f.png", 0.4),
+    ]));
+
+    let _ = dialog.update(Message::StripRemeasured(StripMeasured {
+        scroll_offset: 0.0,
+        // Well under one cell's own 404px extent, and under half
+        // of it too, so even the margin (one viewport either side)
+        // cannot reach the second cell.
+        viewport_extent: 200.0,
+        found: true,
+    }));
+
+    assert!(
+        dialog
+            .strip_preview_store
+            .is_requested(std::path::Path::new("a.png")),
+        "the first cell is on screen and must be requested"
+    );
+    for file in ["b.png", "c.png", "d.png", "e.png", "f.png"] {
+        assert!(
+            !dialog
+                .strip_preview_store
+                .is_requested(std::path::Path::new(file)),
+            "{file} is well past the first cell and its margin - requesting it would mean \
+             this asked for everything, not the first screen"
+        );
+    }
 }
 
 #[test]

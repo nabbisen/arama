@@ -105,7 +105,11 @@ fn clearing_the_filter_focuses_the_filter_field() {
     // A non-empty filter so the ✕ is enabled (`filter_active`) -
     // `view.rs`'s own condition for the control to be a Tab stop at
     // all.
-    let _ = gallery.update(Message::FilterChanged("abc".to_owned()));
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "abc".to_owned(),
+        thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
+    });
 
     let mut renderer = headless_renderer();
     let element = gallery.view(THUMBNAIL_SIZE, 1.0);
@@ -175,12 +179,14 @@ fn clearing_the_filter_focuses_the_filter_field() {
     );
     eprintln!("=== Enter on the focused ✕ -> {messages:?} ===");
     assert!(
-        messages.iter().any(|m| matches!(m, Message::FilterClear)),
+        messages
+            .iter()
+            .any(|m| matches!(m, Message::FilterClear { .. })),
         "pressing the focused ✕ must publish FilterClear - got {messages:?}"
     );
     let message = messages
         .into_iter()
-        .find(|m| matches!(m, Message::FilterClear))
+        .find(|m| matches!(m, Message::FilterClear { .. }))
         .expect("asserted present above");
 
     // `raw`/`element` above borrow `gallery` immutably for their own

@@ -8,6 +8,7 @@ mod draws_without_panicking_on_tiny_skia;
 mod filter_clear_focuses_filter_field;
 pub mod geometry;
 pub mod message;
+mod remeasure;
 mod update;
 mod view;
 
@@ -97,23 +98,22 @@ impl Gallery {
         Self::default()
     }
 
+    /// T110 (handoff §6.4, R9; review 209 round 3, R12/R13): a map
+    /// rebuild (indexing finished, a folder change) drops previews whose
+    /// path left the map, marks every kept one for a freshness check -
+    /// no file access here (review 209, R2) - and asks again, right
+    /// now, for what should actually be on screen (`remeasure::task`),
+    /// rather than waiting for the next scroll or move to happen to ask.
+    /// Round 3's own real-window captures found the previous "wait for
+    /// the next trigger" version left a gallery that fit on screen
+    /// entirely blank right after indexing - see `remeasure`'s own doc
+    /// comment for why a real `on_scroll` alone was never enough.
     pub fn set_dir_path_thumbnail_path_map(
         &mut self,
         value: BTreeMap<PathBuf, BTreeMap<String, String>>,
-    ) {
-        // T110 (handoff §6.4, R9): a map rebuild (indexing, Prune, a
-        // folder change) drops previews whose path left the map and
-        // marks every kept one for a freshness check - no file access
-        // here (review 209, R2), and no decode either: the *next*
-        // `Message::Scrolled` or programmatic move is what actually
-        // re-requests what is on screen, by which point this store
-        // already knows which of those requests can skip decoding
-        // (unchanged) versus must (changed) - see `store.rs`'s own doc
-        // comment on `invalidate_stale`. Until then, a cell's old image
-        // stays exactly as shown (no flicker) - a known trade of this
-        // round: a cell whose underlying file changed is not refreshed
-        // the instant a rebuild happens if the user does not scroll or
-        // move afterward (flagged in the review-request package).
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    ) -> iced::Task<message::Message> {
         let still_present = value
             .values()
             .flat_map(|files| files.values())
@@ -122,6 +122,7 @@ impl Gallery {
 
         self.dir_path_thumbnail_path_map = value;
         self.reconcile_current();
+        remeasure::task(thumbnail_size, window_scale_factor)
     }
 
     /// T089: renamed from `embedding_cached` (review 134; RFC 047 §3.4

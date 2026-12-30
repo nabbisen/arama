@@ -88,7 +88,7 @@ fn two_folder_gallery() -> Gallery {
     outer.insert(dir_b, inner_b);
 
     let mut gallery = Gallery::new();
-    gallery.set_dir_path_thumbnail_path_map(outer);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
     gallery
 }
 

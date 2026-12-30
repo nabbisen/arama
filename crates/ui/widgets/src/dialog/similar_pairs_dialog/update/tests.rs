@@ -10,7 +10,7 @@
 use swdir::DirNode;
 
 use super::super::SimilarPairsDialog;
-use super::super::message::{Message, Move};
+use super::super::message::{Measured, Message, Move};
 use super::super::types::{SimilarPair, SimilarPairItem};
 use crate::dialog::similar_pairs_dialog::types::EmbeddingsReadyResult;
 use crate::dialog::similarity_read_outcome::SimilarityReadOutcome;
@@ -166,6 +166,105 @@ fn select_current_pair_sets_the_index_directly() {
     );
     let _ = dialog.update(Message::SelectCurrentPair(2));
     assert_eq!(dialog.current_pair_left_path(), Some("c.png".to_string()));
+}
+
+/// T110 (review 209 round 3, R12): the regression this round exists to
+/// fix - a list short enough to fit inside its own scrollable never
+/// gets a real `Scrolled` at all (`iced_widget::scrollable`'s own
+/// `notify_viewport` returns early whenever content does not exceed
+/// the viewport). Before this round, nothing but the current pair was
+/// requested until a scroll happened that could not actually happen.
+/// `Message::Remeasured` is what now fills `last_viewport` instead,
+/// from a real measurement - deliberately far larger than six rows'
+/// own drawn height here, the "fits on screen" case R12 names. No
+/// `Message::Scrolled` is ever sent in this test.
+#[test]
+fn a_list_that_fits_on_screen_is_requested_in_full_with_no_scroll_ever_sent() {
+    let mut dialog = SimilarPairsDialog::new(
+        dir_node(),
+        Some(vec![
+            pair("a.png", "a2.png", 0.9),
+            pair("b.png", "b2.png", 0.8),
+            pair("c.png", "c2.png", 0.7),
+            pair("d.png", "d2.png", 0.6),
+            pair("e.png", "e2.png", 0.5),
+            pair("f.png", "f2.png", 0.4),
+        ]),
+        0.5,
+        None,
+        1.0,
+    );
+
+    let _ = dialog.update(Message::Remeasured(Measured {
+        scroll_offset: 0.0,
+        viewport_extent: 10_000.0,
+        found: true,
+    }));
+
+    for file in [
+        "a.png", "a2.png", "b.png", "b2.png", "c.png", "c2.png", "d.png", "d2.png", "e.png",
+        "e2.png", "f.png", "f2.png",
+    ] {
+        assert!(
+            dialog
+                .preview_store
+                .is_requested(std::path::Path::new(file)),
+            "{file} fits on screen and must be requested even though `Scrolled` never ran"
+        );
+    }
+}
+
+/// T110 (review 209 round 3, R12): the second required case - a real
+/// measurement naming a viewport narrower than one row's own extent
+/// (`PAIR_ROW_VERTICAL_EXTENT` = 414px: 384 + 20 + 10) must request
+/// only the first row and its margin, not every pair - proving this is
+/// not "request everything" in disguise.
+#[test]
+fn a_list_longer_than_screen_requests_only_the_first_row_with_no_scroll_yet() {
+    let mut dialog = SimilarPairsDialog::new(
+        dir_node(),
+        Some(vec![
+            pair("a.png", "a2.png", 0.9),
+            pair("b.png", "b2.png", 0.8),
+            pair("c.png", "c2.png", 0.7),
+            pair("d.png", "d2.png", 0.6),
+            pair("e.png", "e2.png", 0.5),
+            pair("f.png", "f2.png", 0.4),
+        ]),
+        0.5,
+        None,
+        1.0,
+    );
+
+    let _ = dialog.update(Message::Remeasured(Measured {
+        scroll_offset: 0.0,
+        // Well under one row's own 414px extent, and under half of it
+        // too, so even the margin (one viewport either side) cannot
+        // reach the second row.
+        viewport_extent: 200.0,
+        found: true,
+    }));
+
+    for file in ["a.png", "a2.png"] {
+        assert!(
+            dialog
+                .preview_store
+                .is_requested(std::path::Path::new(file)),
+            "{file} is in the first row and must be requested"
+        );
+    }
+    for file in [
+        "b.png", "b2.png", "c.png", "c2.png", "d.png", "d2.png", "e.png", "e2.png", "f.png",
+        "f2.png",
+    ] {
+        assert!(
+            !dialog
+                .preview_store
+                .is_requested(std::path::Path::new(file)),
+            "{file} is well past the first row and its margin - requesting it would mean \
+             this asked for everything, not the first screen"
+        );
+    }
 }
 
 #[test]

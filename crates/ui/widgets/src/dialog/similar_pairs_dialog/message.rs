@@ -60,4 +60,25 @@ pub enum Message {
     /// finished decoding (or turned out unavailable, cancelled, or
     /// unchanged).
     PreviewResult(PreviewResult),
+    /// T110 (review 209 round 3, R12/R13): a real measurement of this
+    /// list's own scrollable - what fixes R12 (a list short enough to
+    /// fit on screen never fires a real `Scrolled` at all, the same
+    /// root cause the gallery's own `Measured`'s doc comment explains)
+    /// and what every R13 trigger (a fresh scan, a window resize, a
+    /// rescale) asks for instead of trusting a `last_viewport` that
+    /// trigger may itself have made stale.
+    Remeasured(Measured),
+}
+
+/// T110 (review 209 round 3, R12): a real measurement of this list's
+/// own scrollable (`SimilarPairsDialog::SCROLLABLE_ID`) - the pairs
+/// list's counterpart to the gallery's `gallery::message::Measured` and
+/// the strip's `media_focus_dialog::message::StripMeasured`, without a
+/// grid-width sensor (the list is a single column, not a wrapping
+/// grid, so it has no equivalent to measure).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Measured {
+    pub scroll_offset: f32,
+    pub viewport_extent: f32,
+    pub found: bool,
 }

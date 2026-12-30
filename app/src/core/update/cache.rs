@@ -259,6 +259,13 @@ impl App {
             self.push_error_toast(t("toast.cache_error.title"), detail);
         }
 
+        // T110 (review 209 round 3, R13): `set_dir_path_thumbnail_path_map`
+        // now asks again, right there, for what should actually be on
+        // screen - its own `Task` is folded into whichever of this
+        // function's two endings actually runs below, rather than being
+        // dropped on the floor (a dropped `Task` never runs at all).
+        let mut gallery_task = Task::none();
+
         if let Some(dir_node) = &self.dir_node {
             match cache_storage_path() {
                 Ok(cache_path) => {
@@ -269,13 +276,18 @@ impl App {
 
                     match (image_cache_reader, video_cache_reader) {
                         (Ok(image_cache_reader), Ok(video_cache_reader)) => {
-                            self.gallery.set_dir_path_thumbnail_path_map(
-                                dir_path_thumbnail_path_map(
-                                    dir_node,
-                                    &image_cache_reader,
-                                    &video_cache_reader,
-                                ),
-                            );
+                            gallery_task = self
+                                .gallery
+                                .set_dir_path_thumbnail_path_map(
+                                    dir_path_thumbnail_path_map(
+                                        dir_node,
+                                        &image_cache_reader,
+                                        &video_cache_reader,
+                                    ),
+                                    self.settings.thumbnail_size,
+                                    self.window_scale_factor,
+                                )
+                                .map(Message::GalleryMessage);
 
                             // RFC 047 S1.4/S3.4: this used to pass
                             // `self.gallery.embedding_cached()` straight
@@ -350,7 +362,7 @@ impl App {
             )
             .abortable();
             self.task_handle = Some(handle);
-            task
+            Task::batch([task, gallery_task])
         } else {
             self.task_handle = None;
             self.cache_activity.finish_indexing(run).expect(
@@ -358,7 +370,11 @@ impl App {
                  synchronous in between could have changed cache_activity",
             );
             self.sync_aside_processing();
-            Task::batch([self.run_finished_reload(), self.start_pending_indexing()])
+            Task::batch([
+                self.run_finished_reload(),
+                self.start_pending_indexing(),
+                gallery_task,
+            ])
         }
     }
 
@@ -583,6 +599,16 @@ impl App {
              Pruning before this handler",
         );
         let reload = self.cache_page.load_task().map(Message::CachePageMessage);
+        // T110 (review 209 round 3, R13): Prune removes cache entries,
+        // not files from the gallery's own map - a thumbnail path the
+        // gallery already knows about can still have just lost the
+        // cache file it pointed at, so every currently-shown preview
+        // needs a freshness check, and the gallery needs asking again
+        // for what should be on screen (`recheck_cache: true`).
+        let gallery_task = self
+            .gallery
+            .refresh_visible(true, self.settings.thumbnail_size, self.window_scale_factor)
+            .map(Message::GalleryMessage);
         // T105 rework (review 206 round 2, R7): round 2's own first
         // attempt at this re-issued `focus(PRUNE_TARGET_INPUT_ID)` from
         // this handler - that was the wrong fix (review 206, round 2
@@ -615,7 +641,12 @@ impl App {
         // release notes will say which release, to be named here once
         // known).
         let unfocus_prune = unfocus_stale(cache_page::CachePage::PRUNE_BUTTON_ID);
-        Task::batch([reload, self.start_pending_indexing(), unfocus_prune])
+        Task::batch([
+            reload,
+            self.start_pending_indexing(),
+            unfocus_prune,
+            gallery_task,
+        ])
     }
 
     /// Task 039: the confirm dialog is already closed by the time this

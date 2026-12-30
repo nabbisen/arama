@@ -61,10 +61,17 @@ impl App {
         // produced, so returning `None` for everything but `Rescaled`
         // drops those events at the source - no `NoOp` is ever built for
         // them, and no `view()` rebuild follows.
+        // T110 (review 209 round 3, R13): `Resized` joins `Rescaled`
+        // here, for the same reason and under the same discipline the
+        // comment above already explains - `listen_with`'s own filter
+        // still drops every other window event (moves, focus changes,
+        // file-hover) at the source, so this still produces no message,
+        // and so no `view()` rebuild, for any of those.
         let rescale_sub = iced::event::listen_with(|event, _status, _window_id| match event {
             iced::Event::Window(iced::window::Event::Rescaled(factor)) => {
                 Some(Message::WindowScaleFactorChanged(factor))
             }
+            iced::Event::Window(iced::window::Event::Resized(_)) => Some(Message::WindowResized),
             _ => None,
         });
 

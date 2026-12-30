@@ -618,8 +618,10 @@ fn gallery_empty() {
 fn gallery_populated() {
     run_matrix("gallery_populated", |app, _combo| {
         app.setup.finished = true;
-        app.gallery.set_dir_path_thumbnail_path_map(
+        let _ = app.gallery.set_dir_path_thumbnail_path_map(
             super::tab_stop_inventory::thirty_files_across_two_folders(),
+            100,
+            1.0,
         );
     });
 }
