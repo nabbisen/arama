@@ -7,6 +7,8 @@ use iced::Task;
 use crate::media_preview::{self, Fit, PreviewStore};
 
 #[cfg(test)]
+mod draws_without_panicking_on_tiny_skia;
+#[cfg(test)]
 mod history_focus;
 pub mod message;
 mod similar_media;

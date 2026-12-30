@@ -95,3 +95,96 @@ pub(crate) fn run_focus_task_no_redraw<Message: 'static>(
     }
     outputs
 }
+
+/// T110 (handoff §7): collects every `Target::Text` in `element`'s own
+/// rendered tree - the `arama-ui-main` copy of `arama-ui-widgets`'s own
+/// `test_support::collect_text` (not reachable across the crate
+/// boundary; that function's own doc comment gives the full history).
+struct CollectAllText {
+    collected: std::sync::Arc<std::sync::Mutex<Vec<iced_test::selector::Target>>>,
+}
+
+impl iced_test::Selector for CollectAllText {
+    type Output = ();
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        if matches!(candidate, iced_test::selector::Candidate::Text { .. }) {
+            self.collected
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(iced_test::selector::Target::from(candidate));
+        }
+        None
+    }
+
+    fn description(&self) -> String {
+        "collect every Target::Text in the tree".to_owned()
+    }
+}
+
+pub(crate) fn collect_text<'a, M: Clone + 'a>(
+    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
+) -> Vec<String> {
+    let collected = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let selector = CollectAllText {
+        collected: collected.clone(),
+    };
+    let mut simulator = iced_test::Simulator::new(element.into());
+    let _ = simulator.find(selector);
+    std::sync::Arc::try_unwrap(collected)
+        .expect("no other reference survives Simulator::find")
+        .into_inner()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .into_iter()
+        .filter_map(|target| match target {
+            iced_test::selector::Target::Text { content, .. } => Some(content),
+            _ => None,
+        })
+        .collect()
+}
+
+/// T110 (handoff §7, §15): a real `.snapshot()` - `update(RedrawRequested)`
+/// then an actual `draw()` pass through the headless renderer, not
+/// just `layout()` - the `arama-ui-main` copy of `arama-ui-widgets`'s
+/// own `test_support::draws_without_panicking` (that function's own
+/// doc comment gives the full reasoning for why a real draw, not a
+/// layout, is what this needs to call).
+pub(crate) fn draws_without_panicking<'a, M: Clone + 'a>(
+    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
+) {
+    let mut simulator = iced_test::Simulator::new(element.into());
+    let _ = simulator
+        .snapshot(&arama_theme::iced_theme())
+        .expect("draw a snapshot through the headless renderer without panicking");
+}
+
+/// T110 (handoff §7): runs `task` to completion on a fresh
+/// current-thread Tokio runtime and returns every `Action::Output`
+/// message it produces, in order - for a test that only needs a
+/// `Task`'s own result (`media_preview::store`'s decode tasks), with
+/// no widget tree and no `Operation` to drive at all. The `arama-ui-
+/// main` copy of `arama-ui-widgets`'s own `run_task_for_test` (review
+/// 209, R4's own reasoning: `spawn_blocking` needs a real Tokio
+/// runtime's blocking pool wherever a `Task` that might contain one is
+/// driven to completion, and `run_focus_task`/`run_focus_task_no_
+/// redraw` above use `iced_runtime::futures::futures::executor::
+/// block_on` instead, which is not one).
+pub(crate) fn run_task_for_test<Message: Send + 'static>(
+    task: iced::Task<Message>,
+) -> Vec<Message> {
+    let mut outputs = Vec::new();
+    if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("build a current-thread Tokio runtime for a headless Task run");
+        runtime.block_on(async {
+            while let Some(action) = stream.next().await {
+                if let Action::Output(message) = action {
+                    outputs.push(message);
+                }
+            }
+        });
+    }
+    outputs
+}

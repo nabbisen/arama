@@ -147,3 +147,78 @@ pub(crate) fn run_task_for_test<Message: Send + 'static>(
     }
     outputs
 }
+
+/// T110 (handoff §7): collects every `Target::Text` in `element`'s own
+/// rendered tree - shared by `media_focus_dialog`'s and
+/// `similar_pairs_dialog`'s own tiny-skia panic tests, which both need
+/// to confirm the right sentence is actually on screen, not only that
+/// drawing it did not panic. Copied from `similar_pairs_dialog/view/
+/// tests.rs`'s own pre-existing `collect_text`/`CollectAllText` (review
+/// 161's `pair_list_score_text_matches_the_strip_score_text_for_the_
+/// same_value`), moved here once a second caller needed the same
+/// thing, rather than a second hand copy - `app/src/core/tests/
+/// layout_probe.rs`'s own `find_all_text` stays a third, separate copy
+/// (a different crate, which cannot see this one either way).
+struct CollectAllText {
+    collected: std::sync::Arc<Mutex<Vec<iced_test::selector::Target>>>,
+}
+
+impl iced_test::Selector for CollectAllText {
+    type Output = ();
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        if matches!(candidate, iced_test::selector::Candidate::Text { .. }) {
+            self.collected
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(iced_test::selector::Target::from(candidate));
+        }
+        None
+    }
+
+    fn description(&self) -> String {
+        "collect every Target::Text in the tree".to_owned()
+    }
+}
+
+pub(crate) fn collect_text<'a, M: Clone + 'a>(
+    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
+) -> Vec<String> {
+    let collected = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let selector = CollectAllText {
+        collected: collected.clone(),
+    };
+    let mut simulator = iced_test::Simulator::new(element.into());
+    let _ = simulator.find(selector);
+    std::sync::Arc::try_unwrap(collected)
+        .expect("no other reference survives Simulator::find")
+        .into_inner()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .into_iter()
+        .filter_map(|target| match target {
+            iced_test::selector::Target::Text { content, .. } => Some(content),
+            _ => None,
+        })
+        .collect()
+}
+
+/// T110 (handoff §7, §15): a real `.snapshot()` - `update(RedrawRequested)`
+/// then an actual `draw()` pass through the headless renderer
+/// (`ICED_TEST_BACKEND`, tiny-skia in this workspace's own
+/// `.cargo/config.toml`) - not just a `layout()` call. iced #3554 item
+/// 2's panic (`iced_tiny_skia-0.14.0/src/raster.rs`'s "Image should be
+/// allocated") is a *draw*-time panic on a `Handle::from_path` whose
+/// first decode already failed and was cached as absent; the point of
+/// every test that calls this is that it no longer can, because
+/// `media_preview::view::{compact, full}` never build a
+/// `Handle::from_path` at all. If this ever panics again, the test
+/// itself fails with that panic - there is nothing else this needs to
+/// assert.
+pub(crate) fn draws_without_panicking<'a, M: Clone + 'a>(
+    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
+) {
+    let mut simulator = iced_test::Simulator::new(element.into());
+    let _ = simulator
+        .snapshot(&arama_theme::iced_theme())
+        .expect("draw a snapshot through the headless renderer without panicking");
+}

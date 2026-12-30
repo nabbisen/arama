@@ -3,6 +3,8 @@ use std::{collections::BTreeMap, path::PathBuf};
 use arama_ui_widgets::media_preview::PreviewStore;
 
 #[cfg(test)]
+mod draws_without_panicking_on_tiny_skia;
+#[cfg(test)]
 mod filter_clear_focuses_filter_field;
 pub mod geometry;
 pub mod message;

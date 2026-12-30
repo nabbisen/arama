@@ -47,7 +47,7 @@ fn scanning_text_names_both_counts_once_a_total_is_known() {
 // ("must have a Tab stop"), not in `assert_inside_window` - both are
 // the same root cause this task fixes (no Close in that state).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use iced::Size;
 use iced_test::core::layout::Limits;
@@ -419,53 +419,10 @@ fn a_higher_score_s_badge_is_never_narrower_than_a_lower_score_s() {
 // cannot drift apart.
 // ---------------------------------------------------------------------
 
-#[derive(Clone)]
-struct CollectAllText {
-    collected: Arc<Mutex<Vec<iced_test::selector::Target>>>,
-}
-
-impl iced_test::Selector for CollectAllText {
-    type Output = ();
-
-    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
-        if matches!(candidate, iced_test::selector::Candidate::Text { .. }) {
-            self.collected
-                .lock()
-                .unwrap()
-                .push(iced_test::selector::Target::from(candidate));
-        }
-        None
-    }
-
-    fn description(&self) -> String {
-        "collect every Target::Text in the tree".to_owned()
-    }
-}
-
-/// Every text label rendered inside `element` - the same shared-
-/// accumulator technique `app/src/core/tests/layout_probe.rs`'s own
-/// `find_all_text` uses (a second, crate-local copy: that one is
-/// private to `app`'s own test binary).
-fn collect_text<'a, M: Clone + 'a>(
-    element: impl Into<iced::Element<'a, M, iced::Theme, iced::Renderer>>,
-) -> Vec<String> {
-    let collected = Arc::new(Mutex::new(Vec::new()));
-    let selector = CollectAllText {
-        collected: collected.clone(),
-    };
-    let mut simulator = iced_test::Simulator::new(element.into());
-    let _ = simulator.find(selector);
-    Arc::try_unwrap(collected)
-        .expect("no other reference survives Simulator::find")
-        .into_inner()
-        .unwrap()
-        .into_iter()
-        .filter_map(|target| match target {
-            iced_test::selector::Target::Text { content, .. } => Some(content),
-            _ => None,
-        })
-        .collect()
-}
+// T110 (handoff §7): moved to `crate::test_support::collect_text` once
+// `media_focus_dialog`'s own tiny-skia panic tests needed the same
+// thing - see that function's own doc comment.
+use crate::test_support::collect_text;
 
 /// Handoff §6.3/§9: the pair list must show the similarity the same way
 /// the media-focus strip's own `similarity_badge` does ("99.8 %", one

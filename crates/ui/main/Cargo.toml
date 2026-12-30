@@ -49,3 +49,13 @@ iced_test                    = "0.14"
 # version via `iced`'s own dependency - an explicit, reviewer-granted
 # exception to the handoff's "no new dependency" rule (§5).
 iced_runtime                 = "0.14"
+# T110 (handoff §7, R9): the gallery's own tiny-skia panic test runs a
+# real decode `Task` to completion - `media_preview::store`'s worker
+# calls `tokio::task::spawn_blocking` unconditionally (review 209, R4),
+# which needs an actual Tokio runtime's blocking pool, the same reason
+# `arama-ui-widgets/Cargo.toml`'s own `tokio` line gives. Dev-only here
+# (unlike that crate): `arama-ui-main` never spawns a decode itself in
+# production, only through `arama-ui-widgets`'s own `PreviewStore`.
+# Already in `Cargo.lock` at this exact version via `arama-ui-widgets`'s
+# existing dependency - no new package.
+tokio                         = { workspace = true, features = ["rt"] }

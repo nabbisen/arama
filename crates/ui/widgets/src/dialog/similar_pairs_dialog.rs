@@ -24,6 +24,8 @@ use swdir::DirNode;
 
 use crate::media_preview::{self, Fit, PreviewStore};
 
+#[cfg(test)]
+mod draws_without_panicking_on_tiny_skia;
 pub mod message;
 mod types;
 mod update;

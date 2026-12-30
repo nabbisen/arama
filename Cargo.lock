@@ -267,6 +267,7 @@ dependencies = [
  "lucide-icons",
  "reqwest",
  "snora",
+ "tokio",
  "tokio-stream",
 ]
 
