@@ -1576,6 +1576,8 @@ mod folder_tree_toggle_keeps_focus;
 mod gallery_current_item_scroll;
 #[path = "tests/gallery_focus_stays_through_row_churn.rs"]
 mod gallery_focus_stays_through_row_churn;
+#[path = "tests/gallery_visibility_clears_on_page_leave.rs"]
+mod gallery_visibility_clears_on_page_leave;
 #[path = "tests/layout_matrix.rs"]
 mod layout_matrix;
 #[path = "tests/layout_probe.rs"]

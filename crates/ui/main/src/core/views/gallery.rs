@@ -6,11 +6,15 @@ use std::{
 use arama_ui_widgets::media_preview::{PreviewStore, Visibility};
 
 #[cfg(test)]
+mod a_filter_change_reuses_a_tree_position_for_a_different_file;
+#[cfg(test)]
 mod draws_without_panicking_on_tiny_skia;
 #[cfg(test)]
 mod filter_clear_focuses_filter_field;
 pub mod geometry;
 pub mod message;
+#[cfg(test)]
+mod sensors_fire_without_a_message_from_the_test;
 mod update;
 mod view;
 
@@ -141,6 +145,15 @@ impl Gallery {
     /// user left, which the time away may have made entirely wrong.
     pub fn clear_visibility(&mut self) {
         self.visibility.clear();
+    }
+
+    /// T110 (review 209 round 5 dispatch item 2): whether `clear_
+    /// visibility`'s own two sets (`in_view`/`near`) are both empty -
+    /// `app`'s own test for the `handle_nav_to` hook above needs to
+    /// read this across the crate boundary, and `visibility` itself is
+    /// private to this module.
+    pub fn visibility_is_empty(&self) -> bool {
+        self.visibility.in_view().is_empty() && self.visibility.near().is_empty()
     }
 
     /// T089: renamed from `embedding_cached` (review 134; RFC 047 §3.4
