@@ -256,14 +256,31 @@ pub enum Preview { Loading, Shown(Handle), Unavailable(Unavailable) }
     dropped when it moves on.
 
   These are constants with a doc comment saying why, measured in §15.
-- **Visible range.** Each scrollable list (the gallery grid, the strip,
-  the pairs list) knows which cells are in view: from its scrollable's
-  `on_scroll` viewport, its known cell size and columns, and its size
-  before the first scroll. It asks the store for previews for those
-  cells plus one screen either side, in display order, nearest first.
-  A programmatic scroll that arama itself makes (to keep the current
-  item in view, RFC 054 §3.5) counts too: after it, the current item's
-  cell gets its preview.
+- **Visible range — corrected 2026-12-30 (review 209, round 4).**
+  - **Each cell reports for itself** when it comes into view and when it
+    leaves, with iced 0.14's `widget::sensor`
+    (`iced_widget-0.14.0/src/sensor.rs`). Use `on_show`, `on_hide` and
+    `on_resize`, keyed by the cell's path. An outer sensor with
+    `anticipate` of about one screen marks the cell as wanted soon; an
+    inner one with no anticipation marks it as in view.
+  - The site keeps the two sets and passes them to the store in display
+    order. In-view cells are protected from eviction; the margin yields
+    first.
+  - `on_show` and `on_resize` carry the cell's real size, so `side_px` is
+    computed from the size the cell is actually drawn at.
+  - **Why this replaced the first design.** This section first said to
+    compute the range from the scrollable's `on_scroll` viewport, cell
+    size and columns. That was the architect's error. iced sends no
+    `on_scroll` while the content fits; the folder headings break a
+    uniform grid; and every other change to what is visible (filter,
+    thumbnail size, page switch, the side panel, a resize) had to be
+    listed by hand. A missed case left cells blank. A sensor fires for
+    any cell in view, whatever moved it there, so a missed case can only
+    cost memory, never a blank cell.
+  - **A sensor sends no `on_hide` when its widget leaves the tree** (the
+    page changes, or a filter removes the cell). The site prunes both
+    sets at the points where that happens: a map rebuild, a filter
+    change, and leaving the page or closing the dialog.
 - **Freshness.** Each entry records the file's length and modification
   time when it was decoded. When the gallery's thumbnail map is rebuilt
   (indexing, Prune, a folder change), an entry whose path left the map
@@ -359,9 +376,12 @@ All in `tests.rs` or `tests/` files; no inline `#[test]` modules.
   after B's leaves B shown. Same for a gallery map rebuild.
 - **Budget:** filling a store past its budget evicts the least recently
   shown entries first, and the total stays within the budget.
-- **Visible range:** for the gallery grid, the strip and the pairs list,
-  the indices asked for at a given viewport, including after a
-  programmatic scroll to the current item.
+- **Visible range** (corrected 2026-12-30, §6.4): for the gallery, the
+  strip and the pairs list:
+  - a list that fits on screen is wanted whole, with no scroll;
+  - a cell moved into view by the filter, the thumbnail size, the side
+    panel, a page switch or a programmatic scroll is wanted;
+  - the sets are pruned when cells leave the tree without `on_hide`.
 - **On the software renderer, nothing panics.** A headless test that
   draws through `iced_test`, which uses tiny-skia:
   - the media viewer opened on a missing file, its load task run: no
