@@ -11,6 +11,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use arama_ui_widgets::media_preview::Viewport;
+
 use crate::components::gallery::image_cell;
 
 use super::super::Gallery;
@@ -50,6 +52,7 @@ fn mv(gallery: &mut Gallery, mv: Move) {
         mv,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
     });
 }
 
@@ -178,6 +181,7 @@ fn mv4(gallery: &mut Gallery, mv: Move) {
         mv,
         available_width: AVAILABLE_WIDTH_FOR_FOUR_COLUMNS,
         thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
     });
 }
 
@@ -393,5 +397,82 @@ fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() 
         Some("f0".to_string()),
         "clearing the filter must reconcile `current` back to the first entry, since \
          none was current while every entry was filtered out"
+    );
+}
+
+/// T110 (handoff §6.4, R9): `six_file_gallery`'s 2-column, 3-row grid
+/// (row0 = [f0,f1], row1 = [f2,f3], row2 = [f4,f5], each row 110px -
+/// `THUMBNAIL_SIZE` + `SPACING`). A scroll that puts exactly row1 on
+/// screen (offset 110, a 110px-tall viewport) must request row1's own
+/// two cells as *visible*, and the rest as *margin* - nearest-first on
+/// each side, per `request_wanted_previews`'s own doc comment.
+#[test]
+fn scrolled_requests_the_visible_row_as_visible_and_the_rest_as_nearest_first_margin() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f2"); // inside the visible row - no extra union expected.
+    gallery.last_viewport = Some(Viewport { scroll_offset: 110.0, viewport_extent: 110.0 });
+
+    let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
+
+    for visible in ["f2-thumb", "f3-thumb"] {
+        assert!(
+            gallery.preview_store.is_requested(std::path::Path::new(visible)),
+            "{visible} is on screen and must be requested"
+        );
+    }
+    for margin in ["f0-thumb", "f1-thumb", "f4-thumb", "f5-thumb"] {
+        assert!(
+            gallery.preview_store.is_requested(std::path::Path::new(margin)),
+            "{margin} is in the one-screen-either-side margin and must be requested too"
+        );
+    }
+}
+
+/// T110 (handoff §6.4, R9): "a programmatic scroll... counts too: the
+/// current item's cell gets its preview" - Home jumps `current` to f0,
+/// which the *last* `on_scroll` viewport (still at row1, left over from
+/// before the move) does not cover at all. `move_current` must still
+/// request it.
+#[test]
+fn moving_to_an_item_outside_the_last_scroll_viewport_still_requests_its_preview() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f4");
+    gallery.last_viewport = Some(Viewport { scroll_offset: 110.0, viewport_extent: 110.0 });
+    // Sanity: f0 is genuinely not in row1's own wanted range yet.
+    assert!(!gallery.preview_store.is_requested(std::path::Path::new("f0-thumb")));
+
+    mv(&mut gallery, Move::Home);
+
+    assert_eq!(current_key(&gallery), Some("f0".to_string()));
+    assert!(
+        gallery.preview_store.is_requested(std::path::Path::new("f0-thumb")),
+        "the new current item's preview must be requested even though it falls outside \
+         the last known scroll viewport"
+    );
+}
+
+/// T110 (handoff §6.4, R9): a map rebuild (`set_dir_path_thumbnail_path_map`)
+/// drops a preview whose path left the map, without touching the file
+/// system (review 209, R2) - proven here by a store that already holds
+/// an entry for a path the new map no longer has.
+#[test]
+fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
+    let mut gallery = six_file_gallery();
+    set_current(&mut gallery, "f0");
+    gallery.last_viewport = Some(Viewport { scroll_offset: 0.0, viewport_extent: 330.0 });
+    let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
+    assert!(gallery.preview_store.is_requested(std::path::Path::new("f5-thumb")));
+
+    // Rebuild with only f0 left.
+    let dir = PathBuf::from("/fixture/dir");
+    let mut inner = BTreeMap::new();
+    inner.insert("f0".to_string(), "f0-thumb".to_string());
+    let mut outer = BTreeMap::new();
+    outer.insert(dir, inner);
+    gallery.set_dir_path_thumbnail_path_map(outer);
+
+    assert!(
+        !gallery.preview_store.is_requested(std::path::Path::new("f5-thumb")),
+        "f5's preview must be dropped once f5 itself left the map"
     );
 }

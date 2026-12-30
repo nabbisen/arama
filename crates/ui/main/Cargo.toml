@@ -17,6 +17,11 @@ arama-cache                 = { workspace = true }
 arama-i18n                  = { workspace = true }
 arama-theme                 = { workspace = true }
 arama-env                   = { workspace = true }
+# T110 (handoff §4, R9): the gallery cell goes through `media_preview`
+# (arama's own off-UI-thread decoding) instead of building its own
+# `Handle::from_path`. No cycle: `arama-ui-widgets` does not depend on
+# `arama-ui-main` (see `cargo tree` before/after in the review package).
+arama-ui-widgets             = { workspace = true }
 
 iced                        = { workspace = true }
 snora                       = { workspace = true }

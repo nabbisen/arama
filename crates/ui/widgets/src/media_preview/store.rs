@@ -76,11 +76,13 @@ use super::decode::{self, Decoded, Fit, Unavailable};
 
 /// One preview's current state - what `media_preview::view` draws.
 ///
-/// Not `Debug`: `iced::widget::image::Handle` (inside `Shown`) is not
-/// `Debug` either (`iced_core` 0.14's own `image.rs`) - `Preview` never
-/// travels inside a `Message` (only `PreviewResult`, which holds a
-/// `Decoded` rather than a `Handle`, does), so nothing needs it to be.
-#[derive(Clone)]
+/// `Debug` (review 209, R9, correcting this comment's earlier claim):
+/// `iced::widget::image::Handle` (inside `Shown`) already has its own
+/// hand-written `Debug` (`iced_core` 0.14's own `image.rs`) that prints
+/// only the handle's id and size, never pixels - safe to derive
+/// through. Needed once a site's own cell type (`ImageCell`, R9) holds
+/// a `Preview` directly and itself derives `Debug`.
+#[derive(Clone, Debug)]
 pub enum Preview {
     /// Requested, not yet decoded. Drawn as an empty frame in the
     /// compact form (no text, so a fast load does not flash) and as
@@ -410,6 +412,17 @@ impl PreviewStore {
             .get(path)
             .map(|entry| entry.preview.clone())
             .unwrap_or(Preview::Loading)
+    }
+
+    /// Whether `path` has ever been asked for by this store at all -
+    /// an entry exists for it (`Loading`, `Shown` or `Unavailable`),
+    /// unlike [`Self::preview`], which returns `Loading` both for
+    /// "never asked" and "asked, still decoding" and so cannot tell
+    /// those apart. Review 209, R9: lets a call site's own tests check
+    /// *which* paths a `sync_wanted` actually requested without
+    /// needing to run the `Task` it returned to completion.
+    pub fn is_requested(&self, path: &Path) -> bool {
+        self.entries.contains_key(path)
     }
 
     pub fn total_bytes(&self) -> u64 {

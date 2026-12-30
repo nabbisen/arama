@@ -1,3 +1,5 @@
+use arama_ui_widgets::media_preview::PreviewResult;
+
 use crate::components::gallery::image_cell;
 
 /// T087 (RFC 054 §3.5, handoff §6.2): the moves the gallery's current
@@ -31,8 +33,27 @@ pub enum Message {
         mv: Move,
         available_width: f32,
         thumbnail_size: u16,
+        /// T110 (handoff §6.1, R9): so a Home/End/arrow move that lands
+        /// on an item outside the last known viewport can still ask for
+        /// that item's preview at the right physical-pixel size
+        /// (`media_preview::side_px`), the same as a real scroll would.
+        window_scale_factor: f32,
     },
     /// Enter (or Space) on the current item: opens it, the same as a
     /// double click.
     Activate,
+    /// T110 (handoff §6.4, R9): the grid's scrollable reported a new
+    /// viewport - built in `view.rs`'s own `on_scroll`, carrying
+    /// `thumbnail_size` and `window_scale_factor` along with it so
+    /// `update.rs` can recompute what is wanted without either being
+    /// passed as a second, separate argument.
+    Scrolled {
+        viewport: iced::widget::scrollable::Viewport,
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    },
+    /// T110 (handoff §6.2, R9): a cell's preview finished decoding (or
+    /// turned out unavailable, cancelled, or unchanged) - routed to the
+    /// gallery's own `PreviewStore::apply_result`.
+    PreviewResult(PreviewResult),
 }

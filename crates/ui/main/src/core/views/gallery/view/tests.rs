@@ -143,7 +143,7 @@ fn render(
     window_width: f32,
     renderer: &Renderer,
 ) -> (Vec<usize>, f32) {
-    let mut element: iced::Element<'_, Message> = gallery.view(thumbnail_size);
+    let mut element: iced::Element<'_, Message> = gallery.view(thumbnail_size, 1.0);
     let mut tree = Tree::new(element.as_widget());
     let limits = Limits::new(Size::ZERO, Size::new(window_width, 4000.0));
     let node = element.as_widget_mut().layout(&mut tree, renderer, &limits);
@@ -223,7 +223,7 @@ fn current_cell_keeps_its_content_size_at_100_percent_and_at_larger() {
     ] {
         arama_theme::set_text_scale(scale);
 
-        let mut element: iced::Element<'_, Message> = gallery.view(thumbnail_size);
+        let mut element: iced::Element<'_, Message> = gallery.view(thumbnail_size, 1.0);
         let mut tree = Tree::new(element.as_widget());
         let limits = Limits::new(Size::ZERO, Size::new(window_width, 4000.0));
         let node = element

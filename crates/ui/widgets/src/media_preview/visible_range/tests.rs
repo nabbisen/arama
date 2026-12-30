@@ -50,6 +50,25 @@ fn a_zero_row_extent_wants_nothing_rather_than_dividing_by_zero() {
     assert_eq!(wanted_item_range(viewport, 0.0, 4, 40), 0..0);
 }
 
+/// Review 209, R9: `visible_item_range` is the same gallery-grid
+/// viewport as the first test above, but with no margin at all -
+/// exactly the rows on screen, items 12..24 (rows 3..6 of 4 columns).
+#[test]
+fn visible_item_range_has_no_margin_unlike_wanted_item_range() {
+    let viewport = Viewport { scroll_offset: 300.0, viewport_extent: 300.0 };
+    let visible = visible_item_range(viewport, 100.0, 4, 40);
+    let wanted = wanted_item_range(viewport, 100.0, 4, 40);
+    assert_eq!(visible, 12..24);
+    assert!(wanted.start <= visible.start && wanted.end >= visible.end, "wanted must contain visible");
+    assert!(wanted != visible, "wanted must be strictly larger than visible when there is room to prefetch");
+}
+
+#[test]
+fn visible_item_range_at_the_very_top_never_asks_before_row_zero() {
+    let viewport = Viewport { scroll_offset: 0.0, viewport_extent: 300.0 };
+    assert_eq!(visible_item_range(viewport, 100.0, 4, 40), 0..12);
+}
+
 /// After a programmatic scroll (RFC 054 §3.5), the pairs list's
 /// current pair can be well outside whatever the last real `on_scroll`
 /// viewport reported - this proves the *math itself* has no notion of

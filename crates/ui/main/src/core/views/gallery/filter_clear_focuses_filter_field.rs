@@ -108,7 +108,7 @@ fn clearing_the_filter_focuses_the_filter_field() {
     let _ = gallery.update(Message::FilterChanged("abc".to_owned()));
 
     let mut renderer = headless_renderer();
-    let element = gallery.view(THUMBNAIL_SIZE);
+    let element = gallery.view(THUMBNAIL_SIZE, 1.0);
     let mut raw = UserInterface::build(
         element,
         WINDOW,
@@ -195,7 +195,7 @@ fn clearing_the_filter_focuses_the_filter_field() {
     let task = gallery.update(message);
     assert!(gallery.filter.is_empty(), "the filter must be cleared");
 
-    let element = gallery.view(THUMBNAIL_SIZE);
+    let element = gallery.view(THUMBNAIL_SIZE, 1.0);
     let mut raw = UserInterface::build(element, WINDOW, cache, &mut renderer);
     redraw(&mut renderer, &mut raw);
     let _ = crate::test_support::run_focus_task(task, &mut renderer, &mut raw);

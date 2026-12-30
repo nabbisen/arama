@@ -33,11 +33,44 @@ pub struct Viewport {
 /// one row (1 for a single-row list, such as the strip or the pairs
 /// list); `total_items` is how many items exist in total, in display
 /// order - the same order the caller draws them in.
+///
+/// Review 209, R3/R9: this range is what a caller asks the store to
+/// decode, but it is **not** what the store is told is "visible" -
+/// `PreviewStore::sync_wanted` (R3) needs the strictly on-screen subset
+/// kept apart from the prefetched margin around it, because only the
+/// first may never be evicted. [`visible_item_range`] is that strict
+/// subset, computed by the same row math with no prefetch at all;
+/// a caller passes both to `sync_wanted` (the margin being this
+/// range's items minus the strict ones, nearest-first).
 pub fn wanted_item_range(
     viewport: Viewport,
     row_extent: f32,
     columns: usize,
     total_items: usize,
+) -> Range<usize> {
+    let prefetch = viewport.viewport_extent.max(0.0);
+    item_range_with_prefetch(viewport, row_extent, columns, total_items, prefetch)
+}
+
+/// The item indices actually on screen right now, with **no**
+/// prefetch margin - the strict subset of [`wanted_item_range`] that
+/// `PreviewStore::sync_wanted`'s `visible_paths_in_order` must never
+/// let the margin-eviction rule touch (review 209, R3).
+pub fn visible_item_range(
+    viewport: Viewport,
+    row_extent: f32,
+    columns: usize,
+    total_items: usize,
+) -> Range<usize> {
+    item_range_with_prefetch(viewport, row_extent, columns, total_items, 0.0)
+}
+
+fn item_range_with_prefetch(
+    viewport: Viewport,
+    row_extent: f32,
+    columns: usize,
+    total_items: usize,
+    prefetch: f32,
 ) -> Range<usize> {
     let columns = columns.max(1);
     if total_items == 0 || row_extent <= 0.0 {
@@ -45,7 +78,7 @@ pub fn wanted_item_range(
     }
 
     let total_rows = total_items.div_ceil(columns);
-    let prefetch = viewport.viewport_extent.max(0.0);
+    let prefetch = prefetch.max(0.0);
     let start_pos = (viewport.scroll_offset - prefetch).max(0.0);
     let end_pos = (viewport.scroll_offset + viewport.viewport_extent + prefetch).max(0.0);
 

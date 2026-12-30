@@ -217,6 +217,7 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
         mv: Move::End,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
     }));
 
     // A short window: tall enough for the header/rail/footer chrome
@@ -461,6 +462,7 @@ fn first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_scroll_zero() 
         mv: Move::Home,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
+        window_scale_factor: 1.0,
     }));
 
     let size = Size::new(1280.0, 600.0);

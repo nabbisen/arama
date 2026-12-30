@@ -258,6 +258,7 @@ dependencies = [
  "arama-env",
  "arama-i18n",
  "arama-theme",
+ "arama-ui-widgets",
  "chrono",
  "disk-space",
  "iced",

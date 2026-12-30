@@ -1,8 +1,5 @@
-use iced::{
-    Element,
-    widget::{image, mouse_area},
-};
-use image::Handle;
+use arama_ui_widgets::media_preview;
+use iced::{Element, widget::mouse_area};
 
 use super::{ImageCell, message::Message};
 
@@ -29,19 +26,20 @@ impl ImageCell {
     /// is a *gallery*-level message, not an `ImageCellMessage`.
     // 'static lifetime against borrow checker in chunk()...map() list operation
     pub fn view(self) -> Element<'static, Message> {
-        let handle = Handle::from_path(&self.thumbnail_path);
+        // T110 (handoff §6.1, §6.5, R9): arama decodes this cell's
+        // thumbnail itself, off the UI thread (the gallery's own
+        // `PreviewStore`, `gallery/view.rs`) - no `Handle::from_path`
+        // here any more, so a missing or damaged thumbnail says *No
+        // preview* instead of crashing the software renderer (upstream
+        // iced #3554 item 2) or drawing nothing.
+        let image_or_words = media_preview::view::compact(&self.preview, self.thumbnail_size);
 
-        let content = mouse_area(
-            image(handle)
-                .width(self.thumbnail_size)
-                .height(self.thumbnail_size)
-                .content_fit(iced::ContentFit::Cover),
-        )
-        .on_enter(Message::ImageCellEnter(self.path.clone()))
-        .on_release(Message::SelectCurrent(self.path.clone()))
-        .on_double_click(Message::ImageSelect)
-        .on_right_press(Message::ContextMenuOpen)
-        .interaction(iced::mouse::Interaction::Pointer);
+        let content = mouse_area(image_or_words)
+            .on_enter(Message::ImageCellEnter(self.path.clone()))
+            .on_release(Message::SelectCurrent(self.path.clone()))
+            .on_double_click(Message::ImageSelect)
+            .on_right_press(Message::ContextMenuOpen)
+            .interaction(iced::mouse::Interaction::Pointer);
 
         content.into()
     }

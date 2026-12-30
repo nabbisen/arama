@@ -14,7 +14,7 @@ use super::{
 };
 
 impl Gallery {
-    pub fn view(&self, thumbnail_size: u16) -> Element<'_, Message> {
+    pub fn view(&self, thumbnail_size: u16, window_scale_factor: f32) -> Element<'_, Message> {
         // ── Filter row ────────────────────────────────────────────────
         let total_files: usize = self
             .dir_path_thumbnail_path_map
@@ -99,9 +99,19 @@ impl Gallery {
         let ring_reach = arama_theme::tokens().focus.ring_offset;
         let grid_with_ring_room = container(grid).padding(ring_reach);
 
+        // T110 (handoff §6.4, R9): the one place the gallery learns
+        // what is actually on screen - `update.rs`'s `Message::Scrolled`
+        // handler is what turns this into a `PreviewStore::sync_wanted`
+        // call; `view()` itself never decides what to decode (no file
+        // work in `view()`, RFC 048 §4).
         let content = mouse_area(
             scrollable(container(grid_with_ring_room).center_x(Fill).center_y(Fill))
-                .id(Self::SCROLLABLE_ID),
+                .id(Self::SCROLLABLE_ID)
+                .on_scroll(move |viewport| Message::Scrolled {
+                    viewport,
+                    thumbnail_size,
+                    window_scale_factor,
+                }),
         )
         .on_exit(Message::CursorExit);
 
@@ -176,7 +186,12 @@ impl Gallery {
         thumbnail_path: &String,
         thumbnail_size: u32,
     ) -> Element<'a, Message> {
-        let cell = ImageCell::new(path, thumbnail_path, thumbnail_size)
+        // T110 (handoff §6.1, §6.5, R9): whatever this store already
+        // holds for `thumbnail_path` - `Loading` for a cell never asked
+        // for yet, which `update.rs`'s `Message::Scrolled` is what
+        // actually requests.
+        let preview = self.preview_store.preview(std::path::Path::new(thumbnail_path));
+        let cell = ImageCell::new(path, preview, thumbnail_size)
             .view()
             .map(Message::ImageCellMessage);
 

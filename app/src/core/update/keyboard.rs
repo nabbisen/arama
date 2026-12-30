@@ -340,6 +340,7 @@ impl App {
                     mv,
                     available_width,
                     thumbnail_size: self.settings.thumbnail_size,
+                    window_scale_factor: self.window_scale_factor,
                 })
             }
             Some(FocusedCollection::SimilarPairs) => {

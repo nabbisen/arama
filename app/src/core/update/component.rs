@@ -142,6 +142,12 @@ impl App {
             // `current` and asked for scroll+refocus (through `task`
             // above) - nothing to do for a plain arrow/Home/End.
             gallery::message::Message::Move { .. } => (),
+            // T110 (handoff §6.4, R9): `Gallery::update` already did
+            // everything these two need - recorded the new viewport
+            // and asked its own `PreviewStore` for whatever is now
+            // wanted (`Scrolled`), or applied a decode's result
+            // (`PreviewResult`) - both entirely through `task` above.
+            gallery::message::Message::Scrolled { .. } | gallery::message::Message::PreviewResult(_) => (),
             // T087 (handoff §6.2): Enter (or Space) on the current item -
             // opens the same dialog a double click would, reading the
             // path from `Gallery`'s own current-item state rather than

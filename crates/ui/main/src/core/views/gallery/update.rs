@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use arama_ui_widgets::media_preview::{self, visible_item_range, wanted_item_range};
 use iced::Task;
 use iced::widget::operation::focus;
 
@@ -40,13 +41,113 @@ impl Gallery {
                 mv,
                 available_width,
                 thumbnail_size,
-            } => self.move_current(mv, available_width, thumbnail_size),
+                window_scale_factor,
+            } => self.move_current(mv, available_width, thumbnail_size, window_scale_factor),
             // T087 (handoff §6.2, §6.7): opening the item is an App-
             // level concern (the same dialog `ImageSelect` opens) -
             // `app/src/core/update/ui.rs`'s `handle_gallery_message`
             // reads `current_item_path()` for this; nothing to do here.
             Message::Activate => Task::none(),
+            // T110 (handoff §6.4, R9): a real scroll - the normal path
+            // that keeps what is wanted matching what is actually on
+            // screen.
+            Message::Scrolled { viewport, thumbnail_size, window_scale_factor } => {
+                self.last_viewport = Some(media_preview::Viewport {
+                    scroll_offset: viewport.absolute_offset().y,
+                    viewport_extent: viewport.bounds().height,
+                });
+                self.request_wanted_previews(
+                    viewport.bounds().width,
+                    thumbnail_size,
+                    window_scale_factor,
+                )
+            }
+            Message::PreviewResult(result) => {
+                self.preview_store.apply_result(result);
+                Task::none()
+            }
         }
+    }
+
+    /// T110 (handoff §6.4, R9): asks `self.preview_store` for previews
+    /// of every cell on screen right now plus the margin around it
+    /// (`visible_item_range`/`wanted_item_range`, `self.last_viewport`),
+    /// and for the current item's cell even if it falls outside that -
+    /// handoff §6.4's "a programmatic scroll... counts too". Shared by
+    /// a real scroll (`Message::Scrolled`) and a keyboard move
+    /// (`move_current`, below), so there is one place this union
+    /// happens, not two.
+    ///
+    /// **Known approximation** (flagged for the architect in this
+    /// round's review-request package, not silently decided): the
+    /// gallery draws **one grid per folder** (`geometry::visual_rows`),
+    /// with a folder heading and a possibly-short last row between
+    /// folders - `visible_item_range`/`wanted_item_range` assume one
+    /// uniform grid with no such breaks. Near a folder boundary this
+    /// can ask for a few items that are not quite exactly on screen, or
+    /// miss a few that are, by at most one folder's own header height
+    /// and short last row - the one-screen-either-side margin (handoff
+    /// §6.4) absorbs most of that in practice. A pixel-exact version
+    /// would need to walk `visual_rows`' own row heights (including
+    /// each heading's measured text height) to convert a scroll offset
+    /// into a row index, which this round does not attempt.
+    fn request_wanted_previews(
+        &mut self,
+        available_width: f32,
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    ) -> Task<Message> {
+        let entries = self.visible_entries();
+        if entries.is_empty() {
+            return Task::none();
+        }
+
+        let geometry = grid_geometry(available_width, thumbnail_size, SPACING);
+        let row_extent = (thumbnail_size + SPACING) as f32;
+        let total_items = entries.len();
+
+        let (visible_range, wanted_range) = match self.last_viewport {
+            Some(viewport) => (
+                visible_item_range(viewport, row_extent, geometry.columns, total_items),
+                wanted_item_range(viewport, row_extent, geometry.columns, total_items),
+            ),
+            // Before the first scroll (handoff §6.4: "its size before
+            // the first scroll"): nothing is known to be on screen yet
+            // except the current item, unioned in below - an empty
+            // range here is honest, not a guess at one.
+            None => (0..0, 0..0),
+        };
+
+        let decode_path_at = |index: usize| PathBuf::from(entries[index].2);
+
+        let mut visible_paths: Vec<PathBuf> = visible_range.clone().map(decode_path_at).collect();
+        let mut margin_paths: Vec<PathBuf> = Vec::new();
+        // Nearest-first on each side of the visible range (handoff
+        // §6.4: "in display order, nearest first").
+        for index in (wanted_range.start..visible_range.start).rev() {
+            margin_paths.push(decode_path_at(index));
+        }
+        for index in visible_range.end..wanted_range.end {
+            margin_paths.push(decode_path_at(index));
+        }
+
+        if let Some(current) = self
+            .current
+            .as_ref()
+            .and_then(|current| entries.iter().find(|(_, path, _)| *path == current))
+            .map(|(_, _, thumbnail)| PathBuf::from(*thumbnail))
+            && !visible_paths.contains(&current)
+        {
+            visible_paths.push(current);
+        }
+
+        let side_px = media_preview::side_px(u32::from(thumbnail_size), window_scale_factor);
+        self.preview_store.sync_wanted(
+            &visible_paths,
+            &margin_paths,
+            media_preview::Fit::Cover { side_px },
+            Message::PreviewResult,
+        )
     }
 
     /// Reset the filename filter. Called when the selected directory changes.
@@ -71,6 +172,7 @@ impl Gallery {
         mv: Move,
         available_width: f32,
         thumbnail_size: u16,
+        window_scale_factor: f32,
     ) -> Task<Message> {
         let entries = self.visible_entries();
         if entries.is_empty() {
@@ -121,7 +223,18 @@ impl Gallery {
         // operation this `Task` carries, and finds it scrolled fully
         // into view after one redraw with no code of arama's own doing
         // it.
-        focus(Self::CURRENT_ITEM_ID)
+        //
+        // T110 (handoff §6.4, R9): this scroll is programmatic, not a
+        // real `on_scroll` - "the current item's cell gets its preview"
+        // is `request_wanted_previews`'s own union of `self.current`,
+        // run here explicitly because snora's `into_view` does not fire
+        // `on_scroll` at all (confirmed in round 1 by reading
+        // `iced_widget::scrollable`'s source), so nothing else would
+        // ask for this item's preview if it lands outside the last
+        // known viewport.
+        let preview_task =
+            self.request_wanted_previews(available_width, thumbnail_size, window_scale_factor);
+        Task::batch([focus(Self::CURRENT_ITEM_ID), preview_task])
     }
 }
 

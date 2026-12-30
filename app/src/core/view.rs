@@ -185,7 +185,7 @@ impl App {
                 // Tiling row: optional tree pane + gallery.
                 let gallery = self
                     .gallery
-                    .view(self.footer.thumbnail_size())
+                    .view(self.footer.thumbnail_size(), self.window_scale_factor)
                     .map(Message::GalleryMessage);
 
                 let content: iced::Element<Message> = if self.aside_open {

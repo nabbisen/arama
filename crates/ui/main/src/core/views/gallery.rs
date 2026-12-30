@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
+use arama_ui_widgets::media_preview::PreviewStore;
+
 #[cfg(test)]
 mod filter_clear_focuses_filter_field;
 pub mod geometry;
@@ -8,6 +10,11 @@ mod update;
 mod view;
 
 const SPACING: u16 = 10;
+
+/// T110 (handoff §6.4): "the gallery: 256 MiB" - measured in T110's own
+/// review-request package, §15 (how many 224px `Fit::Cover` thumbnails
+/// that holds, against a real library's own scroll behaviour).
+const GALLERY_PREVIEW_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Gallery state: holds the directory-to-thumbnails mapping, the
 /// filename filter string, and (T087) which item is current.
@@ -19,7 +26,6 @@ const SPACING: u16 = 10;
 /// GPU shader compiler's hash map pulled in by accident for a UI type,
 /// whose iteration order is stable within one run but arbitrary between
 /// runs and meaningless to a user.
-#[derive(Default)]
 pub struct Gallery {
     dir_path_thumbnail_path_map: BTreeMap<PathBuf, BTreeMap<String, String>>,
     filter: String,
@@ -31,6 +37,35 @@ pub struct Gallery {
     /// need to carry the folder alongside it. `None` only while the
     /// gallery (after the filter, if any) has no visible item at all.
     current: Option<String>,
+    /// T110 (handoff §6.4, R9): every cell's thumbnail, decoded by
+    /// arama itself off the UI thread - `view.rs` draws each cell's
+    /// `Preview` with `media_preview::view::compact` instead of a
+    /// `Handle::from_path`. `update.rs`'s `Message::Scrolled` is what
+    /// keeps this in sync with what is actually on screen.
+    preview_store: PreviewStore,
+    /// T110 (handoff §6.4, R9): the grid's own scrollable viewport, as
+    /// of the last real `on_scroll` - `None` before the first scroll
+    /// event (handoff §6.4: "its size before the first scroll"; see
+    /// `view.rs`'s own doc comment for what fills the gap). Kept so a
+    /// programmatic move (Home/End/arrows - `update.rs`'s
+    /// `move_current`) can ask for previews again around the *new*
+    /// current item without waiting for a real scroll event that,
+    /// for a focus-driven scroll, never comes (snora's `into_view`
+    /// does not fire `on_scroll` - confirmed in round 1 by reading
+    /// `iced_widget::scrollable`'s source).
+    last_viewport: Option<arama_ui_widgets::media_preview::Viewport>,
+}
+
+impl Default for Gallery {
+    fn default() -> Self {
+        Self {
+            dir_path_thumbnail_path_map: BTreeMap::new(),
+            filter: String::new(),
+            current: None,
+            preview_store: PreviewStore::new(GALLERY_PREVIEW_BUDGET_BYTES),
+            last_viewport: None,
+        }
+    }
 }
 
 impl Gallery {
@@ -64,6 +99,25 @@ impl Gallery {
         &mut self,
         value: BTreeMap<PathBuf, BTreeMap<String, String>>,
     ) {
+        // T110 (handoff §6.4, R9): a map rebuild (indexing, Prune, a
+        // folder change) drops previews whose path left the map and
+        // marks every kept one for a freshness check - no file access
+        // here (review 209, R2), and no decode either: the *next*
+        // `Message::Scrolled` or programmatic move is what actually
+        // re-requests what is on screen, by which point this store
+        // already knows which of those requests can skip decoding
+        // (unchanged) versus must (changed) - see `store.rs`'s own doc
+        // comment on `invalidate_stale`. Until then, a cell's old image
+        // stays exactly as shown (no flicker) - a known trade of this
+        // round: a cell whose underlying file changed is not refreshed
+        // the instant a rebuild happens if the user does not scroll or
+        // move afterward (flagged in the review-request package).
+        let still_present = value
+            .values()
+            .flat_map(|files| files.values())
+            .map(PathBuf::from);
+        self.preview_store.invalidate_stale(still_present);
+
         self.dir_path_thumbnail_path_map = value;
         self.reconcile_current();
     }
