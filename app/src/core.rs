@@ -332,6 +332,14 @@ pub struct App {
     /// Closed by default so the gallery has full width on startup.
     /// Session-only: not persisted across restarts.
     aside_open: bool,
+    /// Review 209 (R6): the window's real scale factor - see
+    /// `Message::WindowScaleFactorChanged`'s own doc comment for why
+    /// this is tracked at all. Starts at `1.0` (the only sane default
+    /// before the startup task's own first real reading lands, a few
+    /// frames later at most) rather than `Option<f32>`/unknown: every
+    /// caller that will eventually read this wants a number to compute
+    /// `side_px` with immediately, not a third state to handle.
+    window_scale_factor: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -634,7 +642,19 @@ impl App {
         } else {
             Task::none()
         };
-        let task = Task::batch([setup_task, ffmpeg_task, cache_task]);
+        // Review 209 (R6): the window's own real scale factor, read
+        // once the window actually exists - `iced::window::latest()`
+        // (`Task<Option<window::Id>>`) first, then `iced::window::
+        // scale_factor(id)` (`Task<f32>`) for that window; `None` (no
+        // window yet, which should not happen for a normal launch)
+        // keeps the `1.0` default above rather than guessing.
+        let window_scale_factor_task = iced::window::latest()
+            .then(|window_id| match window_id {
+                Some(id) => iced::window::scale_factor(id),
+                None => Task::done(1.0),
+            })
+            .map(Message::WindowScaleFactorChanged);
+        let task = Task::batch([setup_task, ffmpeg_task, cache_task, window_scale_factor_task]);
 
         (
             Self {
@@ -666,6 +686,7 @@ impl App {
                 settings_page,
                 cache_page: CachePage::default(),
                 aside_open: false,
+                window_scale_factor: 1.0,
             },
             task,
         )

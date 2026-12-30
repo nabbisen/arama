@@ -68,6 +68,10 @@ impl App {
             Message::GalleryContextMenuKeyRouted(result) => {
                 self.handle_gallery_context_menu_key_routed(result)
             }
+            Message::WindowScaleFactorChanged(factor) => {
+                self.window_scale_factor = factor;
+                Task::none()
+            }
             Message::NoOp => Task::none(),
         }
     }

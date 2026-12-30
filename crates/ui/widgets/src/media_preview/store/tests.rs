@@ -1,6 +1,18 @@
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 use super::*;
+
+/// A minimal, real, decodable PNG - for the tests in this file that
+/// need an actual file a real decode worker can succeed on (not the
+/// placeholder pixels `insert_shown_for_test` writes directly into the
+/// store). Deliberately not shared with `decode/tests.rs`'s own, much
+/// more elaborate fixtures (EXIF, crafted headers, etc.) - this file
+/// only ever needs "some real, tiny, valid image".
+fn write_minimal_png(path: &std::path::Path, width: u32, height: u32) {
+    let buf = vec![0u8; (width * height * 4) as usize];
+    image::save_buffer(path, &buf, width, height, image::ColorType::Rgba8).unwrap();
+}
 
 #[test]
 fn budget_eviction_evicts_least_recently_shown_first_and_stays_within_budget() {
@@ -37,13 +49,122 @@ fn budget_eviction_prefers_entries_not_currently_wanted() {
 }
 
 #[test]
+fn visible_entries_are_never_evicted_even_when_the_visible_set_alone_exceeds_budget() {
+    // Review 209, R3: a budget of 10 cannot hold three 4-byte entries
+    // (12 bytes) - but if all three are *visible* (on screen right
+    // now), none of them may be evicted to force a fit. Set up under a
+    // generous budget first (`insert_shown_for_test` evicts on its own,
+    // with no visible/margin protection yet, which would otherwise
+    // remove the oldest entry during setup before `sync_wanted` ever
+    // gets a chance to protect it) and only shrink the budget once all
+    // three are already in place.
+    let mut store = PreviewStore::new(1_000);
+    let visible = [PathBuf::from("/v1"), PathBuf::from("/v2"), PathBuf::from("/v3")];
+    for path in &visible {
+        store.insert_shown_for_test(path.clone(), 4);
+    }
+    store.set_budget_for_test(10);
+
+    let _ = store.sync_wanted::<(), _>(&visible, &[], Fit::Original, |_| ());
+
+    for path in &visible {
+        assert!(
+            store.contains_for_test(path),
+            "a visible entry must never be evicted, even when the visible set alone exceeds budget: {path:?}"
+        );
+    }
+    assert!(
+        store.total_bytes() > store.budget_bytes_for_test(),
+        "a store that cannot fit its own visible set within budget must say so (stay over budget), \
+         not silently grow the budget to hide it"
+    );
+}
+
+#[test]
+fn margin_entries_are_evicted_farthest_from_view_first() {
+    // Budget holds exactly two 4-byte entries; three margin entries
+    // (nearest-first) exceed it by one - the farthest one must go.
+    // Same setup-under-a-generous-budget-first reasoning as the
+    // visible-entries test above.
+    let mut store = PreviewStore::new(1_000);
+    let margin = [PathBuf::from("/near"), PathBuf::from("/mid"), PathBuf::from("/far")];
+    for path in &margin {
+        store.insert_shown_for_test(path.clone(), 4);
+    }
+    store.set_budget_for_test(8);
+
+    let _ = store.sync_wanted::<(), _>(&[], &margin, Fit::Original, |_| ());
+
+    assert!(!store.contains_for_test(&margin[2]), "the farthest margin entry must be evicted first");
+    assert!(store.contains_for_test(&margin[0]), "the nearest margin entry must survive");
+    assert!(store.contains_for_test(&margin[1]), "the middle margin entry must survive");
+}
+
+#[test]
+fn margin_eviction_order_is_identical_across_repeated_runs() {
+    // Review 209, R3: nothing about eviction order may depend on
+    // `HashMap` iteration order - repeating the exact same over-budget
+    // margin must choose the exact same survivors every time.
+    fn run_once() -> Vec<bool> {
+        let mut store = PreviewStore::new(1_000);
+        let margin = [PathBuf::from("/near"), PathBuf::from("/mid"), PathBuf::from("/far")];
+        for path in &margin {
+            store.insert_shown_for_test(path.clone(), 4);
+        }
+        store.set_budget_for_test(8);
+        let _ = store.sync_wanted::<(), _>(&[], &margin, Fit::Original, |_| ());
+        margin.iter().map(|path| store.contains_for_test(path)).collect()
+    }
+
+    let first = run_once();
+    for _ in 0..20 {
+        assert_eq!(
+            run_once(),
+            first,
+            "eviction must choose the same survivors every time, never depending on HashMap order"
+        );
+    }
+}
+
+#[test]
+fn a_request_dropped_before_its_turn_is_never_stored_as_unavailable() {
+    // Review 209, R1: sync [A], then sync [B] before A's own task ever
+    // runs - A's request is no longer wanted by the time its turn
+    // comes.
+    let mut store = PreviewStore::new(64 * 1024 * 1024);
+    let path_a = PathBuf::from("/a.png");
+    let path_b = PathBuf::from("/b.png");
+
+    let task_a = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
+    let _ = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_b), &[], Fit::Original, |r| r);
+
+    let result_a = crate::test_support::run_task_for_test(task_a)
+        .pop()
+        .expect("A's task must still produce a result, even once dropped");
+    store.apply_result(result_a);
+
+    assert!(
+        !matches!(store.preview(&path_a), Preview::Unavailable(_)),
+        "a dropped request must never report Unavailable for a file that was simply never tried"
+    );
+
+    // A later sync of A alone must ask again, not assume the dropped
+    // attempt already answered the question.
+    let _ = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
+    assert!(
+        store.in_flight_generation_for_test(&path_a).is_some(),
+        "A must be requested again, not treated as already answered"
+    );
+}
+
+#[test]
 fn stale_result_from_a_file_the_viewer_already_moved_past_is_discarded() {
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let path_a = PathBuf::from("/a.png");
     let path_b = PathBuf::from("/b.png");
 
     // `set_current(A)` starts a request for A.
-    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path_a), Fit::Original, |_| ());
+    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path_a), &[], Fit::Original, |_| ());
     let generation_a = store
         .in_flight_generation_for_test(&path_a)
         .expect("A's request must be in flight");
@@ -88,14 +209,14 @@ fn a_superseded_request_for_the_same_path_discards_the_older_generation() {
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let path = PathBuf::from("/same.png");
 
-    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path), Fit::Original, |_| ());
+    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let first_generation = store.in_flight_generation_for_test(&path).unwrap();
 
     // Force a fresh request for the same path by clearing it first (the
     // freshness path - `invalidate_stale` - is what does this for real;
     // this test only needs the generation to move on).
     store.invalidate_stale(std::iter::empty::<PathBuf>());
-    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path), Fit::Original, |_| ());
+    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let second_generation = store.in_flight_generation_for_test(&path).unwrap();
     assert_ne!(first_generation, second_generation);
 
@@ -125,30 +246,69 @@ fn map_rebuild_drops_entries_whose_path_left_the_map() {
 }
 
 #[test]
-fn map_rebuild_marks_a_changed_file_for_redecode_but_keeps_showing_the_old_image_until_then() {
+fn map_rebuild_keeps_the_old_image_shown_until_a_changed_file_s_new_decode_arrives() {
+    // Review 209, R2: `invalidate_stale` on its own must never flip a
+    // kept entry to `Loading` - the old image stays shown until (and
+    // unless) a real re-decode actually replaces it.
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("changes.png");
-    std::fs::write(&path, b"version one").unwrap();
+    write_minimal_png(&path, 2, 2);
     let stat_before = PreviewStore::stat_of_for_test(&path).unwrap();
-
     store.insert_shown_with_stat_for_test(path.clone(), 4, stat_before);
-    assert!(matches!(store.preview(&path), Preview::Shown(_)));
 
-    // The file changes on disk (new length) before the next rebuild.
+    // The file changes on disk before the next rebuild.
     std::thread::sleep(std::time::Duration::from_millis(5));
-    std::fs::write(&path, b"version two, which is longer").unwrap();
+    write_minimal_png(&path, 3, 3);
 
     store.invalidate_stale([path.clone()]);
+    assert!(
+        matches!(store.preview(&path), Preview::Shown(_)),
+        "invalidate_stale alone must never flicker a kept entry to Loading"
+    );
 
-    // Old image stays shown until the new decode actually arrives
-    // (handoff §6.4: "nothing flickers") - `invalidate_stale` on its
-    // own only clears the entry back to `Loading` once it notices the
-    // stat changed; the *old pixels* are what `Preview::Loading` loses
-    // here, which is the acceptable, documented cost of detecting the
-    // change at all without a background watcher. The re-decode itself
-    // is exercised by `sync_wanted`'s own request-dedup tests above.
-    assert!(matches!(store.preview(&path), Preview::Loading));
+    // The next sync actually asks again (freshness check), and this
+    // time the file really did change - the real decode result is what
+    // finally replaces the old image.
+    let task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
+    assert!(
+        matches!(store.preview(&path), Preview::Shown(_)),
+        "still shown immediately after issuing the recheck - only the result replaces it"
+    );
+    let result = crate::test_support::run_task_for_test(task)
+        .pop()
+        .expect("the recheck must produce a result");
+    store.apply_result(result);
+    assert!(matches!(store.preview(&path), Preview::Shown(_)), "the new decode must replace the old image");
+}
+
+#[test]
+fn an_unchanged_file_is_not_decoded_again_after_a_map_rebuild() {
+    // Review 209, R2: "an unchanged file is not decoded again" - this
+    // actually counts real calls into `decode::decode`, not just the
+    // store's own bookkeeping.
+    let mut store = PreviewStore::new(64 * 1024 * 1024);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("same.png");
+    write_minimal_png(&path, 2, 2);
+
+    let before = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
+    let first_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
+    let first_result = crate::test_support::run_task_for_test(first_task).pop().unwrap();
+    store.apply_result(first_result);
+    assert!(matches!(store.preview(&path), Preview::Shown(_)));
+    let after_first = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
+    assert_eq!(after_first - before, 1, "the first request for a never-seen path must decode exactly once");
+
+    // The file is untouched - a rebuild marks it for a check anyway,
+    // but the check itself must find it unchanged and skip decoding.
+    store.invalidate_stale([path.clone()]);
+    let second_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
+    let second_result = crate::test_support::run_task_for_test(second_task).pop().unwrap();
+    store.apply_result(second_result);
+    let after_second = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
+    assert_eq!(after_second, after_first, "an unchanged file must not be decoded again");
+    assert!(matches!(store.preview(&path), Preview::Shown(_)));
 }
 
 #[test]
@@ -156,10 +316,10 @@ fn sync_wanted_does_not_issue_a_second_request_for_a_path_already_in_flight() {
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let path = PathBuf::from("/already-loading.png");
 
-    let first = store.sync_wanted::<(), _>(std::slice::from_ref(&path), Fit::Original, |_| ());
+    let first = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let generation_after_first = store.in_flight_generation_for_test(&path).unwrap();
 
-    let second = store.sync_wanted::<(), _>(std::slice::from_ref(&path), Fit::Original, |_| ());
+    let second = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let generation_after_second = store.in_flight_generation_for_test(&path).unwrap();
 
     assert_eq!(
@@ -177,11 +337,46 @@ fn sync_wanted_does_not_issue_a_second_request_for_a_path_already_in_flight() {
 }
 
 #[test]
+fn two_clones_of_a_store_do_not_cancel_each_other_s_requests() {
+    // Review 209, R5: a derived `Clone` would share `wanted` (an
+    // `Arc`) - one clone's `sync_wanted` would clear the *other's*
+    // in-flight request out of the shared map, which that request's
+    // own worker would then see as "no longer wanted" and wrongly
+    // report `Cancelled` instead of actually running `decode::decode`
+    // and finding the (genuinely nonexistent) file `Missing`.
+    let mut original = PreviewStore::new(64 * 1024 * 1024);
+    let mut clone = original.clone();
+
+    let path_a = PathBuf::from("/does-not-exist-a.png");
+    let path_b = PathBuf::from("/does-not-exist-b.png");
+
+    let task_a = original.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
+    let task_b = clone.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_b), &[], Fit::Original, |r| r);
+
+    let result_a = crate::test_support::run_task_for_test(task_a).pop().unwrap();
+    let result_b = crate::test_support::run_task_for_test(task_b).pop().unwrap();
+
+    original.apply_result(result_a);
+    clone.apply_result(result_b);
+
+    assert!(
+        matches!(original.preview(&path_a), Preview::Unavailable(Unavailable::Missing)),
+        "the original's own request for A must actually run and find the file missing, not be \
+         silently cancelled by the clone's own, unrelated sync for B"
+    );
+    assert!(
+        matches!(clone.preview(&path_b), Preview::Unavailable(Unavailable::Missing)),
+        "the clone's own request for B must actually run and find the file missing, not be \
+         silently cancelled by the original's own, unrelated sync for A"
+    );
+}
+
+#[test]
 fn clear_drops_every_entry_and_every_outstanding_request() {
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let path = PathBuf::from("/x.png");
     store.insert_shown_for_test(path.clone(), 4);
-    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&PathBuf::from("/y.png")), Fit::Original, |_| ());
+    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&PathBuf::from("/y.png")), &[], Fit::Original, |_| ());
 
     store.clear();
 

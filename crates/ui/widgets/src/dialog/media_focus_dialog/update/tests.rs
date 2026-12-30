@@ -126,6 +126,30 @@ fn move_does_nothing_when_the_strip_is_empty() {
 }
 
 #[test]
+fn view_size_toggle_does_nothing_while_the_preview_is_not_shown() {
+    // Review 209, R8: handoff §6.3 says the double-click toggle "does
+    // nothing visible" while the main image is not `Shown` - toggling
+    // `actual_size` with nothing shown would otherwise turn the full
+    // sentence's own container into a two-way scrollable, making the
+    // words scroll sideways, which is a visible change.
+    let mut dialog = dialog();
+    assert!(!dialog.actual_size);
+    let _ = dialog.update(Message::ViewSizeToggle);
+    assert!(!dialog.actual_size, "toggling actual-size while Loading must do nothing");
+}
+
+#[test]
+fn view_size_toggle_works_once_the_preview_is_shown() {
+    let mut dialog = dialog();
+    let path = std::path::PathBuf::from("/nonexistent-t087-fixture.png");
+    dialog.preview_store.insert_shown_for_test(path, 4);
+
+    assert!(!dialog.actual_size);
+    let _ = dialog.update(Message::ViewSizeToggle);
+    assert!(dialog.actual_size, "toggling actual-size while Shown must work normally");
+}
+
+#[test]
 fn select_current_item_sets_the_index_directly() {
     let mut dialog = dialog();
     let _ = dialog.update(ready(vec![

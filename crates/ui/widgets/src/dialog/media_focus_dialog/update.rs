@@ -117,7 +117,20 @@ impl MediaFocusDialog {
             }
             Message::MediaItemEnter(path_str) => self.hovered_media_item_path_str = Some(path_str),
             Message::MediaItemExit => self.hovered_media_item_path_str = None,
-            Message::ViewSizeToggle => self.actual_size = !self.actual_size,
+            // Review 209, R8: a double click toggling actual-size while
+            // the preview is `Loading`/`Unavailable` would be a visible
+            // change handoff §6.3 says must not happen ("the double-
+            // click toggle does nothing visible there") - in actual-
+            // size mode the scrollable runs both ways, so the words
+            // would become one long line scrolling sideways instead of
+            // the fixed, centred sentence `full()` draws. Only `Shown`
+            // has an actual size worth toggling to begin with.
+            Message::ViewSizeToggle => {
+                let path = self.history[self.history_index].clone();
+                if matches!(self.preview_store.preview(&path), crate::media_preview::Preview::Shown(_)) {
+                    self.actual_size = !self.actual_size;
+                }
+            }
             Message::CloseClick => (),
             Message::CacheLookupSelectOpenChanged(open) => self.cache_lookup_select_open = open,
             Message::SelectCurrentItem(index) => self.current_strip_index = Some(index),

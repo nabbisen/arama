@@ -31,8 +31,40 @@
 //! removes it from `in_flight` entirely - so an older result arriving
 //! late finds nothing to match and is silently dropped, never shown
 //! over whatever (or whoever) replaced it.
+//!
+//! **A dropped request is not an answer** (review 209, R1). A request
+//! whose turn comes after it has stopped being wanted is never
+//! decoded, and - just as importantly - never reported as
+//! [`Unavailable`](Unavailable): [`PreviewOutcome::Cancelled`] is its
+//! own outcome, handled by [`PreviewStore::apply_result`] by forgetting
+//! the request ever happened, so the next time this path is wanted it
+//! is asked for again, instead of wrongly showing "no preview" for a
+//! file that was simply never tried.
+//!
+//! **Freshness never blocks on file I/O in `update`** (review 209,
+//! R2). [`PreviewStore::invalidate_stale`] never touches the
+//! filesystem - it only drops paths that left the map and marks the
+//! ones that stayed for a check. The check itself (comparing the
+//! file's current length/modification time against what it was
+//! decoded against) runs in the decode worker, off the UI thread, the
+//! next time that path is actually wanted; an unchanged file short-
+//! circuits to [`PreviewOutcome::Unchanged`] without ever opening the
+//! image, and a changed file's old `Shown` preview stays exactly as it
+//! was until the new result replaces it - nothing flickers to
+//! *Loading* just because a map rebuild happened.
+//!
+//! **Eviction never removes what is on screen** (review 209, R3).
+//! [`PreviewStore::sync_wanted`] takes the visible range and the one-
+//! screen-either-side margin as two separate lists: entries in the
+//! visible list are never evicted, even if the visible list alone
+//! would not fit the budget (that is reported, not silently patched
+//! over by growing the budget); entries in the margin are evicted
+//! farthest-from-view first (the margin list's own last elements,
+//! since the caller orders it nearest-first); anything else cached is
+//! evicted oldest-first. None of this depends on `HashMap` iteration
+//! order.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
@@ -104,32 +136,94 @@ struct PreviewRequest {
     path: PathBuf,
     fit: Fit,
     generation: u64,
+    /// Review 209, R2: the stat this path's current entry was decoded
+    /// against, if it has one at all (`None` for a path with nothing
+    /// shown yet, which always decodes - there is nothing to compare
+    /// against, and nothing worth keeping unchanged). The worker
+    /// compares the file's *current* stat against this before doing
+    /// any real decoding work.
+    previous_stat: Option<FileStat>,
+}
+
+/// What a decode attempt actually produced (review 209, R1/R2): not
+/// just "decoded, or not" - a request can also come back
+/// [`Cancelled`](Self::Cancelled) (no longer wanted by the time its
+/// turn came) or [`Unchanged`](Self::Unchanged) (the file's stat still
+/// matches what is already shown) without ever actually decoding
+/// anything. Only [`Decoded`](Self::Decoded)/
+/// [`Unavailable`](Self::Unavailable) change what `view()` draws; the
+/// other two leave whatever `Preview` already existed exactly as it
+/// was.
+#[derive(Clone)]
+enum PreviewOutcome {
+    Decoded(Decoded),
+    Unavailable(Unavailable),
+    Cancelled,
+    Unchanged,
+}
+
+impl std::fmt::Debug for PreviewOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Decoded(decoded) => f.debug_tuple("Decoded").field(decoded).finish(),
+            Self::Unavailable(unavailable) => f.debug_tuple("Unavailable").field(unavailable).finish(),
+            Self::Cancelled => write!(f, "Cancelled"),
+            Self::Unchanged => write!(f, "Unchanged"),
+        }
+    }
 }
 
 /// A decode's outcome, carrying enough to tell whether it is still
 /// wanted (handoff §6.2, §6.4).
-#[derive(Debug, Clone)]
+///
+/// `Debug` is hand-written (review 209, R7): a derived one would print
+/// every pixel of a successful decode through `PreviewOutcome::
+/// Decoded`'s own `Decoded`, which already has the same fix.
+#[derive(Clone)]
 pub struct PreviewResult {
     path: PathBuf,
     generation: u64,
-    outcome: Result<Decoded, Unavailable>,
+    outcome: PreviewOutcome,
     stat: Option<FileStat>,
 }
+
+impl std::fmt::Debug for PreviewResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreviewResult")
+            .field("path", &self.path)
+            .field("generation", &self.generation)
+            .field("outcome", &self.outcome)
+            .field("stat", &self.stat)
+            .finish()
+    }
+}
+
+/// Test-only instrumentation (review 209, R2's "count the decodes"):
+/// how many times `decode::decode` has actually been called by any
+/// `PreviewStore` in this test binary. Compiles to nothing outside
+/// `#[cfg(test)]` - production code is unaffected, and never branches
+/// on whether it is being tested (review 209, R4's own point, applied
+/// here too: the counter is purely additive observation, not a second
+/// code path).
+#[cfg(test)]
+pub(crate) static DECODE_CALL_COUNT_FOR_TEST: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 /// Runs one decode off the UI thread, behind the shared semaphore.
 /// Before actually decoding, it checks `still_wanted` again - a
 /// request that is no longer wanted by the time its turn comes is
-/// dropped **without decoding** (handoff §6.2). The result's own
-/// generation is checked again, unconditionally, by
-/// [`PreviewStore::apply_result`] - this check is purely the
-/// decode-avoidance half; correctness never depends on it running at
-/// the right moment.
+/// dropped **without decoding**, and reported as
+/// [`PreviewOutcome::Cancelled`] (handoff §6.2; review 209 R1: never
+/// as `Unavailable`). The result's own generation is checked again,
+/// unconditionally, by [`PreviewStore::apply_result`] - this check is
+/// purely the decode-avoidance half; correctness never depends on it
+/// running at the right moment.
 fn spawn_decode<M, F>(request: PreviewRequest, still_wanted: Arc<Mutex<HashMap<PathBuf, u64>>>, to_message: F) -> Task<M>
 where
     M: Send + 'static,
     F: Fn(PreviewResult) -> M + Send + 'static,
 {
-    let PreviewRequest { path, fit, generation } = request;
+    let PreviewRequest { path, fit, generation, previous_stat } = request;
     Task::perform(
         async move {
             let semaphore = decode_semaphore();
@@ -142,13 +236,10 @@ where
                 .is_some_and(|g| *g == generation);
             if !wanted_now {
                 drop(permit);
-                // Discarded by `apply_result`'s own generation check
-                // regardless (it is no longer in `in_flight` either) -
-                // this outcome's value is never shown.
                 return PreviewResult {
                     path,
                     generation,
-                    outcome: Err(Unavailable::Missing),
+                    outcome: PreviewOutcome::Cancelled,
                     stat: None,
                 };
             }
@@ -156,30 +247,34 @@ where
             let decode_path = path.clone();
             let decode_fn = move || {
                 let stat = stat_of(&decode_path);
-                (decode::decode(&decode_path, fit), stat)
+                // Review 209, R2: an unchanged file is not decoded
+                // again - `previous_stat.is_some()` is what tells a
+                // genuinely-never-shown path (always decodes, nothing
+                // to compare against) apart from a freshness recheck
+                // of a path that already has something to show.
+                if previous_stat.is_some() && stat == previous_stat {
+                    return (PreviewOutcome::Unchanged, stat);
+                }
+                #[cfg(test)]
+                DECODE_CALL_COUNT_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let outcome = match decode::decode(&decode_path, fit) {
+                    Ok(decoded) => PreviewOutcome::Decoded(decoded),
+                    Err(unavailable) => PreviewOutcome::Unavailable(unavailable),
+                };
+                (outcome, stat)
             };
-            // T110 (handoff §6.2): off the UI thread via `spawn_blocking`
-            // whenever a Tokio runtime is actually driving this `Task` -
-            // which is every real run of the app. Headless widget tests
-            // (`history_focus.rs` and friends) run a dialog's returned
-            // `Task` straight through a plain `futures::executor::
-            // block_on`, with no Tokio runtime registered at all; `spawn_
-            // blocking` panics outside one ("no reactor running"), so
-            // this falls back to decoding inline on whatever thread is
-            // already driving the future - still off the *UI* thread in
-            // every real run (there is no UI thread here at all), and
-            // correct, just not concurrent, under a test harness that
-            // never queues more than one `Task` at a time anyway.
-            let (decoded, stat) = match tokio::runtime::Handle::try_current() {
-                Ok(handle) => match handle.spawn_blocking(decode_fn).await {
-                    Ok(result) => result,
-                    Err(_join_error) => (Err(Unavailable::Unreadable), None),
-                },
-                Err(_no_runtime) => decode_fn(),
+            // Review 209, R4: one path only - production always has a
+            // Tokio runtime driving this (iced's own `tokio` feature),
+            // so `spawn_blocking` is always available here. Headless
+            // tests that run a `Task` to completion provide one too
+            // now (`test_support::run_focus_task`/`run_task_for_test`).
+            let (outcome, stat) = match tokio::task::spawn_blocking(decode_fn).await {
+                Ok(result) => result,
+                Err(_join_error) => (PreviewOutcome::Unavailable(Unavailable::Unreadable), None),
             };
             drop(permit);
 
-            PreviewResult { path, generation, outcome: decoded, stat }
+            PreviewResult { path, generation, outcome, stat }
         },
         to_message,
     )
@@ -191,20 +286,26 @@ struct Entry {
     bytes: usize,
     stat: Option<FileStat>,
     last_wanted_tick: u64,
+    /// Review 209, R2: set by `invalidate_stale` for every entry that
+    /// stayed in the map; cleared once a fresh request for this path
+    /// is actually issued. Never implies the file *did* change - only
+    /// that it has not been checked since the last rebuild.
+    needs_check: bool,
 }
 
 /// The budgeted store: keyed by path, holding each path's current
 /// [`Preview`] and the byte size of each `Shown` one.
 ///
-/// `Clone`, because every dialog that holds one (`MediaFocusDialog`,
-/// `SimilarPairsDialog`) is itself cloned elsewhere in this codebase
-/// (e.g. to build an async `Task`'s owned closure) - cloning shares the
-/// same `wanted` map (an `Arc`), so a decode spawned by one clone is
-/// still correctly tracked by whichever clone survives. Not `Debug`:
-/// `Preview::Shown` holds an `iced::widget::image::Handle`, which is
-/// not `Debug` either (`Preview`'s own doc comment) - see the manual
-/// `impl Debug` below, which never looks inside an entry's `Handle`.
-#[derive(Clone)]
+/// `Clone` is hand-written, not derived (review 209, R5): a derived
+/// clone would share this store's `wanted` map (an `Arc`), so two live
+/// clones of the same dialog (`MediaFocusDialog`, `SimilarPairsDialog`
+/// both already clone themselves elsewhere, e.g. to build an async
+/// `Task`'s owned closure) would cancel each other's decode requests -
+/// one clone's `sync_wanted` clearing the *shared* map out from under
+/// the other's in-flight request, which that request's own worker
+/// would then see as "no longer wanted" and wrongly report
+/// `Cancelled`. See [`Clone::clone`] below for what a clone actually
+/// gets.
 pub struct PreviewStore {
     budget_bytes: u64,
     entries: HashMap<PathBuf, Entry>,
@@ -219,6 +320,46 @@ pub struct PreviewStore {
     next_generation: u64,
     tick: u64,
     total_bytes: u64,
+    /// Review 209, R3: this store's own last-synced visible set and
+    /// margin, kept so that `apply_result`'s own eviction call (which
+    /// runs asynchronously, possibly well after the viewport that
+    /// requested the decode has moved) can protect the same things
+    /// `sync_wanted`'s own eviction call does - never an empty set.
+    current_visible: HashSet<PathBuf>,
+    /// Nearest-first, mirroring the caller's own order (handoff
+    /// §6.4) - eviction removes from the *end* of this list first.
+    current_margin_order: Vec<PathBuf>,
+}
+
+impl Clone for PreviewStore {
+    /// A clone starts with its own fresh, empty `wanted` map and no
+    /// outstanding `in_flight` requests (review 209, R5) - any request
+    /// already in flight belongs to *this* store's own background
+    /// task, tied to *this* store's own `wanted` `Arc`, and a clone's
+    /// copy of that bookkeeping would never be resolved by anything
+    /// (the task that will eventually resolve it reports back through
+    /// whichever copy - the original - survives as a live, `update`-
+    /// receiving value; see `apply_result`'s generation check, which a
+    /// clone with no matching `in_flight` entry simply never matches,
+    /// rather than silently reusing the original's by accident).
+    /// Already-decoded previews (`entries`) are still copied, so a
+    /// clone shows whatever this store already has immediately - only
+    /// the "what is currently being asked for" bookkeeping starts
+    /// over, the same way a freshly-constructed store would have none
+    /// either.
+    fn clone(&self) -> Self {
+        Self {
+            budget_bytes: self.budget_bytes,
+            entries: self.entries.clone(),
+            in_flight: HashMap::new(),
+            wanted: Arc::new(Mutex::new(HashMap::new())),
+            next_generation: self.next_generation,
+            tick: self.tick,
+            total_bytes: self.total_bytes,
+            current_visible: HashSet::new(),
+            current_margin_order: Vec::new(),
+        }
+    }
 }
 
 impl PreviewStore {
@@ -231,6 +372,8 @@ impl PreviewStore {
             next_generation: 0,
             tick: 0,
             total_bytes: 0,
+            current_visible: HashSet::new(),
+            current_margin_order: Vec::new(),
         }
     }
 
@@ -248,24 +391,39 @@ impl PreviewStore {
         self.total_bytes
     }
 
-    /// Asks for previews of exactly `wanted_paths_in_order` (nearest
-    /// first - handoff §6.4), decoding at `fit` whichever of them this
-    /// store does not already hold fresh, and evicting least-recently-
-    /// wanted entries that are not in this set once over budget.
+    /// Asks for previews of exactly `visible_paths_in_order` (display
+    /// order - the cells actually on screen right now) and
+    /// `margin_paths_in_order` (the one-screen-either-side margin,
+    /// nearest-first - handoff §6.4), decoding at `fit` whichever of
+    /// them this store does not already hold fresh, and evicting over
+    /// budget (review 209, R3): the visible set is **never** evicted;
+    /// the margin is evicted farthest-from-view first; anything else
+    /// cached (neither visible nor margin) goes first of all, oldest-
+    /// wanted first.
     ///
-    /// Call this with the visible range plus one screen either side
+    /// Call this with the real viewport's own visible range and margin
     /// (the caller's own job - this store does not know about
     /// viewports, scrollables or columns, module boundaries §11), and
     /// also whenever a programmatic scroll changes what is current:
-    /// pass that path too, even if the viewport math has not run again
-    /// yet (handoff §6.4's "the current item's cell gets its preview").
-    pub fn sync_wanted<M, F>(&mut self, wanted_paths_in_order: &[PathBuf], fit: Fit, to_message: F) -> Task<M>
+    /// put that path in `visible_paths_in_order` too, even if the
+    /// viewport math has not run again yet (handoff §6.4's "the
+    /// current item's cell gets its preview").
+    pub fn sync_wanted<M, F>(
+        &mut self,
+        visible_paths_in_order: &[PathBuf],
+        margin_paths_in_order: &[PathBuf],
+        fit: Fit,
+        to_message: F,
+    ) -> Task<M>
     where
         M: Send + 'static,
         F: Fn(PreviewResult) -> M + Send + Clone + 'static,
     {
         self.tick += 1;
         let tick = self.tick;
+
+        self.current_visible = visible_paths_in_order.iter().cloned().collect();
+        self.current_margin_order = margin_paths_in_order.to_vec();
 
         let mut wanted_guard = self
             .wanted
@@ -274,14 +432,18 @@ impl PreviewStore {
         wanted_guard.clear();
 
         let mut tasks = Vec::new();
-        for path in wanted_paths_in_order {
+        for path in visible_paths_in_order.iter().chain(margin_paths_in_order.iter()) {
             if let Some(entry) = self.entries.get_mut(path) {
                 entry.last_wanted_tick = tick;
             }
 
+            let previous_stat = self.entries.get(path).and_then(|entry| entry.stat);
             let needs_request = match self.entries.get(path) {
                 None => true,
-                Some(entry) => matches!(entry.preview, Preview::Loading) && !self.in_flight.contains_key(path),
+                Some(entry) => {
+                    (matches!(entry.preview, Preview::Loading) || entry.needs_check)
+                        && !self.in_flight.contains_key(path)
+                }
             };
 
             if needs_request {
@@ -293,10 +455,14 @@ impl PreviewStore {
                     bytes: 0,
                     stat: None,
                     last_wanted_tick: tick,
+                    needs_check: false,
                 });
+                if let Some(entry) = self.entries.get_mut(path) {
+                    entry.needs_check = false;
+                }
                 wanted_guard.insert(path.clone(), generation);
                 tasks.push(spawn_decode(
-                    PreviewRequest { path: path.clone(), fit, generation },
+                    PreviewRequest { path: path.clone(), fit, generation, previous_stat },
                     Arc::clone(&self.wanted),
                     to_message.clone(),
                 ));
@@ -306,8 +472,9 @@ impl PreviewStore {
         }
         drop(wanted_guard);
 
-        let still_wanted: std::collections::HashSet<&PathBuf> = wanted_paths_in_order.iter().collect();
-        self.evict_to_budget(&still_wanted);
+        let protect = self.current_visible.clone();
+        let margin_order = self.current_margin_order.clone();
+        self.evict_to_budget(&protect, &margin_order);
 
         Task::batch(tasks)
     }
@@ -325,19 +492,56 @@ impl PreviewStore {
         }
         self.in_flight.remove(&path);
 
-        let (preview, bytes) = match outcome {
-            Ok(decoded) => {
-                let bytes = decoded.byte_size();
-                (Preview::Shown(decoded.into_handle()), bytes)
+        match outcome {
+            PreviewOutcome::Cancelled => {
+                // Review 209, R1: never stored as `Unavailable` - that
+                // would show a false "can't be shown" for a file that
+                // was simply never tried. A path with nothing to show
+                // yet is forgotten outright, so the next `sync_wanted`
+                // that wants it treats it as brand new and asks again.
+                // A path that already had something to show (a
+                // freshness recheck, R2, cancelled before it ran) is
+                // left exactly as it was, just asked again later.
+                let never_shown = self
+                    .entries
+                    .get(&path)
+                    .is_none_or(|entry| matches!(entry.preview, Preview::Loading));
+                if never_shown {
+                    self.remove_entry(&path);
+                } else if let Some(entry) = self.entries.get_mut(&path) {
+                    entry.needs_check = true;
+                }
+                return;
             }
-            Err(unavailable) => (Preview::Unavailable(unavailable), 0),
-        };
+            PreviewOutcome::Unchanged => {
+                // Review 209, R2: confirmed unchanged - nothing to
+                // redraw, nothing to re-account in `total_bytes`. The
+                // existing `Preview` (whatever it already was) is
+                // exactly right as it stands.
+                return;
+            }
+            PreviewOutcome::Decoded(decoded) => {
+                let bytes = decoded.byte_size();
+                self.replace_entry(path, Preview::Shown(decoded.into_handle()), bytes, stat);
+            }
+            PreviewOutcome::Unavailable(unavailable) => {
+                self.replace_entry(path, Preview::Unavailable(unavailable), 0, stat);
+            }
+        }
 
-        self.total_bytes = self.total_bytes.saturating_sub(
-            self.entries.get(&path).map(|e| e.bytes as u64).unwrap_or(0),
-        );
+        // Review 209, R3: protect whatever this store was last asked
+        // to show - never an empty set - so a decode landing after the
+        // viewport moved on cannot evict something still on screen.
+        let protect = self.current_visible.clone();
+        let margin_order = self.current_margin_order.clone();
+        self.evict_to_budget(&protect, &margin_order);
+    }
+
+    fn replace_entry(&mut self, path: PathBuf, preview: Preview, bytes: usize, stat: Option<FileStat>) {
+        self.total_bytes = self
+            .total_bytes
+            .saturating_sub(self.entries.get(&path).map(|entry| entry.bytes as u64).unwrap_or(0));
         self.total_bytes = self.total_bytes.saturating_add(bytes as u64);
-
         let tick = self.tick;
         self.entries.insert(
             path,
@@ -346,10 +550,16 @@ impl PreviewStore {
                 bytes,
                 stat,
                 last_wanted_tick: tick,
+                needs_check: false,
             },
         );
+    }
 
-        self.evict_to_budget(&std::collections::HashSet::new());
+    fn remove_entry(&mut self, path: &Path) {
+        if let Some(entry) = self.entries.remove(path) {
+            self.total_bytes = self.total_bytes.saturating_sub(entry.bytes as u64);
+        }
+        self.in_flight.remove(path);
     }
 
     /// Clears every entry and every outstanding request - the whole
@@ -359,6 +569,8 @@ impl PreviewStore {
         self.entries.clear();
         self.in_flight.clear();
         self.total_bytes = 0;
+        self.current_visible.clear();
+        self.current_margin_order.clear();
         self.wanted
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -367,10 +579,11 @@ impl PreviewStore {
 
     /// The media viewer's main image (handoff §6.4): "one entry; the
     /// previous file's is dropped when it moves on." Drops every other
-    /// entry and every other outstanding request outright - so an
-    /// older file's late result finds nothing in `in_flight` to match,
-    /// and is discarded by `apply_result` regardless of its generation
-    /// - then requests `path` fresh.
+    /// entry and every other outstanding request outright, so an older
+    /// file's late result finds nothing in `in_flight` to match and is
+    /// discarded by `apply_result` regardless of its generation. Then
+    /// requests `path` fresh, as the sole visible entry; there is no
+    /// margin here, since there is only ever one image shown at a time.
     pub fn set_current<M, F>(&mut self, path: PathBuf, fit: Fit, to_message: F) -> Task<M>
     where
         M: Send + 'static,
@@ -385,21 +598,23 @@ impl PreviewStore {
             return Task::none();
         }
         self.clear();
-        self.sync_wanted(&[path], fit, to_message)
+        self.sync_wanted(std::slice::from_ref(&path), &[], fit, to_message)
     }
 
     /// Drops entries whose path is no longer in `still_present`
     /// (handoff §6.4: "an entry whose path left the map is dropped"),
-    /// and marks for re-decode any whose on-disk length or
-    /// modification time no longer matches what was decoded ("an
-    /// entry whose length or time changed is decoded again"). The old
-    /// image for a changed entry stays shown (its `Preview` is left
-    /// alone) until the new result arrives - only a fresh `in_flight`
-    /// generation is assigned here; `sync_wanted`'s next call is what
-    /// actually issues the new request, the same as any other
-    /// `Loading` path.
+    /// and marks every entry that stayed for a freshness check
+    /// (review 209, R2) - **no file access here at all**. The real
+    /// check (comparing the file's current length/modification time
+    /// against what this entry was decoded against) runs in the
+    /// decode worker, off the UI thread, the next time this path is
+    /// actually wanted (`sync_wanted`); an unchanged file is not
+    /// decoded again, and a changed one's old `Shown` preview - left
+    /// completely untouched here - stays visible until the new result
+    /// replaces it. Nothing flickers to `Loading` just because a
+    /// rebuild happened.
     pub fn invalidate_stale<I: IntoIterator<Item = PathBuf>>(&mut self, still_present: I) {
-        let still_present: std::collections::HashSet<PathBuf> = still_present.into_iter().collect();
+        let still_present: HashSet<PathBuf> = still_present.into_iter().collect();
 
         self.entries.retain(|path, entry| {
             let keep = still_present.contains(path);
@@ -410,46 +625,52 @@ impl PreviewStore {
             keep
         });
 
-        let changed: Vec<PathBuf> = self
-            .entries
-            .iter()
-            .filter(|(path, entry)| stat_of(path) != entry.stat)
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in changed {
-            if let Some(entry) = self.entries.get_mut(&path) {
-                self.total_bytes = self.total_bytes.saturating_sub(entry.bytes as u64);
-                entry.bytes = 0;
-                entry.preview = Preview::Loading;
-            }
-            self.in_flight.remove(&path);
+        for entry in self.entries.values_mut() {
+            entry.needs_check = true;
         }
     }
 
-    /// Evicts the least-recently-wanted entries first (oldest
-    /// `last_wanted_tick`), skipping anything in `protect` (the
-    /// current call's own wanted set, still being decoded or just
-    /// applied), until `total_bytes` is back within budget or nothing
-    /// evictable is left.
-    fn evict_to_budget(&mut self, protect: &std::collections::HashSet<&PathBuf>) {
+    /// Evicts entries until back within budget, without ever touching
+    /// anything in `protect` (review 209, R3: "cells in view are
+    /// never evicted") - not even if `protect` alone is already over
+    /// budget (this then simply returns still over budget; callers
+    /// measure and report that, rather than this silently growing the
+    /// budget to make it fit). Preference order for what goes first:
+    ///
+    /// 1. anything neither in `protect` nor in `margin_farthest_first`
+    ///    at all (cached, but now entirely out of range) - oldest
+    ///    `last_wanted_tick` first, ties (same tick) broken by path, so
+    ///    this never depends on `HashMap` iteration order;
+    /// 2. `margin_farthest_first`'s own entries, farthest from view
+    ///    first - its *last* elements, since the caller orders it
+    ///    nearest-first (handoff §6.4).
+    fn evict_to_budget(&mut self, protect: &HashSet<PathBuf>, margin_farthest_first: &[PathBuf]) {
         if self.total_bytes <= self.budget_bytes {
             return;
         }
-        let mut candidates: Vec<(PathBuf, u64)> = self
+
+        let margin_set: HashSet<&PathBuf> = margin_farthest_first.iter().collect();
+        let mut others: Vec<(PathBuf, u64)> = self
             .entries
             .iter()
-            .filter(|(path, _)| !protect.contains(path))
+            .filter(|(path, _)| !protect.contains(*path) && !margin_set.contains(path))
             .map(|(path, entry)| (path.clone(), entry.last_wanted_tick))
             .collect();
-        candidates.sort_by_key(|(_, tick)| *tick);
+        others.sort_by(|(path_a, tick_a), (path_b, tick_b)| tick_a.cmp(tick_b).then_with(|| path_a.cmp(path_b)));
 
-        for (path, _) in candidates {
+        for (path, _) in others {
             if self.total_bytes <= self.budget_bytes {
-                break;
+                return;
             }
-            if let Some(entry) = self.entries.remove(&path) {
-                self.total_bytes = self.total_bytes.saturating_sub(entry.bytes as u64);
-                self.in_flight.remove(&path);
+            self.remove_entry(&path);
+        }
+
+        for path in margin_farthest_first.iter().rev() {
+            if self.total_bytes <= self.budget_bytes {
+                return;
+            }
+            if !protect.contains(path) {
+                self.remove_entry(path);
             }
         }
     }
@@ -492,9 +713,10 @@ pub(crate) mod test_support {
                     bytes,
                     stat: None,
                     last_wanted_tick: tick,
+                    needs_check: false,
                 },
             );
-            self.evict_to_budget(&std::collections::HashSet::new());
+            self.evict_to_budget(&std::collections::HashSet::new(), &[]);
         }
 
         pub(crate) fn touch_for_test(&mut self, path: &std::path::Path) {
@@ -509,6 +731,20 @@ pub(crate) mod test_support {
             self.entries.contains_key(path)
         }
 
+        pub(crate) fn budget_bytes_for_test(&self) -> u64 {
+            self.budget_bytes
+        }
+
+        /// Test-only: shrinks (or grows) the budget *without* running
+        /// eviction - for a test that wants to set up several entries
+        /// first (each `insert_shown_for_test` call evicts on its own,
+        /// with no visible/margin protection yet) and only then exceed
+        /// the budget once `sync_wanted`'s own protected eviction is
+        /// what should react to it.
+        pub(crate) fn set_budget_for_test(&mut self, budget_bytes: u64) {
+            self.budget_bytes = budget_bytes;
+        }
+
         pub(crate) fn in_flight_generation_for_test(&self, path: &std::path::Path) -> Option<u64> {
             self.in_flight.get(path).copied()
         }
@@ -519,14 +755,18 @@ pub(crate) mod test_support {
             outcome: Result<Decoded, super::Unavailable>,
             stat: Option<super::FileStat>,
         ) -> super::PreviewResult {
+            let outcome = match outcome {
+                Ok(decoded) => super::PreviewOutcome::Decoded(decoded),
+                Err(unavailable) => super::PreviewOutcome::Unavailable(unavailable),
+            };
             super::PreviewResult { path, generation, outcome, stat }
         }
 
         /// Test-only: a `Shown` entry with a real `stat`, so
         /// `invalidate_stale`'s freshness comparison has something
         /// meaningful to compare against (`insert_shown_for_test`
-        /// leaves `stat: None`, which `invalidate_stale` would always
-        /// treat as changed against a real file).
+        /// leaves `stat: None`, which a freshness check would always
+        /// treat as "nothing to compare against", not "unchanged").
         pub(crate) fn insert_shown_with_stat_for_test(
             &mut self,
             path: PathBuf,

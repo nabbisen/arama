@@ -19,7 +19,6 @@ use std::sync::Mutex;
 
 use iced_runtime::Action;
 use iced_runtime::futures::futures::StreamExt;
-use iced_runtime::futures::futures::executor::block_on;
 use iced_test::core::widget::operation::Outcome;
 use iced_test::core::{clipboard, mouse, time, window};
 use iced_test::runtime::UserInterface;
@@ -59,6 +58,27 @@ pub(crate) fn redraw<Message>(
     );
 }
 
+/// Builds a fresh current-thread Tokio runtime for one test-only
+/// `Task` run (review 209, R4). Not shared/static: a current-thread
+/// runtime's own `block_on` cannot be called concurrently from more
+/// than one OS thread, and `cargo test` runs different tests on
+/// different threads by default - a fresh, short-lived runtime per
+/// call sidesteps that entirely, at the cost of rebuilding one every
+/// time, which is cheap. This is what actually fixes R4's underlying
+/// problem (not a special case in production code, as it was before
+/// this review): `media_preview::store`'s own decode worker calls
+/// `tokio::task::spawn_blocking` unconditionally now, which needs a
+/// real Tokio runtime's own blocking pool to exist wherever a `Task`
+/// that might contain one is actually driven to completion - exactly
+/// what every caller of [`run_focus_task`] and
+/// [`run_task_for_test`] does.
+fn test_tokio_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build a current-thread Tokio runtime for a headless Task run")
+}
+
 /// Runs `task` to completion (review 206 R2): collects its stream
 /// (`iced_runtime::task::into_stream`, public in 0.14.0), and for every
 /// `Action::Widget` it yields, actually runs that operation against
@@ -79,7 +99,7 @@ pub(crate) fn run_focus_task<Message: 'static>(
 ) -> Vec<Message> {
     let mut outputs = Vec::new();
     if let Some(mut stream) = iced_runtime::task::into_stream(task) {
-        block_on(async {
+        test_tokio_runtime().block_on(async {
             while let Some(action) = stream.next().await {
                 match action {
                     // T105 rework (review 206 round 4/R11): an
@@ -102,5 +122,26 @@ pub(crate) fn run_focus_task<Message: 'static>(
         });
     }
     redraw(renderer, raw);
+    outputs
+}
+
+/// Runs `task` to completion on a fresh current-thread Tokio runtime
+/// and returns every `Action::Output` message it produces, in order -
+/// for a test that only needs a `Task`'s own result (e.g.
+/// `media_preview::store`'s own decode tasks, T110), with no widget
+/// tree and no `Operation` to drive at all. Lighter than
+/// [`run_focus_task`] for exactly that reason; the two share the same
+/// Tokio-runtime fix (review 209, R4).
+pub(crate) fn run_task_for_test<Message: Send + 'static>(task: iced::Task<Message>) -> Vec<Message> {
+    let mut outputs = Vec::new();
+    if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+        test_tokio_runtime().block_on(async {
+            while let Some(action) = stream.next().await {
+                if let Action::Output(message) = action {
+                    outputs.push(message);
+                }
+            }
+        });
+    }
     outputs
 }

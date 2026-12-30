@@ -58,8 +58,17 @@ pub fn compact<'a, Message: 'a>(preview: &Preview, size_px: u32) -> Element<'a, 
 pub fn full<'a, Message: 'a>(preview: &Preview) -> Element<'a, Message> {
     match preview {
         Preview::Shown(handle) => image(handle.clone()).into(),
-        Preview::Loading => text(t("preview.full.loading")).into(),
-        Preview::Unavailable(reason) => text(full_sentence(*reason)).into(),
+        // Review 209, R8: centred, not left-aligned, and given the
+        // width to actually wrap into more than one line - a bare
+        // `text(..)` shrinks to its own natural (unwrapped) width, at
+        // which "centred" and "left-aligned" would look identical; the
+        // caller's own `container(..).width(Fill).center(Fill)`
+        // (`media_focus_dialog/view.rs`) is what gives this `Fill` an
+        // actual extent to wrap and centre within.
+        Preview::Loading => text(t("preview.full.loading")).width(Fill).align_x(Center).into(),
+        Preview::Unavailable(reason) => {
+            text(full_sentence(*reason)).width(Fill).align_x(Center).into()
+        }
     }
 }
 

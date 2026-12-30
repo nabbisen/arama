@@ -43,6 +43,19 @@ impl App {
         // and the `ToastSweep` message it drove are removed - the toast
         // stack keeps its own time and publishes a toast's own
         // `on_dismiss` when it is due, with no subscription from arama.
-        Subscription::batch([key_sub, similar_pairs_progress_sub])
+
+        // Review 209 (R6): `iced::window::Event::Rescaled(f32)` is the
+        // only way arama learns a window moved to a different-DPI
+        // monitor or the system scale changed after startup - there is
+        // no separate "rescale" subscription, so this takes every
+        // window event and only acts on that one variant, the same
+        // `_ => Message::NoOp` pattern `key_sub` above already uses for
+        // events this RFC does not use.
+        let rescale_sub = iced::window::events().map(|(_id, event)| match event {
+            iced::window::Event::Rescaled(factor) => Message::WindowScaleFactorChanged(factor),
+            _ => Message::NoOp,
+        });
+
+        Subscription::batch([key_sub, similar_pairs_progress_sub, rescale_sub])
     }
 }

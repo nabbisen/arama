@@ -74,17 +74,35 @@ pub enum Fit {
 /// A successfully decoded image: RGBA8 pixels, a non-zero size, and a
 /// pixel count that matches that size exactly.
 ///
-/// The constructor is private - [`decode`] is the only place one is
-/// built outside this module's own tests (`decode/tests.rs` shows the
-/// private constructor itself refusing a mismatched length, which is
-/// what makes a bad [`Decoded`] impossible to reach
-/// [`into_handle`](Decoded::into_handle) through any path, public or
-/// not).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The constructor is `pub(crate)`, not fully private (review 209,
+/// R7, correcting this comment's earlier claim that it was private) -
+/// [`decode`] is the only *production* path that ever builds one, with
+/// an already-measured width, height and pixel buffer; the
+/// crate-internal visibility exists only so `media_preview::store`'s
+/// own test-only helpers (a different module from this one) can build
+/// a placeholder `Decoded` without a real file. `decode/tests.rs`'s
+/// own test is still the one that shows the constructor itself
+/// refusing a mismatched length, which is what makes a bad [`Decoded`]
+/// impossible to reach [`into_handle`](Decoded::into_handle) through
+/// any path, public or not.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Decoded {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
+}
+
+impl std::fmt::Debug for Decoded {
+    /// Review 209, R7: a derived `Debug` would print every pixel - this
+    /// prints only the size and byte count, which is all a failed
+    /// assertion or a log line ever needs to say.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decoded")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("byte_size", &self.pixels.len())
+            .finish()
+    }
 }
 
 impl Decoded {
