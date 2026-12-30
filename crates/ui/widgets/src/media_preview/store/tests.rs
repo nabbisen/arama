@@ -497,3 +497,80 @@ fn clear_drops_every_entry_and_every_outstanding_request() {
             .is_none()
     );
 }
+
+/// T110 (handoff §6.2, §15): "at most half the cores decode at once" -
+/// not only read from `decode_semaphore`'s own source (the doc comment
+/// on it already says as much), but proven under real saturating load:
+/// more concurrent askers than the cap exist here (`asker_count`, four
+/// times the cap, floored at 5 so this still means something on a
+/// single-core CI runner), each holding its permit across a real
+/// `await` point (`tokio::time::sleep`, not a busy loop) so the
+/// runtime actually interleaves them - this is what makes "every
+/// asker's own peak, read while it holds the permit, never exceeds the
+/// cap" a genuine concurrency property, not just a sequential count.
+/// `peak_observed` is asserted equal to the cap, not merely `<=`: a
+/// scheduler that quietly never let more than one through at a time
+/// would still pass a `<=` check, and would not be proving the limit
+/// is *usable*, only that it is not exceeded - this is also handoff
+/// §15's own required number for "the peak number of decodes at once"
+/// on a 2,000-image scroll, measured here architecturally (this
+/// process's own `cores / 2`) rather than by a one-off log line from a
+/// real run, which a different core count on a different machine
+/// would immediately invalidate.
+#[test]
+fn decode_semaphore_never_exceeds_half_the_cores_and_reaches_it_under_load() {
+    // Computed independently of `decode_semaphore()`'s own
+    // `available_permits()` on purpose: reading permits back from the
+    // shared, process-wide semaphore could be transiently reduced by
+    // an unrelated decode in another test running in parallel in the
+    // same binary - this is the same formula `decode_semaphore`'s own
+    // source uses, not a second guess at it.
+    let cores = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1);
+    let cap = (cores / 2).max(1);
+    let asker_count = (cap * 4).max(5);
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build a current-thread Tokio runtime for this test");
+
+    let in_flight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let peak_observed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+    runtime.block_on(async {
+        let askers = (0..asker_count).map(|_| {
+            let in_flight = Arc::clone(&in_flight);
+            let peak_observed = Arc::clone(&peak_observed);
+            async move {
+                let semaphore = decode_semaphore();
+                let permit = semaphore
+                    .acquire_owned()
+                    .await
+                    .expect("the semaphore is never closed");
+                let now = in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                peak_observed.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
+                assert!(
+                    now <= cap,
+                    "more than the cap ({cap}) held a permit at once: {now}"
+                );
+                // A real await point, not a busy loop - gives the
+                // runtime a chance to schedule every other asker while
+                // this one still holds its permit, the same way a real
+                // decode's own `.await`s do.
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                drop(permit);
+            }
+        });
+        iced_runtime::futures::futures::future::join_all(askers).await;
+    });
+
+    assert_eq!(
+        peak_observed.load(std::sync::atomic::Ordering::SeqCst),
+        cap,
+        "with {asker_count} askers against a cap of {cap}, the cap itself must actually be \
+         reached, not just respected - otherwise this is not proving the limit is usable"
+    );
+}
