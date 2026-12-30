@@ -167,3 +167,56 @@ fn select_current_pair_sets_the_index_directly() {
     let _ = dialog.update(Message::SelectCurrentPair(2));
     assert_eq!(dialog.current_pair_left_path(), Some("c.png".to_string()));
 }
+
+#[test]
+fn moving_past_the_last_scroll_viewport_still_requests_the_current_pair_s_previews() {
+    // T110 (handoff §6.4, R9): "a programmatic scroll... counts too" -
+    // ↑ ↓ moves `current_pair_index` by keyboard, which snora's own
+    // `into_view` then scrolls to without ever firing `Scrolled`.
+    // `request_pair_previews` must union the new current pair's own
+    // two paths in even though the row sits outside the last real
+    // scroll viewport this dialog ever saw.
+    let mut dialog = SimilarPairsDialog::new(
+        dir_node(),
+        Some(vec![
+            pair("a.png", "a2.png", 0.9),
+            pair("b.png", "b2.png", 0.8),
+            pair("c.png", "c2.png", 0.7),
+            pair("d.png", "d2.png", 0.6),
+            pair("e.png", "e2.png", 0.5),
+            pair("f.png", "f2.png", 0.4),
+        ]),
+        0.5,
+        None,
+        1.0,
+    );
+    // A viewport narrow enough that only the first row (414px: 384 +
+    // 20 + 10, `PAIR_ROW_VERTICAL_EXTENT`) is on screen or in its
+    // margin.
+    dialog.last_viewport = Some(crate::media_preview::Viewport {
+        scroll_offset: 0.0,
+        viewport_extent: 50.0,
+    });
+    for _ in 0..5 {
+        let _ = dialog.update(Message::Move(Move::Down));
+    }
+
+    assert_eq!(
+        dialog.current_pair_left_path(),
+        Some("f.png".to_string()),
+        "five Down moves from row 0 over 6 pairs lands on the last one"
+    );
+    assert!(
+        dialog
+            .preview_store
+            .is_requested(std::path::Path::new("f.png")),
+        "the current pair's left preview must be requested even though \
+         the last known scroll viewport only ever covered the first row"
+    );
+    assert!(
+        dialog
+            .preview_store
+            .is_requested(std::path::Path::new("f2.png")),
+        "the current pair's right preview must be requested too"
+    );
+}

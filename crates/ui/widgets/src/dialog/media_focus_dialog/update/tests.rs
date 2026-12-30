@@ -170,3 +170,47 @@ fn select_current_item_sets_the_index_directly() {
         Some(std::path::PathBuf::from("c.png"))
     );
 }
+
+#[test]
+fn moving_the_strip_past_the_last_scroll_viewport_still_requests_its_preview() {
+    // T110 (handoff §6.4, R9): "a programmatic scroll... counts too" -
+    // ← → moves `current_strip_index` by keyboard, which snora's own
+    // `into_view` then scrolls to without ever firing `StripScrolled`.
+    // `request_strip_previews` must union the new current item in even
+    // though it sits outside the last real scroll viewport this dialog
+    // ever saw.
+    let mut dialog = dialog();
+    let _ = dialog.update(ready(vec![
+        item("a.png", 0.9),
+        item("b.png", 0.8),
+        item("c.png", 0.7),
+        item("d.png", 0.6),
+        item("e.png", 0.5),
+        item("f.png", 0.4),
+    ]));
+    // A viewport narrow enough that only the first cell (404px: 384 +
+    // 20 padding, `request_strip_previews`'s own `CELL_EXTENT`) is on
+    // screen or in its margin.
+    dialog.strip_last_viewport = Some(crate::media_preview::Viewport {
+        scroll_offset: 0.0,
+        viewport_extent: 50.0,
+    });
+    let _ = dialog.update(Message::Move(Move::Right)); // index 0 -> 1
+    let _ = dialog.update(Message::Move(Move::Right)); // index 1 -> 2
+    let _ = dialog.update(Message::Move(Move::Right)); // index 2 -> 3
+    let _ = dialog.update(Message::Move(Move::Right)); // index 3 -> 4
+    let _ = dialog.update(Message::Move(Move::Right)); // index 4 -> 5
+
+    assert_eq!(
+        dialog.current_strip_item_path(),
+        Some(std::path::PathBuf::from("f.png")),
+        "five Right moves from index 0 over 6 items lands on the last one"
+    );
+    assert!(
+        dialog
+            .strip_preview_store
+            .is_requested(std::path::Path::new("f.png")),
+        "the current item's preview must be requested even though the \
+         last known scroll viewport only ever covered the first cell"
+    );
+}
