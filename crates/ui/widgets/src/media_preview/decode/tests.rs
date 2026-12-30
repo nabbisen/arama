@@ -312,6 +312,36 @@ fn decoded_try_new_rejects_a_pixel_count_that_does_not_match() {
 }
 
 #[test]
+fn side_px_rounds_up_from_logical_times_scale() {
+    // Review 209, R11's own three required cases.
+    assert_eq!(side_px(224, 1.0), 224);
+    assert_eq!(side_px(224, 1.2), 269); // 268.8 -> 269
+    assert_eq!(side_px(128, 2.0), 256);
+}
+
+#[test]
+fn debug_output_never_contains_the_pixel_bytes() {
+    // Review 209, R7: `Decoded`'s manual `Debug` impl must print only
+    // the size and byte count, never the pixels themselves - a 2x2
+    // image whose every byte is the sentinel 0x5A makes this easy to
+    // check for directly: the sentinel byte value must not appear in
+    // the formatted output at all (it isn't part of any digit, "width",
+    // "height" or "byte_size" string).
+    const SENTINEL: u8 = 0x5A;
+    let decoded = Decoded::try_new(2, 2, vec![SENTINEL; 2 * 2 * 4]).unwrap();
+
+    let debug_output = format!("{decoded:?}");
+
+    assert!(
+        !debug_output.contains(&SENTINEL.to_string()),
+        "Debug output must not contain pixel bytes: {debug_output:?}"
+    );
+    assert!(debug_output.contains("width"), "{debug_output:?}");
+    assert!(debug_output.contains("height"), "{debug_output:?}");
+    assert!(debug_output.contains("byte_size"), "{debug_output:?}");
+}
+
+#[test]
 fn into_handle_consumes_a_decoded_image_of_the_expected_size() {
     let decoded = Decoded::try_new(2, 2, vec![0; 16]).unwrap();
     let handle = decoded.into_handle();

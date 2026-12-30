@@ -183,16 +183,30 @@ pub enum Message {
     /// decides whether to actually open the menu (only when `RoutingResult::
     /// focused` is `Gallery`) and where (`current_item_bounds`).
     GalleryContextMenuKeyRouted(RoutingResult),
-    /// Review 209 (R6): the window's real scale factor, read once at
-    /// startup (`App::new`'s own task, via `iced::window::latest`/
-    /// `scale_factor`) and again every time `iced::window::events()`
-    /// reports `Event::Rescaled` (the window moved to a different-DPI
-    /// monitor, or the system scale setting changed). `media_preview`'s
-    /// `Fit::Cover { side_px }` is specified in *physical* pixels
-    /// (logical cell size × this factor) - stored here so the gallery
-    /// and dialogs that will eventually request `Fit::Cover` previews
-    /// can read it without tracking it themselves.
+    /// Review 209 (R6, then R11): the window's real scale factor,
+    /// read once the window actually exists (`Message::WindowOpened`'s
+    /// own task) and again every time `iced::event::listen_with`
+    /// reports `Event::Window(window::Event::Rescaled(_))` (the window
+    /// moved to a different-DPI monitor, or the system scale setting
+    /// changed). `media_preview::side_px` is what every `Fit::Cover`
+    /// caller uses to turn a logical cell side and this factor into
+    /// physical pixels - stored here so the gallery and dialogs that
+    /// will eventually request `Fit::Cover` previews can read it
+    /// without tracking it themselves.
     WindowScaleFactorChanged(f32),
+    /// Review 209 (R11): `iced::window::open_events()` fired for a
+    /// window that just opened - `update` answers with a `Task` that
+    /// reads that window's real scale factor (`iced::window::
+    /// scale_factor(id)`) and reports it back through
+    /// `WindowScaleFactorChanged`. This replaces round 2's boot-time
+    /// `window::latest()` query, which could run *before* the window
+    /// existed (iced 0.14 does not guarantee the order) and fall back
+    /// to `1.0` with nothing to ever correct it afterwards, since a
+    /// scale factor that never changes produces no `Rescaled` event.
+    /// Reacting to `Opened` instead has no such race: it is iced's own
+    /// notification that the window - and therefore a real scale
+    /// factor to ask for - now exists.
+    WindowOpened(iced::window::Id),
     /// The keyboard subscription's fallback for events this RFC does not
     /// use (`KeyReleased`, `ModifiersChanged`) - `Subscription::map`
     /// requires producing a `Message` for every event on the stream, and

@@ -71,6 +71,20 @@ pub enum Fit {
     Cover { side_px: u32 },
 }
 
+/// Review 209, R11: the one place `side_px` is computed, from a cell's
+/// logical side (the thumbnail-size setting, or a dialog's own fixed
+/// cell size) and the window's real scale factor
+/// (`App::window_scale_factor`, R6) - every `Fit::Cover` caller uses
+/// this, not its own `as f32 * scale as u32` arithmetic, so a rounding
+/// choice is made once. Rounds **up** (`ceil`), never down: a cell
+/// asking for fewer physical pixels than its own size would upscale a
+/// `Cover`-fit image at draw time, which looks soft for no reason the
+/// user can see - the same problem R6 exists to avoid in the first
+/// place.
+pub fn side_px(logical: u32, scale: f32) -> u32 {
+    (logical as f32 * scale).ceil() as u32
+}
+
 /// A successfully decoded image: RGBA8 pixels, a non-zero size, and a
 /// pixel count that matches that size exactly.
 ///

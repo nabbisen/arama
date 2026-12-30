@@ -199,15 +199,37 @@ impl std::fmt::Debug for PreviewResult {
 }
 
 /// Test-only instrumentation (review 209, R2's "count the decodes"):
-/// how many times `decode::decode` has actually been called by any
+/// every path `decode::decode` has actually been called with, by any
 /// `PreviewStore` in this test binary. Compiles to nothing outside
 /// `#[cfg(test)]` - production code is unaffected, and never branches
 /// on whether it is being tested (review 209, R4's own point, applied
-/// here too: the counter is purely additive observation, not a second
-/// code path).
+/// here too: the instrumentation is purely additive observation, not a
+/// second code path).
+///
+/// A *log of paths*, not a single shared counter: `cargo test` runs
+/// tests on multiple threads by default, and several tests in this file
+/// exercise a real decode concurrently, each on its own temp-file path.
+/// A single process-wide `AtomicUsize` (this module's own earlier
+/// version, found flaky while verifying R9) cannot tell "this test's
+/// one decode" apart from "some unrelated, concurrently-running test's
+/// decode of a different file" - counting only entries equal to a
+/// test's own (unique, freshly-made) path removes that race entirely,
+/// with no `--test-threads=1` and no new dependency.
 #[cfg(test)]
-pub(crate) static DECODE_CALL_COUNT_FOR_TEST: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+pub(crate) static DECODE_CALLS_FOR_TEST: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Test-only: how many times `path` specifically has been decoded, by
+/// any store, since the test binary started.
+#[cfg(test)]
+pub(crate) fn decode_call_count_for_test(path: &Path) -> usize {
+    DECODE_CALLS_FOR_TEST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|p| p.as_path() == path)
+        .count()
+}
 
 /// Runs one decode off the UI thread, behind the shared semaphore.
 /// Before actually decoding, it checks `still_wanted` again - a
@@ -256,7 +278,10 @@ where
                     return (PreviewOutcome::Unchanged, stat);
                 }
                 #[cfg(test)]
-                DECODE_CALL_COUNT_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                DECODE_CALLS_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(decode_path.clone());
                 let outcome = match decode::decode(&decode_path, fit) {
                     Ok(decoded) => PreviewOutcome::Decoded(decoded),
                     Err(unavailable) => PreviewOutcome::Unavailable(unavailable),

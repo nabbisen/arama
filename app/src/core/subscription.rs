@@ -44,18 +44,37 @@ impl App {
         // stack keeps its own time and publishes a toast's own
         // `on_dismiss` when it is due, with no subscription from arama.
 
-        // Review 209 (R6): `iced::window::Event::Rescaled(f32)` is the
-        // only way arama learns a window moved to a different-DPI
-        // monitor or the system scale changed after startup - there is
-        // no separate "rescale" subscription, so this takes every
-        // window event and only acts on that one variant, the same
-        // `_ => Message::NoOp` pattern `key_sub` above already uses for
-        // events this RFC does not use.
-        let rescale_sub = iced::window::events().map(|(_id, event)| match event {
-            iced::window::Event::Rescaled(factor) => Message::WindowScaleFactorChanged(factor),
-            _ => Message::NoOp,
+        // Review 209 (R10, replacing round 2's `window::events().map(...)`):
+        // that version mapped *every* window event to a `Message` -
+        // `Rescaled` to `WindowScaleFactorChanged`, everything else to
+        // `Message::NoOp` - on the mistaken assumption that
+        // `listen_with`'s own runtime filtered out the events this task
+        // does not care about, the same way `key_sub` above relies on
+        // `event::Status::Ignored` to filter keys. It does not:
+        // `iced_futures::event::listen_with` only ever drops
+        // `RedrawRequested` itself, so every window move, resize step,
+        // focus change and file-hover event reached `update` as a
+        // `NoOp`, and iced rebuilds `view()` after every message - one
+        // full gallery rebuild (a cell per file, RFC 048 §1) per resize
+        // step on a large library. `iced::event::listen_with`'s filter
+        // function returns `Option<Message>` *before* any `Message` is
+        // produced, so returning `None` for everything but `Rescaled`
+        // drops those events at the source - no `NoOp` is ever built for
+        // them, and no `view()` rebuild follows.
+        let rescale_sub = iced::event::listen_with(|event, _status, _window_id| match event {
+            iced::Event::Window(iced::window::Event::Rescaled(factor)) => {
+                Some(Message::WindowScaleFactorChanged(factor))
+            }
+            _ => None,
         });
 
-        Subscription::batch([key_sub, similar_pairs_progress_sub, rescale_sub])
+        // Review 209 (R11): the window's own `Opened` event, answered in
+        // `update` with a `Task` that reads that window's real scale
+        // factor - see `Message::WindowOpened`'s doc comment for why
+        // this replaced the boot-time `window::latest()` query that used
+        // to live in `App::new`.
+        let window_opened_sub = iced::window::open_events().map(Message::WindowOpened);
+
+        Subscription::batch([key_sub, similar_pairs_progress_sub, rescale_sub, window_opened_sub])
     }
 }

@@ -31,7 +31,7 @@ pub mod decode;
 pub mod store;
 pub mod view;
 
-pub use decode::{Decoded, Fit, Unavailable};
+pub use decode::{Decoded, Fit, Unavailable, side_px};
 pub use store::{Preview, PreviewResult, PreviewStore};
 
 #[cfg(test)]

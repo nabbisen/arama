@@ -72,6 +72,12 @@ impl App {
                 self.window_scale_factor = factor;
                 Task::none()
             }
+            // Review 209, R11: ask the window that just opened for its
+            // own real scale factor - see `Message::WindowOpened`'s doc
+            // comment for why this replaces a boot-time guess.
+            Message::WindowOpened(id) => {
+                iced::window::scale_factor(id).map(Message::WindowScaleFactorChanged)
+            }
             Message::NoOp => Task::none(),
         }
     }

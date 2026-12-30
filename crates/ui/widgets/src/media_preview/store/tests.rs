@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 
 use super::*;
 
@@ -292,13 +291,20 @@ fn an_unchanged_file_is_not_decoded_again_after_a_map_rebuild() {
     let path = dir.path().join("same.png");
     write_minimal_png(&path, 2, 2);
 
-    let before = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
+    // `path` is this test's own, freshly made temp file - counting only
+    // decodes of this exact path (not a process-wide total) keeps this
+    // assertion correct even while other tests decode their own,
+    // different files concurrently (`cargo test`'s default parallel
+    // threads; see `decode_call_count_for_test`'s own doc comment).
     let first_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
     let first_result = crate::test_support::run_task_for_test(first_task).pop().unwrap();
     store.apply_result(first_result);
     assert!(matches!(store.preview(&path), Preview::Shown(_)));
-    let after_first = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
-    assert_eq!(after_first - before, 1, "the first request for a never-seen path must decode exactly once");
+    assert_eq!(
+        decode_call_count_for_test(&path),
+        1,
+        "the first request for a never-seen path must decode exactly once"
+    );
 
     // The file is untouched - a rebuild marks it for a check anyway,
     // but the check itself must find it unchanged and skip decoding.
@@ -306,8 +312,11 @@ fn an_unchanged_file_is_not_decoded_again_after_a_map_rebuild() {
     let second_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
     let second_result = crate::test_support::run_task_for_test(second_task).pop().unwrap();
     store.apply_result(second_result);
-    let after_second = DECODE_CALL_COUNT_FOR_TEST.load(Ordering::SeqCst);
-    assert_eq!(after_second, after_first, "an unchanged file must not be decoded again");
+    assert_eq!(
+        decode_call_count_for_test(&path),
+        1,
+        "an unchanged file must not be decoded again"
+    );
     assert!(matches!(store.preview(&path), Preview::Shown(_)));
 }
 

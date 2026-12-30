@@ -642,19 +642,14 @@ impl App {
         } else {
             Task::none()
         };
-        // Review 209 (R6): the window's own real scale factor, read
-        // once the window actually exists - `iced::window::latest()`
-        // (`Task<Option<window::Id>>`) first, then `iced::window::
-        // scale_factor(id)` (`Task<f32>`) for that window; `None` (no
-        // window yet, which should not happen for a normal launch)
-        // keeps the `1.0` default above rather than guessing.
-        let window_scale_factor_task = iced::window::latest()
-            .then(|window_id| match window_id {
-                Some(id) => iced::window::scale_factor(id),
-                None => Task::done(1.0),
-            })
-            .map(Message::WindowScaleFactorChanged);
-        let task = Task::batch([setup_task, ffmpeg_task, cache_task, window_scale_factor_task]);
+        // Review 209, R11: no boot-time scale-factor query here any
+        // more - `subscription()`'s `window_opened_sub` answers
+        // `Message::WindowOpened` with the real query once the window
+        // actually exists, which this task could not guarantee (iced
+        // 0.14 does not promise `window::latest()` sees a window this
+        // early). One path, not two, for the same reason R4 removed
+        // `spawn_decode`'s own runtime-detection branch.
+        let task = Task::batch([setup_task, ffmpeg_task, cache_task]);
 
         (
             Self {
