@@ -359,6 +359,61 @@ mod real_routing {
             });
         }
     }
+
+    /// T110 (review 209 round 5 dispatch item 6, R20): the positive
+    /// counterpart the three `find_focused_collection_reports_none_*`
+    /// tests above never covered - `Gallery::CURRENT_ITEM_ID` has a
+    /// real, stable id (same as the *Similar pairs* button above), so
+    /// it is focused the same way, by id, against the real `App::
+    /// view()`. A real-window session driving `End`/arrow keys through
+    /// `wtype` after `Tab`-ing onto this exact cell (confirmed focused
+    /// there via a visible focus ring) produced no observable movement
+    /// this round - this test exists to settle, with the real
+    /// `Operation` rather than a screenshot, whether that is a real
+    /// routing gap or a synthetic-input quirk of that harness.
+    #[test]
+    fn find_focused_collection_reports_gallery_when_its_current_item_has_focus() {
+        with_scratch_home("gallery-current-item", |app| {
+            let result =
+                routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
+            assert_eq!(
+                result.focused,
+                Some(FocusedCollection::Gallery),
+                "find_focused_collection must report Gallery with the real current-item \
+                 cell focused - got {:?}",
+                result.focused
+            );
+            assert!(
+                result.grid_width.is_some(),
+                "grid_width must be known once the current item has real focus"
+            );
+        });
+    }
+
+    /// The other half of the above: routing a real arrow key through
+    /// that real `Some(FocusedCollection::Gallery)` report must
+    /// actually move the gallery's current item, the same assertion
+    /// shape as `an_arrow_through_the_real_none_moves_no_collection`
+    /// above but for the one target that must move.
+    #[test]
+    fn an_arrow_through_the_real_gallery_focus_moves_its_current_item() {
+        with_scratch_home("gallery-arrow-moves", |mut app| {
+            let before = app.gallery.current_item_path();
+            let result =
+                routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
+            assert_eq!(result.focused, Some(FocusedCollection::Gallery));
+
+            let (key, modifiers) = arrow_right();
+            let _ = app.handle_collection_key_routed(result, key, modifiers);
+
+            assert_ne!(
+                app.gallery.current_item_path(),
+                before,
+                "an arrow routed through a real Gallery focus report must move the \
+                 gallery's current item"
+            );
+        });
+    }
 }
 
 #[test]
