@@ -284,7 +284,6 @@ impl App {
                                         &image_cache_reader,
                                         &video_cache_reader,
                                     ),
-                                    self.settings.thumbnail_size,
                                     self.window_scale_factor,
                                 )
                                 .map(Message::GalleryMessage);
@@ -607,7 +606,7 @@ impl App {
         // for what should be on screen (`recheck_cache: true`).
         let gallery_task = self
             .gallery
-            .refresh_visible(true, self.settings.thumbnail_size, self.window_scale_factor)
+            .refresh_visible(self.window_scale_factor)
             .map(Message::GalleryMessage);
         // T105 rework (review 206 round 2, R7): round 2's own first
         // attempt at this re-issued `focus(PRUNE_TARGET_INPUT_ID)` from

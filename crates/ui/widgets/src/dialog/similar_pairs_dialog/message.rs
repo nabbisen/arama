@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+
+use iced::Size;
+
 use crate::media_preview::PreviewResult;
 
 use super::types::EmbeddingsReadyResult;
@@ -53,32 +57,27 @@ pub enum Message {
     /// by the caller (`App::handle_similar_pairs_dialog_message`), the
     /// same as `MediaItemDoubleClicked` - never a copy of what it does.
     Activate,
-    /// T110 (handoff §6.4, R9): the list's scrollable reported a new
-    /// viewport - built in `view.rs`'s own `on_scroll`.
-    Scrolled(iced::widget::scrollable::Viewport),
     /// T110 (handoff §6.2, §6.4, R9): one of the list's own previews
     /// finished decoding (or turned out unavailable, cancelled, or
     /// unchanged).
     PreviewResult(PreviewResult),
-    /// T110 (review 209 round 3, R12/R13): a real measurement of this
-    /// list's own scrollable - what fixes R12 (a list short enough to
-    /// fit on screen never fires a real `Scrolled` at all, the same
-    /// root cause the gallery's own `Measured`'s doc comment explains)
-    /// and what every R13 trigger (a fresh scan, a window resize, a
-    /// rescale) asks for instead of trusting a `last_viewport` that
-    /// trigger may itself have made stale.
-    Remeasured(Measured),
-}
-
-/// T110 (review 209 round 3, R12): a real measurement of this list's
-/// own scrollable (`SimilarPairsDialog::SCROLLABLE_ID`) - the pairs
-/// list's counterpart to the gallery's `gallery::message::Measured` and
-/// the strip's `media_focus_dialog::message::StripMeasured`, without a
-/// grid-width sensor (the list is a single column, not a wrapping
-/// grid, so it has no equivalent to measure).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Measured {
-    pub scroll_offset: f32,
-    pub viewport_extent: f32,
-    pub found: bool,
+    /// T110 (review 209 round 4, R18): the outer sensor's `on_show`/
+    /// `on_hide` - one of a pair's two images came within, or left, the
+    /// one-screen prefetch margin (`arama_ui_widgets::media_preview::
+    /// visibility`). Carries no `window_scale_factor` of its own -
+    /// `SimilarPairsDialog::update` takes it as its own second
+    /// parameter instead, the same convention as `MediaFocusDialog`.
+    CellNear(PathBuf),
+    CellFar(PathBuf),
+    /// The inner sensor's `on_show`/`on_hide`/`on_resize` - one of a
+    /// pair's two images is now strictly on screen (with its real
+    /// rendered size, `side_px`'s source), left the screen entirely, or
+    /// changed size while still shown.
+    CellInView(PathBuf, Size),
+    CellOutOfView(PathBuf),
+    CellResized(PathBuf, Size),
+    /// T110 (review 209 round 4, R18): the window's scale factor
+    /// changed with no image's own logical bounds moving at all, so no
+    /// sensor fires on its own - `App` dispatches this explicitly.
+    Rescaled,
 }

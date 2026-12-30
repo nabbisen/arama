@@ -90,17 +90,19 @@ fn dialog_with_a_similar_media_strip() -> MediaFocusDialog {
         CacheLookupStrategy::default(),
         0.5,
         None,
-        1.0,
     );
     let items = (0..5)
         .map(|i| item(&format!("/fixture/t102-strip-{i}.jpg"), 0.9))
         .collect();
-    let _ = dialog.update(Message::SimilarMediaReady(SimilarityReadOutcome {
-        items,
-        had_errors: false,
-        nothing_indexed: false,
-        ffmpeg_missing_with_videos: false,
-    }));
+    let _ = dialog.update(
+        Message::SimilarMediaReady(SimilarityReadOutcome {
+            items,
+            had_errors: false,
+            nothing_indexed: false,
+            ffmpeg_missing_with_videos: false,
+        }),
+        1.0,
+    );
     assert_eq!(
         dialog.current_strip_item_path(),
         Some(std::path::PathBuf::from("/fixture/t102-strip-0.jpg")),

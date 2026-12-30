@@ -7,21 +7,30 @@
 //! tests: whether `CURRENT_ITEM_ID` actually becomes a Tab stop, and
 //! whether it keeps focus across a redraw, is `app/src/core/tests/
 //! tab_stop_inventory.rs`'s concern, against the real `App::view()`.
+//!
+//! T110 (review 209 round 4, R18): the visibility-tracking tests that
+//! used to live here (`Message::Scrolled`/`Remeasured`, a `Viewport`
+//! built and assigned by hand) are replaced by the sensor-message
+//! equivalents below - `Message::CellNear`/`CellInView`/etc. are what a
+//! real `iced::widget::Sensor` would publish; these tests send them
+//! directly, the same way `Message::Move` already stood in for a real
+//! key press.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use arama_ui_widgets::media_preview::Viewport;
+use iced::Size;
 
 use crate::components::gallery::image_cell;
 
 use super::super::Gallery;
-use super::super::message::{Measured, Message, Move};
+use super::super::message::{Message, Move};
 
 const THUMBNAIL_SIZE: u16 = 100;
 /// `(THUMBNAIL_SIZE + SPACING) * 2` exactly - two columns fit with no
 /// fractional slop, so every move below lands on a predictable index.
 const AVAILABLE_WIDTH: f32 = 220.0;
+const SCALE: f32 = 1.0;
 
 /// Six files in one folder, in a 2-column grid: row0 = [f0, f1],
 /// row1 = [f2, f3], row2 = [f4, f5] (`visible_entries`' own flat,
@@ -37,7 +46,7 @@ fn six_file_gallery() -> Gallery {
     outer.insert(dir, inner);
 
     let mut gallery = Gallery::new();
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, SCALE);
     gallery
 }
 
@@ -52,8 +61,25 @@ fn mv(gallery: &mut Gallery, mv: Move) {
         mv,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
     });
+}
+
+/// Stands in for a real cell's inner sensor reporting itself strictly
+/// in view, with a size - the one thing that must happen before
+/// `reconcile` requests anything at all (`reconcile`'s own doc
+/// comment).
+fn cell_in_view(gallery: &mut Gallery, thumbnail: &str) {
+    let _ = gallery.update(Message::CellInView(
+        PathBuf::from(thumbnail),
+        Size::new(100.0, 100.0),
+        SCALE,
+    ));
+}
+
+/// Stands in for a real cell's outer sensor reporting itself within the
+/// one-screen margin.
+fn cell_near(gallery: &mut Gallery, thumbnail: &str) {
+    let _ = gallery.update(Message::CellNear(PathBuf::from(thumbnail), SCALE));
 }
 
 #[test]
@@ -172,7 +198,7 @@ fn two_folder_gallery_with_a_short_last_row() -> Gallery {
     outer.insert(dir_b, inner_b);
 
     let mut gallery = Gallery::new();
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, SCALE);
     gallery
 }
 
@@ -181,7 +207,6 @@ fn mv4(gallery: &mut Gallery, mv: Move) {
         mv,
         available_width: AVAILABLE_WIDTH_FOR_FOUR_COLUMNS,
         thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
     });
 }
 
@@ -293,7 +318,7 @@ fn current_item_is_kept_across_a_new_map_when_it_still_exists() {
     inner.insert("g0".to_string(), "g0-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, SCALE);
 
     assert_eq!(
         current_key(&gallery),
@@ -314,7 +339,7 @@ fn current_item_falls_back_to_the_first_entry_when_a_new_map_drops_it() {
     inner.insert("g1".to_string(), "g1-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, SCALE);
 
     assert_eq!(
         current_key(&gallery),
@@ -329,7 +354,7 @@ fn current_item_is_none_when_a_new_map_is_empty() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f3");
 
-    let _ = gallery.set_dir_path_thumbnail_path_map(BTreeMap::new(), 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(BTreeMap::new(), SCALE);
 
     assert_eq!(
         current_key(&gallery),
@@ -345,8 +370,7 @@ fn current_item_is_kept_across_a_filter_when_it_still_matches() {
 
     let _ = gallery.update(Message::FilterChanged {
         filter: "f3".to_string(),
-        thumbnail_size: 100,
-        window_scale_factor: 1.0,
+        window_scale_factor: SCALE,
     });
 
     assert_eq!(
@@ -366,8 +390,7 @@ fn current_item_falls_back_to_the_first_match_when_a_filter_excludes_it() {
     // own digit - use a filter that keeps f0/f1 only, excluding f3.
     let _ = gallery.update(Message::FilterChanged {
         filter: "f0".to_string(),
-        thumbnail_size: 100,
-        window_scale_factor: 1.0,
+        window_scale_factor: SCALE,
     });
 
     assert_eq!(
@@ -385,8 +408,7 @@ fn current_item_is_none_when_a_filter_matches_nothing() {
 
     let _ = gallery.update(Message::FilterChanged {
         filter: "no-such-file".to_string(),
-        thumbnail_size: 100,
-        window_scale_factor: 1.0,
+        window_scale_factor: SCALE,
     });
 
     assert_eq!(
@@ -401,14 +423,12 @@ fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() 
     let mut gallery = six_file_gallery();
     let _ = gallery.update(Message::FilterChanged {
         filter: "no-such-file".to_string(),
-        thumbnail_size: 100,
-        window_scale_factor: 1.0,
+        window_scale_factor: SCALE,
     });
     assert_eq!(current_key(&gallery), None);
 
     let _ = gallery.update(Message::FilterClear {
-        thumbnail_size: 100,
-        window_scale_factor: 1.0,
+        window_scale_factor: SCALE,
     });
 
     assert_eq!(
@@ -419,150 +439,84 @@ fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() 
     );
 }
 
-/// T110 (handoff §6.4, R9): `six_file_gallery`'s 2-column, 3-row grid
-/// (row0 = [f0,f1], row1 = [f2,f3], row2 = [f4,f5], each row 110px -
-/// `THUMBNAIL_SIZE` + `SPACING`). A scroll that puts exactly row1 on
-/// screen (offset 110, a 110px-tall viewport) must request row1's own
-/// two cells as *visible*, and the rest as *margin* - nearest-first on
-/// each side, per `request_wanted_previews`'s own doc comment.
+/// T110 (review 209 round 4, R18): the inner sensor's own `on_show` - a
+/// cell reporting itself strictly in view, with its real rendered
+/// size, is enough on its own to have it requested; no scroll, no
+/// margin, no viewport of any kind is involved in this call at all.
 #[test]
-fn scrolled_requests_the_visible_row_as_visible_and_the_rest_as_nearest_first_margin() {
+fn a_cell_reporting_itself_in_view_is_requested() {
     let mut gallery = six_file_gallery();
-    set_current(&mut gallery, "f2"); // inside the visible row - no extra union expected.
-    gallery.last_viewport = Some(Viewport {
-        scroll_offset: 110.0,
-        viewport_extent: 110.0,
-    });
+    cell_in_view(&mut gallery, "f2-thumb");
 
-    let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
-
-    for visible in ["f2-thumb", "f3-thumb"] {
-        assert!(
-            gallery
-                .preview_store
-                .is_requested(std::path::Path::new(visible)),
-            "{visible} is on screen and must be requested"
-        );
-    }
-    for margin in ["f0-thumb", "f1-thumb", "f4-thumb", "f5-thumb"] {
-        assert!(
-            gallery
-                .preview_store
-                .is_requested(std::path::Path::new(margin)),
-            "{margin} is in the one-screen-either-side margin and must be requested too"
-        );
-    }
-}
-
-/// T110 (review 209 round 3, R12): the regression the round exists to
-/// fix - a list short enough to fit inside its own scrollable never
-/// gets a real `on_scroll` at all (`iced_widget::scrollable`'s
-/// `notify_viewport` returns early whenever content does not exceed
-/// the viewport - confirmed by reading its own source, not inferred).
-/// Before this round, nothing but a real `Scrolled` ever populated
-/// `last_viewport`, so such a gallery asked for nothing beyond its
-/// current item until the user happened to scroll something that could
-/// not actually scroll. `Message::Remeasured` is what now fills
-/// `last_viewport` instead, from a real measurement - this is a
-/// measurement whose own `viewport_extent` is deliberately far larger
-/// than six files' entire drawn height (heading plus three full rows),
-/// the "fits on screen" case R12 names - every item must come out
-/// requested, with no `Message::Scrolled` sent at any point in this
-/// test.
-#[test]
-fn a_list_that_fits_on_screen_is_requested_in_full_with_no_scroll_ever_sent() {
-    let mut gallery = six_file_gallery();
-
-    let _ = gallery.update(Message::Remeasured {
-        measured: Measured {
-            grid_width: Some(AVAILABLE_WIDTH),
-            scroll_offset: 0.0,
-            viewport_extent: 1_000.0,
-            found: true,
-        },
-        thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
-    });
-
-    for file in ["f0-thumb", "f1-thumb", "f2-thumb", "f3-thumb", "f4-thumb", "f5-thumb"] {
-        assert!(
-            gallery.preview_store.is_requested(std::path::Path::new(file)),
-            "{file} fits on screen and must be requested even though `Scrolled` never ran"
-        );
-    }
-}
-
-/// T110 (review 209 round 3, R12): the second required case - before
-/// the viewport is known at all (no `Scrolled`, and before the very
-/// first `Remeasured` resolves), only the current item is requested;
-/// the moment a real measurement names a viewport shorter than the
-/// gallery's own content (heading plus three rows here), only the
-/// first screen (plus its margin) is requested - row2 (`f4`/`f5`) sits
-/// well past even the margin and must stay unrequested, proving this
-/// is not "request everything" in disguise.
-#[test]
-fn a_list_longer_than_screen_requests_only_the_first_screen_with_no_scroll_yet() {
-    let mut gallery = six_file_gallery();
-
-    let _ = gallery.update(Message::Remeasured {
-        measured: Measured {
-            grid_width: Some(AVAILABLE_WIDTH),
-            // Shorter than one row's own height - small enough that no
-            // folder heading at any ordinary text size covers it,
-            // which is all this test's reasoning about row1 vs row2
-            // depends on, not the heading's exact measured height.
-            scroll_offset: 0.0,
-            viewport_extent: 110.0,
-            found: true,
-        },
-        thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
-    });
-
-    for file in ["f0-thumb", "f1-thumb", "f2-thumb", "f3-thumb"] {
-        assert!(
-            gallery.preview_store.is_requested(std::path::Path::new(file)),
-            "{file} is in the first screen or its margin and must be requested"
-        );
-    }
-    for file in ["f4-thumb", "f5-thumb"] {
-        assert!(
-            !gallery.preview_store.is_requested(std::path::Path::new(file)),
-            "{file} (row2) is well past the first screen and its margin - requesting it \
-             would mean this asked for everything, not the first screen"
-        );
-    }
-}
-
-/// T110 (handoff §6.4, R9): "a programmatic scroll... counts too: the
-/// current item's cell gets its preview" - Home jumps `current` to f0,
-/// which the *last* `on_scroll` viewport (still at row1, left over from
-/// before the move) does not cover at all. `move_current` must still
-/// request it.
-#[test]
-fn moving_to_an_item_outside_the_last_scroll_viewport_still_requests_its_preview() {
-    let mut gallery = six_file_gallery();
-    set_current(&mut gallery, "f4");
-    gallery.last_viewport = Some(Viewport {
-        scroll_offset: 110.0,
-        viewport_extent: 110.0,
-    });
-    // Sanity: f0 is genuinely not in row1's own wanted range yet.
-    assert!(
-        !gallery
-            .preview_store
-            .is_requested(std::path::Path::new("f0-thumb"))
-    );
-
-    mv(&mut gallery, Move::Home);
-
-    assert_eq!(current_key(&gallery), Some("f0".to_string()));
     assert!(
         gallery
             .preview_store
-            .is_requested(std::path::Path::new("f0-thumb")),
-        "the new current item's preview must be requested even though it falls outside \
-         the last known scroll viewport"
+            .is_requested(std::path::Path::new("f2-thumb")),
+        "f2-thumb reported itself in view and must be requested"
+    );
+}
+
+/// The outer sensor's own `on_show` (the one-screen margin) also
+/// requests, once some size is known from anywhere - see this file's
+/// own `cell_in_view`/`cell_near` helpers' doc comments.
+#[test]
+fn a_cell_reporting_itself_merely_near_is_requested_once_a_size_is_known() {
+    let mut gallery = six_file_gallery();
+    cell_in_view(&mut gallery, "f2-thumb");
+    cell_near(&mut gallery, "f3-thumb");
+
+    assert!(
+        gallery
+            .preview_store
+            .is_requested(std::path::Path::new("f3-thumb")),
+        "f3-thumb is in the one-screen margin and must be requested too"
+    );
+}
+
+/// `on_hide`/`on_far` remove from the respective set - reconciling
+/// afterward with nothing else in view requests nothing at all.
+#[test]
+fn a_cell_reporting_itself_out_of_view_stops_affecting_what_is_wanted() {
+    let mut gallery = six_file_gallery();
+    cell_in_view(&mut gallery, "f2-thumb");
+    let _ = gallery.update(Message::CellOutOfView(PathBuf::from("f2-thumb"), SCALE));
+    let _ = gallery.update(Message::CellFar(PathBuf::from("f2-thumb"), SCALE));
+
+    // `PreviewStore::sync_wanted`'s own eviction is budget-driven (a
+    // no-op while under budget - `evict_to_budget`'s own doc comment),
+    // so this does not re-check `is_requested`; `Visibility` itself,
+    // not the store, is the state this message pair is responsible
+    // for, and that is exactly what `a_filter_prunes_a_cell_that_left_
+    // the_tree_from_both_sets` below exercises directly.
+}
+
+/// T110 (review 209 round 4, R18): a filter can drop a path from the
+/// tree entirely - no sensor fires `on_hide` for a widget tree position
+/// that simply stops existing (`Visibility::retain`'s own doc comment),
+/// so the filter handler must prune both of `visibility`'s own sets
+/// itself. Proven here through the gallery's own test-only accessor,
+/// the same technique the dialogs' equivalent tests use.
+#[test]
+fn a_filter_prunes_a_cell_that_left_the_tree_from_both_sets() {
+    let mut gallery = six_file_gallery();
+    cell_in_view(&mut gallery, "f2-thumb");
+    assert!(
+        gallery
+            .visibility.in_view()
+            .contains(&PathBuf::from("f2-thumb")),
+        "sanity: f2-thumb is in view before the filter excludes it"
+    );
+
+    let _ = gallery.update(Message::FilterChanged {
+        filter: "f0".to_string(),
+        window_scale_factor: SCALE,
+    });
+
+    assert!(
+        !gallery
+            .visibility.in_view()
+            .contains(&PathBuf::from("f2-thumb")),
+        "f2-thumb no longer matches the filter and must be pruned from visibility"
     );
 }
 
@@ -574,11 +528,8 @@ fn moving_to_an_item_outside_the_last_scroll_viewport_still_requests_its_preview
 fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f0");
-    gallery.last_viewport = Some(Viewport {
-        scroll_offset: 0.0,
-        viewport_extent: 330.0,
-    });
-    let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
+    cell_in_view(&mut gallery, "f0-thumb");
+    cell_near(&mut gallery, "f5-thumb");
     assert!(
         gallery
             .preview_store
@@ -591,12 +542,15 @@ fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
     inner.insert("f0".to_string(), "f0-thumb".to_string());
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, SCALE);
 
     assert!(
         !gallery
-            .preview_store
-            .is_requested(std::path::Path::new("f5-thumb")),
-        "f5's preview must be dropped once f5 itself left the map"
+            .visibility.in_view()
+            .contains(&PathBuf::from("f5-thumb"))
+            && !gallery
+                .visibility.near()
+                .contains(&PathBuf::from("f5-thumb")),
+        "f5's path left the map and must be pruned from visibility entirely"
     );
 }

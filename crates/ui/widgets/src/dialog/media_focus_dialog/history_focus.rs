@@ -201,9 +201,9 @@ fn seed_similar_pair(scratch: &std::path::Path) -> std::path::PathBuf {
 /// does not care about.
 fn dialog_with_three_entry_history(path: std::path::PathBuf) -> MediaFocusDialog {
     let mut dialog =
-        MediaFocusDialog::new(path.clone(), CacheLookupStrategy::default(), 0.5, None, 1.0);
-    let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path.clone()));
-    let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path));
+        MediaFocusDialog::new(path.clone(), CacheLookupStrategy::default(), 0.5, None);
+    let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path.clone()), 1.0);
+    let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path), 1.0);
     dialog
 }
 
@@ -292,7 +292,7 @@ fn focus_before_and_after_refetch(
     // (see the second build's comment below for the full explanation).
     drop(renderer);
     let mut renderer = headless_renderer();
-    let task = dialog.update(message);
+    let task = dialog.update(message, 1.0);
 
     let element = dialog.view();
     let mut raw = UserInterface::build(element, WINDOW, cache, &mut renderer);
@@ -310,7 +310,7 @@ fn focus_before_and_after_refetch(
         );
 
     let cache = raw.into_cache();
-    let task = dialog.update(ready);
+    let task = dialog.update(ready, 1.0);
     // The refetch never changes `history_index` - this build shows the
     // exact same current-item image path the build above already
     // looked up once on `renderer`. A fresh renderer here avoids the
@@ -419,7 +419,7 @@ fn history_previous_at_index_1_focuses_next() {
     let target = seed_similar_pair(&scratch);
 
     let mut dialog = dialog_with_three_entry_history(target);
-    let _ = dialog.update(Message::HistoryPrevious); // index 2 -> 1
+    let _ = dialog.update(Message::HistoryPrevious, 1.0); // index 2 -> 1
     let (messages, renderer, cache) =
         tap_enter_on_id(&dialog, MediaFocusDialog::HISTORY_PREVIOUS_ID);
     eprintln!("=== Enter on ← at index 1 -> {messages:?} ===");
@@ -481,8 +481,8 @@ fn history_next_at_index_0_keeps_focus_on_next() {
     let target = seed_similar_pair(&scratch);
 
     let mut dialog = dialog_with_three_entry_history(target);
-    let _ = dialog.update(Message::HistoryPrevious); // index 2 -> 1
-    let _ = dialog.update(Message::HistoryPrevious); // index 1 -> 0
+    let _ = dialog.update(Message::HistoryPrevious, 1.0); // index 2 -> 1
+    let _ = dialog.update(Message::HistoryPrevious, 1.0); // index 1 -> 0
     let (messages, renderer, cache) = tap_enter_on_id(&dialog, MediaFocusDialog::HISTORY_NEXT_ID);
     eprintln!("=== Enter on → at index 0 -> {messages:?} ===");
     assert!(
@@ -549,7 +549,7 @@ fn history_next_at_index_1_focuses_previous() {
     let target = seed_similar_pair(&scratch);
 
     let mut dialog = dialog_with_three_entry_history(target);
-    let _ = dialog.update(Message::HistoryPrevious); // index 2 -> 1
+    let _ = dialog.update(Message::HistoryPrevious, 1.0); // index 2 -> 1
     let (messages, renderer, cache) = tap_enter_on_id(&dialog, MediaFocusDialog::HISTORY_NEXT_ID);
     eprintln!("=== Enter on → at index 1 -> {messages:?} ===");
     assert!(

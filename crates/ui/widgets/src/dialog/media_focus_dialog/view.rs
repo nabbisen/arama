@@ -193,10 +193,24 @@ impl MediaFocusDialog {
                                 x.path.to_owned().into(),
                             ))
                             .interaction(iced::mouse::Interaction::Pointer);
+                        // T110 (review 209 round 4, R18): each strip cell
+                        // reports itself in and out of view with its own
+                        // two `iced::widget::Sensor`s, keyed by
+                        // `decode_path` - see `arama_ui_widgets::
+                        // media_preview::visibility`'s own doc comment.
+                        let tracked = media_preview::tracked(
+                            item,
+                            decode_path.clone(),
+                            Message::StripCellNear,
+                            Message::StripCellFar(decode_path.clone()),
+                            Message::StripCellInView,
+                            Message::StripCellOutOfView(decode_path.clone()),
+                            Message::StripCellResized,
+                        );
 
                         let cell: Element<'_, Message> = if self.current_strip_index == Some(index)
                         {
-                            snora::design::control(&tokens, item, arama_theme::direction())
+                            snora::design::control(&tokens, tracked, arama_theme::direction())
                                 .id(Self::CURRENT_STRIP_ITEM_ID)
                                 .on_press(Message::Activate)
                                 // T102 §6.11: a wrapper that must keep
@@ -208,7 +222,7 @@ impl MediaFocusDialog {
                                 .padding(0)
                                 .into()
                         } else {
-                            item.into()
+                            tracked
                         };
                         r.push(
                             column![cell, similarity_badge(x.similarity)]
@@ -216,15 +230,13 @@ impl MediaFocusDialog {
                                 .padding(10),
                         )
                     });
-            // T110 (handoff §6.4, R9): the strip's own `on_scroll` -
-            // `update.rs`'s `Message::StripScrolled` is what turns this
-            // into a `PreviewStore::sync_wanted` call; `view()` itself
-            // never decides what to decode (no file work in `view()`).
+            // T110 (review 209 round 4, R18): no `on_scroll` here any
+            // more - each strip cell reports itself in and out of view
+            // with its own sensor, above.
             mouse_area(
                 scrollable(container(similar_media_items))
                     .id(Self::STRIP_SCROLLABLE_ID)
-                    .horizontal()
-                    .on_scroll(Message::StripScrolled),
+                    .horizontal(),
             )
             .on_exit(Message::MediaItemExit)
             .into()

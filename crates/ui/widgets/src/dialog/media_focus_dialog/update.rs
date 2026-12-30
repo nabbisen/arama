@@ -3,10 +3,14 @@ use iced::widget::operation::focus;
 
 use super::MediaFocusDialog;
 use super::message::{Message, Move};
-use super::remeasure;
 
 impl MediaFocusDialog {
-    pub fn update(&mut self, message: Message) -> Task<Message> {
+    /// `window_scale_factor`: read fresh by the caller
+    /// (`app/src/core/update/component.rs`'s `handle_media_focus_dialog_
+    /// message`, the one call site) from `App`'s own field, rather than
+    /// stored on this dialog - see `strip_visibility`'s own doc comment
+    /// for why that used to be a known gap.
+    pub fn update(&mut self, message: Message, window_scale_factor: f32) -> Task<Message> {
         match message {
             Message::SimilarMediaReady(outcome) => {
                 self.has_read_error = outcome.had_errors;
@@ -30,32 +34,26 @@ impl MediaFocusDialog {
                 // T110 (handoff §6.4, R9): a fresh strip, dropping
                 // whatever the previous one held that is not in this
                 // one (review 209, R2: no file access here - the
-                // actual decode happens in `request_strip_previews`'s
-                // own `sync_wanted` call, for whichever of these paths
-                // is not already fresh).
+                // actual decode happens in `reconcile_strip`'s own
+                // `sync_wanted` call, for whichever of these paths is
+                // not already fresh).
                 let strip_paths = self.similar_media.iter().map(Self::strip_decode_path);
                 self.strip_preview_store.invalidate_stale(strip_paths);
-                let preview_task = self.request_strip_previews();
-                // T110 (review 209 round 3, R12/R13): a fresh strip is
-                // this dialog's own "map rebuild" trigger - `preview_
-                // task` above already asks again using whatever
-                // `strip_last_viewport` happens to be cached (right
-                // away, no round trip needed), but a strip that fits
-                // on screen may never have had a real `StripScrolled`
-                // at all (same root cause `remeasure`'s own doc
-                // comment explains for the gallery) - `remeasure::
-                // task()` is what actually measures the real tree and
-                // corrects that, shortly after this same frame.
-                let remeasure_task = remeasure::task();
+                // T110 (review 209 round 4, R18): a fresh strip can drop
+                // every path the previous one held, or hold entirely
+                // different ones, with no sensor ever telling
+                // `strip_visibility` so (`prune_and_reconcile_strip`'s
+                // own doc comment) - prune first, then reconcile with
+                // whatever size is still known. Whatever is actually on
+                // screen fires its own sensor on the very next redraw
+                // regardless, so no separate "fits on screen" trigger
+                // is needed here any more.
+                let preview_task = self.prune_and_reconcile_strip(window_scale_factor);
 
                 if self.current_strip_index.is_some() && self.strip_focus_on_ready {
-                    return Task::batch([
-                        focus(Self::CURRENT_STRIP_ITEM_ID),
-                        preview_task,
-                        remeasure_task,
-                    ]);
+                    return Task::batch([focus(Self::CURRENT_STRIP_ITEM_ID), preview_task]);
                 }
-                return Task::batch([preview_task, remeasure_task]);
+                return preview_task;
             }
             Message::SimilarMediaItemDoubleClicked(path) => {
                 self.history.push(path.clone());
@@ -167,13 +165,9 @@ impl MediaFocusDialog {
                 self.current_strip_index = Some(index);
                 // T110 (handoff §6.4, R9): a click only ever sets which
                 // item is current (compatibility §12 - unchanged by
-                // this task), but the clicked item is, by definition,
-                // already on screen, so its preview was already
-                // requested by the last real scroll; this union mainly
-                // matters for `Move` below, kept here too for the same
-                // reason `request_strip_previews`'s own doc comment
-                // gives.
-                return self.request_strip_previews();
+                // this task); the clicked item is, by definition,
+                // already on screen, so its own sensor already asked
+                // for it - nothing further to request here.
             }
             Message::Move(mv) => {
                 let len = self.similar_media.len();
@@ -186,13 +180,13 @@ impl MediaFocusDialog {
                     Move::Right => (current + 1).min(len - 1),
                 };
                 self.current_strip_index = Some(new_index);
-                // T110 (handoff §6.4, R9): a programmatic scroll
-                // (snora's `into_view`, following this `focus`) does
-                // not fire `on_scroll` - `request_strip_previews`'s own
-                // union of `self.current_strip_index` is what asks for
-                // this item's preview regardless.
-                let preview_task = self.request_strip_previews();
-                return Task::batch([focus(Self::CURRENT_STRIP_ITEM_ID), preview_task]);
+                // T110 (review 209 round 4, R18): no explicit preview
+                // request here any more - the `focus` below (snora's
+                // `into_view`) scrolls the newly-current item into the
+                // strip's viewport, and its own sensor fires on the
+                // very next redraw, the same as any other cell that
+                // enters view for any reason.
+                return focus(Self::CURRENT_STRIP_ITEM_ID);
             }
             // Opening the item is the caller's concern (the same as
             // `SimilarMediaItemDoubleClicked`, which `App::handle_
@@ -203,28 +197,29 @@ impl MediaFocusDialog {
             // `SimilarMediaItemDoubleClicked` this arm already handles.
             Message::Activate => (),
             Message::PreviewResult(result) => self.preview_store.apply_result(result),
-            Message::StripScrolled(viewport) => {
-                self.strip_last_viewport = Some(crate::media_preview::Viewport {
-                    scroll_offset: viewport.absolute_offset().x,
-                    viewport_extent: viewport.bounds().width,
-                });
-                return self.request_strip_previews();
-            }
             Message::StripPreviewResult(result) => self.strip_preview_store.apply_result(result),
-            // T110 (review 209 round 3, R12/R13): a real measurement of
-            // the strip's own scrollable - see `remeasure`'s own doc
-            // comment and `request_strip_previews`'s on why this is the
-            // path that actually fixes R12, not merely a duplicate of
-            // what `StripScrolled` already does.
-            Message::StripRemeasured(measured) => {
-                if !measured.found {
-                    return Task::none();
-                }
-                self.strip_last_viewport = Some(crate::media_preview::Viewport {
-                    scroll_offset: measured.scroll_offset,
-                    viewport_extent: measured.viewport_extent,
-                });
-                return self.request_strip_previews();
+            Message::StripCellNear(path) => {
+                self.strip_visibility.mark_near(path);
+                return self.reconcile_strip(window_scale_factor);
+            }
+            Message::StripCellFar(path) => {
+                self.strip_visibility.unmark_near(&path);
+                return self.reconcile_strip(window_scale_factor);
+            }
+            Message::StripCellInView(path, size) => {
+                self.strip_visibility.mark_in_view(path, size);
+                return self.reconcile_strip(window_scale_factor);
+            }
+            Message::StripCellOutOfView(path) => {
+                self.strip_visibility.unmark_in_view(&path);
+                return self.reconcile_strip(window_scale_factor);
+            }
+            Message::StripCellResized(_path, size) => {
+                self.strip_visibility.note_resize(size);
+                return self.reconcile_strip(window_scale_factor);
+            }
+            Message::Rescaled => {
+                return self.reconcile_strip(window_scale_factor);
             }
         }
         Task::none()

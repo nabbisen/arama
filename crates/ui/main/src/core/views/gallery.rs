@@ -1,6 +1,9 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::PathBuf,
+};
 
-use arama_ui_widgets::media_preview::PreviewStore;
+use arama_ui_widgets::media_preview::{PreviewStore, Visibility};
 
 #[cfg(test)]
 mod draws_without_panicking_on_tiny_skia;
@@ -8,7 +11,6 @@ mod draws_without_panicking_on_tiny_skia;
 mod filter_clear_focuses_filter_field;
 pub mod geometry;
 pub mod message;
-mod remeasure;
 mod update;
 mod view;
 
@@ -43,20 +45,16 @@ pub struct Gallery {
     /// T110 (handoff §6.4, R9): every cell's thumbnail, decoded by
     /// arama itself off the UI thread - `view.rs` draws each cell's
     /// `Preview` with `media_preview::view::compact` instead of a
-    /// `Handle::from_path`. `update.rs`'s `Message::Scrolled` is what
-    /// keeps this in sync with what is actually on screen.
+    /// `Handle::from_path`. `self.visibility`, below, is what keeps
+    /// this in sync with what is actually on screen.
     preview_store: PreviewStore,
-    /// T110 (handoff §6.4, R9): the grid's own scrollable viewport, as
-    /// of the last real `on_scroll` - `None` before the first scroll
-    /// event (handoff §6.4: "its size before the first scroll"; see
-    /// `view.rs`'s own doc comment for what fills the gap). Kept so a
-    /// programmatic move (Home/End/arrows - `update.rs`'s
-    /// `move_current`) can ask for previews again around the *new*
-    /// current item without waiting for a real scroll event that,
-    /// for a focus-driven scroll, never comes (snora's `into_view`
-    /// does not fire `on_scroll` - confirmed in round 1 by reading
-    /// `iced_widget::scrollable`'s source).
-    last_viewport: Option<arama_ui_widgets::media_preview::Viewport>,
+    /// T110 (review 209 round 4, R18): which cells are strictly on
+    /// screen right now, and which sit in the one-screen margin around
+    /// them - kept up to date by each cell's own two `iced::widget::
+    /// Sensor`s (`view.rs`'s `render_cell`), not by computing a range
+    /// from a scroll offset. See `arama_ui_widgets::media_preview::
+    /// visibility`'s own doc comment for why.
+    visibility: Visibility,
 }
 
 impl Default for Gallery {
@@ -66,7 +64,7 @@ impl Default for Gallery {
             filter: String::new(),
             current: None,
             preview_store: PreviewStore::new(GALLERY_PREVIEW_BUDGET_BYTES),
-            last_viewport: None,
+            visibility: Visibility::new(),
         }
     }
 }
@@ -98,31 +96,51 @@ impl Gallery {
         Self::default()
     }
 
-    /// T110 (handoff §6.4, R9; review 209 round 3, R12/R13): a map
-    /// rebuild (indexing finished, a folder change) drops previews whose
-    /// path left the map, marks every kept one for a freshness check -
-    /// no file access here (review 209, R2) - and asks again, right
-    /// now, for what should actually be on screen (`remeasure::task`),
-    /// rather than waiting for the next scroll or move to happen to ask.
-    /// Round 3's own real-window captures found the previous "wait for
-    /// the next trigger" version left a gallery that fit on screen
-    /// entirely blank right after indexing - see `remeasure`'s own doc
-    /// comment for why a real `on_scroll` alone was never enough.
+    /// T110 (handoff §6.4, R9; review 209 round 4, R18): a map rebuild
+    /// (indexing finished, a folder change) drops previews whose path
+    /// left the map, marks every kept one for a freshness check - no
+    /// file access here (review 209, R2). It also prunes `visibility`'s
+    /// own two sets to the paths that still exist anywhere in the new
+    /// map: a sensor whose widget tree position now holds a *different*
+    /// file re-arms itself (keyed by path), but a position that simply
+    /// stopped existing never fires `on_hide` at all, so without this
+    /// prune a path that left the gallery entirely would stay "wanted"
+    /// forever (`Visibility::retain`'s own doc comment). Finally it
+    /// reconciles right away, so a path whose underlying cache file
+    /// changed (`invalidate_stale`'s `needs_check`) but whose tree
+    /// position is unchanged - so no sensor fires for it either - is
+    /// still asked for again immediately, not only the next time some
+    /// sensor happens to move.
     pub fn set_dir_path_thumbnail_path_map(
         &mut self,
         value: BTreeMap<PathBuf, BTreeMap<String, String>>,
-        thumbnail_size: u16,
         window_scale_factor: f32,
     ) -> iced::Task<message::Message> {
-        let still_present = value
+        let still_present: HashSet<PathBuf> = value
             .values()
             .flat_map(|files| files.values())
-            .map(PathBuf::from);
-        self.preview_store.invalidate_stale(still_present);
+            .map(PathBuf::from)
+            .collect();
+        self.preview_store
+            .invalidate_stale(still_present.iter().cloned());
 
         self.dir_path_thumbnail_path_map = value;
         self.reconcile_current();
-        remeasure::task(thumbnail_size, window_scale_factor)
+        self.visibility.retain(&still_present);
+        self.reconcile(window_scale_factor)
+    }
+
+    /// T110 (review 209 round 4, R17): leaving the Explorer page for
+    /// Cache or Settings - the gallery's own view is not drawn there at
+    /// all, so none of its sensors can fire an `on_hide` while away,
+    /// however long indexing or a map rebuild takes in the meantime.
+    /// Clearing both sets here means returning to Explorer finds them
+    /// empty, so every cell that is actually on screen fires its own
+    /// `on_show` fresh, from scratch, on the very next redraw - rather
+    /// than trusting whatever the sets happened to hold from before the
+    /// user left, which the time away may have made entirely wrong.
+    pub fn clear_visibility(&mut self) {
+        self.visibility.clear();
     }
 
     /// T089: renamed from `embedding_cached` (review 134; RFC 047 §3.4

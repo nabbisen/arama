@@ -22,12 +22,11 @@ use iced::Task;
 use rayon::prelude::*;
 use swdir::DirNode;
 
-use crate::media_preview::{self, Fit, PreviewStore};
+use crate::media_preview::{self, Fit, PreviewStore, Visibility};
 
 #[cfg(test)]
 mod draws_without_panicking_on_tiny_skia;
 pub mod message;
-mod remeasure;
 mod types;
 mod update;
 mod view;
@@ -38,14 +37,6 @@ use types::SimilarPair;
 /// MiB... dropped with the dialog" - the same budget `MediaFocusDialog`
 /// gives its own strip.
 const PAIRS_PREVIEW_BUDGET_BYTES: u64 = 64 * 1024 * 1024;
-
-/// T110 (handoff §6.4, R9): one row's own vertical extent in `view.rs`'s
-/// list - a fixed-height `similarity_badge` (`20`, see that module's own
-/// `.height(20)`) stacked with no spacing above `MAX_THUMBNAIL_SIZE`'s
-/// own two side-by-side thumbnails, plus the list's own
-/// `column![].spacing(10)` gap to the next row - the one place both
-/// this and the real layout (`view.rs`) read from (handoff §10).
-const PAIR_ROW_VERTICAL_EXTENT: f32 = arama_env::MAX_THUMBNAIL_SIZE as f32 + 20.0 + 10.0;
 
 // Review 162: re-exported (not just `pub` inside a private `types` module)
 // so `app`'s own tests can construct a payload for `Message::EmbeddingsReady`
@@ -97,18 +88,16 @@ pub struct SimilarPairsDialog {
     /// `view.rs` draws each pair's two images with
     /// `media_preview::view::compact` instead of a `Handle::from_path`.
     preview_store: PreviewStore,
-    /// T110 (handoff §6.4, R9): the list's own scrollable viewport, as
-    /// of the last real `on_scroll` (`Message::Scrolled`) - `None`
-    /// before the first scroll, same reasoning as the gallery's and the
-    /// strip's own `last_viewport` fields.
-    last_viewport: Option<media_preview::Viewport>,
-    /// T110 (handoff §6.1, R9): the window's scale factor, read once
-    /// when this dialog opens - same known gap as `MediaFocusDialog`'s
-    /// own field of the same name (see that struct's doc comment on
-    /// it): a rescale while this dialog is already open does not
-    /// re-request anything at a new physical size until the next
-    /// scroll or fetch.
-    window_scale_factor: f32,
+    /// T110 (review 209 round 4, R18): which pairs' images are strictly
+    /// on screen right now, and which sit in the one-screen margin
+    /// around them - kept up to date by each image's own two
+    /// `iced::widget::Sensor`s (`view.rs`), not by computing a range
+    /// from a scroll offset. This also fixes the known gap the
+    /// previous round's `window_scale_factor` field doc comment
+    /// flagged for `MediaFocusDialog`'s equivalent field: a rescale
+    /// while this dialog is already open now reconciles through
+    /// `Message::Rescaled`, the same as every other site.
+    visibility: Visibility,
 }
 
 #[derive(Clone)]
@@ -143,7 +132,6 @@ impl SimilarPairsDialog {
         pairs: Option<Vec<SimilarPair>>,
         similarity_threshold: f32,
         ffmpeg_toolchain: Option<FfmpegToolchain>,
-        window_scale_factor: f32,
     ) -> Self {
         let total_found = pairs.as_ref().map_or(0, Vec::len);
         let current_pair_index = pairs.as_ref().and_then(|p| (!p.is_empty()).then_some(0));
@@ -160,8 +148,7 @@ impl SimilarPairsDialog {
             scan_progress: (0, 0),
             current_pair_index,
             preview_store: PreviewStore::new(PAIRS_PREVIEW_BUDGET_BYTES),
-            last_viewport: None,
-            window_scale_factor,
+            visibility: Visibility::new(),
         }
     }
 
@@ -185,65 +172,27 @@ impl SimilarPairsDialog {
         ]
     }
 
-    /// T110 (handoff §6.4, R9): asks `self.preview_store` for both
-    /// images of every pair on screen right now plus the margin either
-    /// side (`self.last_viewport`), and for the current pair's two
-    /// images even if it falls outside that - the same "a programmatic
-    /// scroll... counts too" reasoning as the gallery's and the strip's
-    /// own equivalents. Shared by a real scroll (`Message::Scrolled`), a
-    /// keyboard move (`Message::Move`), a fresh scan
-    /// (`Message::EmbeddingsReady`) and opening a pair
-    /// (`Message::SelectCurrentPair`).
-    fn request_pair_previews(&mut self) -> Task<message::Message> {
+    /// T110 (review 209 round 4, R18): the one place `self.visibility`'s
+    /// two sets turn into a `PreviewStore::sync_wanted` call - shared by
+    /// every sensor message (`update.rs`), and by a map rebuild or
+    /// window rescale through their own call sites. `side_px` comes
+    /// from the most recently reported real size of an in-view image
+    /// (`Visibility::last_known_size`) - `None` only before any sensor
+    /// has fired at all, in which case there is nothing yet to request
+    /// at a known-correct size (a deliberate no-op, not a guess at one).
+    fn reconcile(&mut self, window_scale_factor: f32) -> Task<message::Message> {
         let Some(pairs) = &self.pairs else {
             return Task::none();
         };
         if pairs.is_empty() {
             return Task::none();
         }
-        let total_items = pairs.len();
-
-        let (visible_range, wanted_range) = match self.last_viewport {
-            Some(viewport) => (
-                media_preview::visible_item_range(
-                    viewport,
-                    PAIR_ROW_VERTICAL_EXTENT,
-                    1,
-                    total_items,
-                ),
-                media_preview::wanted_item_range(
-                    viewport,
-                    PAIR_ROW_VERTICAL_EXTENT,
-                    1,
-                    total_items,
-                ),
-            ),
-            None => (0..0, 0..0),
+        let Some(cell_size) = self.visibility.last_known_size() else {
+            return Task::none();
         };
-
-        let paths_at = |index: usize| Self::pair_decode_paths(&pairs[index]);
-
-        let mut visible_paths: Vec<PathBuf> = visible_range.clone().flat_map(paths_at).collect();
-        let mut margin_paths: Vec<PathBuf> = Vec::new();
-        for index in (wanted_range.start..visible_range.start).rev() {
-            margin_paths.extend(paths_at(index));
-        }
-        for index in visible_range.end..wanted_range.end {
-            margin_paths.extend(paths_at(index));
-        }
-
-        if let Some(current) = self.current_pair_index {
-            for path in paths_at(current.min(total_items - 1)) {
-                if !visible_paths.contains(&path) {
-                    visible_paths.push(path);
-                }
-            }
-        }
-
-        let side_px = media_preview::side_px(
-            arama_env::MAX_THUMBNAIL_SIZE as u32,
-            self.window_scale_factor,
-        );
+        let display_order: Vec<PathBuf> = pairs.iter().flat_map(Self::pair_decode_paths).collect();
+        let (visible_paths, margin_paths) = self.visibility.ordered(&display_order);
+        let side_px = media_preview::side_px(cell_size.width.round() as u32, window_scale_factor);
         self.preview_store.sync_wanted(
             &visible_paths,
             &margin_paths,
@@ -252,14 +201,21 @@ impl SimilarPairsDialog {
         )
     }
 
-    /// T110 (review 209 round 3, R13): call after anything app-level
-    /// that may have changed what this list should show without this
-    /// dialog's own `update` ever running for it - a window resize or
-    /// a rescale (`app/src/core/update.rs`'s own handlers for both).
-    /// `message::Message::Remeasured`'s handler is what actually asks
-    /// this list's own `PreviewStore` again, once this `Task` resolves.
-    pub fn refresh_visible(&self) -> Task<message::Message> {
-        remeasure::task()
+    /// T110 (review 209 round 4, R18): a fresh scan result can drop
+    /// every pair the previous one held, or hold entirely different
+    /// ones - no sensor fires `on_hide` for a widget tree position
+    /// that simply stops existing (`Visibility::retain`'s own doc
+    /// comment), so this prunes to the new result's own decode paths
+    /// before reconciling.
+    fn prune_and_reconcile(&mut self, window_scale_factor: f32) -> Task<message::Message> {
+        let still_present: std::collections::HashSet<PathBuf> = self
+            .pairs
+            .iter()
+            .flatten()
+            .flat_map(Self::pair_decode_paths)
+            .collect();
+        self.visibility.retain(&still_present);
+        self.reconcile(window_scale_factor)
     }
 
     /// T087 (handoff §6.4): the current pair's left path, for Enter to

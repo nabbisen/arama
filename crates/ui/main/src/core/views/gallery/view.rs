@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use arama_i18n::t;
+use arama_ui_widgets::media_preview;
 use iced::Length::Fill;
 use iced::widget::{Responsive, column, container, mouse_area, row, scrollable, text, text_input};
 use iced::{Element, Size};
@@ -39,7 +40,6 @@ impl Gallery {
                 .id(Self::FILTER_INPUT_ID)
                 .on_input(move |filter| Message::FilterChanged {
                     filter,
-                    thumbnail_size,
                     window_scale_factor,
                 }),
             snora::design::control(
@@ -51,7 +51,6 @@ impl Gallery {
             .mark_alone()
             .style(arama_theme::primary)
             .on_press_maybe(filter_active.then_some(Message::FilterClear {
-                thumbnail_size,
                 window_scale_factor,
             })),
             text(if filter_active {
@@ -82,7 +81,7 @@ impl Gallery {
         // rather than a second, parallel filtering of
         // `dir_path_thumbnail_path_map`.
         let grid = container(Responsive::new(move |size| {
-            self.grid(size, thumbnail_size)
+            self.grid(size, thumbnail_size, window_scale_factor)
                 .unwrap_or_else(|| text(t("gallery.empty")).into())
         }))
         .id(Self::GRID_WIDTH_SENSOR_ID);
@@ -106,31 +105,32 @@ impl Gallery {
         let ring_reach = arama_theme::tokens().focus.ring_offset;
         let grid_with_ring_room = container(grid).padding(ring_reach);
 
-        // T110 (handoff §6.4, R9): the one place the gallery learns
-        // what is actually on screen - `update.rs`'s `Message::Scrolled`
-        // handler is what turns this into a `PreviewStore::sync_wanted`
-        // call; `view()` itself never decides what to decode (no file
-        // work in `view()`, RFC 048 §4).
+        // T110 (review 209 round 4, R18): no `on_scroll` here any more -
+        // each cell reports itself in and out of view with its own
+        // `iced::widget::Sensor` (`render_cell`, below), which fires
+        // for a cell within this scrollable's viewport whether or not
+        // anything has ever scrolled (`iced_widget-0.14.2/src/
+        // sensor.rs`: it checks the real viewport on every redraw).
         let content = mouse_area(
             scrollable(container(grid_with_ring_room).center_x(Fill).center_y(Fill))
-                .id(Self::SCROLLABLE_ID)
-                .on_scroll(move |viewport| Message::Scrolled {
-                    viewport,
-                    thumbnail_size,
-                    window_scale_factor,
-                }),
+                .id(Self::SCROLLABLE_ID),
         )
         .on_exit(Message::CursorExit);
 
         column![filter_row, content].spacing(8).into()
     }
 
-    fn grid(&self, responsive_size: Size, thumbnail_size: u16) -> Option<Element<'_, Message>> {
+    fn grid(
+        &self,
+        responsive_size: Size,
+        thumbnail_size: u16,
+        window_scale_factor: f32,
+    ) -> Option<Element<'_, Message>> {
         // T087 (handoff §6.3): the view's own column count comes from
         // `grid_geometry`, the one function the arrow keys also call -
         // never a second calculation (handoff §10).
         let geometry = grid_geometry(responsive_size.width, thumbnail_size, SPACING);
-        self.columns_in_rows(geometry.columns, geometry.cell_width as u32)
+        self.columns_in_rows(geometry.columns, geometry.cell_width as u32, window_scale_factor)
     }
 
     /// T087 rework (review 202 R1): draws from [`visual_rows`] - the
@@ -145,6 +145,7 @@ impl Gallery {
         &self,
         num_of_columns_in_row: usize,
         thumbnail_size: u32,
+        window_scale_factor: f32,
     ) -> Option<Element<'_, Message>> {
         let entries = self.visible_entries();
         if entries.is_empty() {
@@ -169,7 +170,7 @@ impl Gallery {
                 .iter()
                 .map(|&i| {
                     let (_, path, thumbnail_path) = entries[i];
-                    self.render_cell(path, thumbnail_path, thumbnail_size)
+                    self.render_cell(path, thumbnail_path, thumbnail_size, window_scale_factor)
                 })
                 .collect::<Vec<_>>();
             content.push(row(cells).spacing(SPACING as u32).into());
@@ -187,22 +188,42 @@ impl Gallery {
     /// pointer click first with its own `on_release` (`SelectCurrent`),
     /// so `Activate` is reached by Enter and Space in practice, not by
     /// a click (see that module's doc comment).
+    ///
+    /// T110 (review 209 round 4, R18): every cell - current or not - is
+    /// wrapped in `media_preview::tracked`, keyed by `thumbnail_path`
+    /// (the same path `self.preview_store` is keyed by), so a position
+    /// whose file changes (a filter change, most commonly) re-arms
+    /// rather than staying "shown" for the file that used to be there.
+    /// This wrapping happens before the current-item's own
+    /// `snora::design::control`, so it applies uniformly whether or not
+    /// this cell happens to be current right now.
     fn render_cell<'a>(
         &self,
         path: &String,
         thumbnail_path: &String,
         thumbnail_size: u32,
+        window_scale_factor: f32,
     ) -> Element<'a, Message> {
         // T110 (handoff §6.1, §6.5, R9): whatever this store already
         // holds for `thumbnail_path` - `Loading` for a cell never asked
-        // for yet, which `update.rs`'s `Message::Scrolled` is what
-        // actually requests.
+        // for yet, which the sensors below are what actually request.
         let preview = self
             .preview_store
             .preview(std::path::Path::new(thumbnail_path));
         let cell = ImageCell::new(path, preview, thumbnail_size)
             .view()
             .map(Message::ImageCellMessage);
+
+        let decode_path = PathBuf::from(thumbnail_path);
+        let tracked = media_preview::tracked(
+            cell,
+            decode_path,
+            move |path| Message::CellNear(path, window_scale_factor),
+            Message::CellFar(PathBuf::from(thumbnail_path.clone()), window_scale_factor),
+            move |path, size| Message::CellInView(path, size, window_scale_factor),
+            Message::CellOutOfView(PathBuf::from(thumbnail_path.clone()), window_scale_factor),
+            move |path, size| Message::CellResized(path, size, window_scale_factor),
+        );
 
         if self.current.as_deref() == Some(path.as_str()) {
             // `.padding(0)`: the control's default padding ([5, 10],
@@ -211,7 +232,7 @@ impl Gallery {
             // second calculation of the grid's columns" - a padded cell
             // would silently disagree with `grid_geometry`'s own
             // `cell_width`).
-            snora::design::control(&arama_theme::tokens(), cell, arama_theme::direction())
+            snora::design::control(&arama_theme::tokens(), tracked, arama_theme::direction())
                 .id(iced::widget::Id::from(Self::CURRENT_ITEM_ID))
                 .on_press(Message::Activate)
                 // T102 §6.11: a wrapper that must keep its content's
@@ -228,7 +249,7 @@ impl Gallery {
                 .padding(0)
                 .into()
         } else {
-            cell
+            tracked
         }
     }
 }

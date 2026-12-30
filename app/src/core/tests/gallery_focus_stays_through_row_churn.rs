@@ -162,7 +162,6 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // only) entry as current the moment the map is set.
     let _ = app.gallery.set_dir_path_thumbnail_path_map(
         one_folder_with_keys(dir.clone(), &["f05"]),
-        100,
         1.0,
     );
     let current_before = app.gallery.current_item_path();
@@ -213,7 +212,6 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // same-position rebuild.
     let _ = app.gallery.set_dir_path_thumbnail_path_map(
         one_folder_with_keys(dir, &["f01", "f02", "f03", "f04", "f05"]),
-        100,
         1.0,
     );
     let current_after = app.gallery.current_item_path();

@@ -30,11 +30,11 @@
 pub mod decode;
 pub mod store;
 pub mod view;
-pub mod visible_range;
+pub mod visibility;
 
 pub use decode::{Decoded, Fit, Unavailable, side_px};
 pub use store::{Preview, PreviewResult, PreviewStore};
-pub use visible_range::{Viewport, visible_item_range, wanted_item_range};
+pub use visibility::{Visibility, tracked};
 
 #[cfg(test)]
 mod tests;

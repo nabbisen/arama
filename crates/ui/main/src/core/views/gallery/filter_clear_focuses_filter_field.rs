@@ -107,7 +107,6 @@ fn clearing_the_filter_focuses_the_filter_field() {
     // all.
     let _ = gallery.update(Message::FilterChanged {
         filter: "abc".to_owned(),
-        thumbnail_size: THUMBNAIL_SIZE,
         window_scale_factor: 1.0,
     });
 

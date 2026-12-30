@@ -4,29 +4,41 @@ pub(super) mod ffmpeg;
 mod keyboard;
 mod ui;
 
+use arama_ui_main::views::gallery;
+use arama_ui_widgets::dialog::{media_focus_dialog, similar_pairs_dialog};
 use iced::Task;
 
 use super::{App, Dialog, message::Message};
 
 impl App {
-    /// T110 (review 209 round 3, R13): a window resize or a rescale
-    /// changes the gallery's own scrollable bounds (and, for a
-    /// rescale, the physical pixel size every `Fit::Cover` request
-    /// resolves to) with no passive signal at all when the content
-    /// still fits - re-measure the gallery, and whichever dialog is
-    /// open (if any), rather than leaving either stale until some
-    /// other trigger happens to fire.
-    fn refresh_visible_on_resize_or_rescale(&mut self) -> Task<Message> {
+    /// T110 (review 209 round 4, R18): a rescale changes the physical
+    /// pixel size every open `Fit::Cover` request resolves to
+    /// (`media_preview::side_px`) with no sensor firing on its own (no
+    /// cell's own logical bounds moved) - dispatches an ordinary
+    /// `Rescaled` message to the gallery, and to whichever dialog is
+    /// open (if any), through each site's own existing message-
+    /// handling plumbing, exactly the way any other message reaches
+    /// them. A plain window resize needs nothing of its own any more
+    /// (see `Message::WindowScaleFactorChanged`'s doc comment): it
+    /// changes layout space, which iced redraws naturally, which fires
+    /// every sensor still in the tree for free.
+    fn rescale_visible(&mut self, window_scale_factor: f32) -> Task<Message> {
         let gallery_task = self
             .gallery
-            .refresh_visible(false, self.settings.thumbnail_size, self.window_scale_factor)
+            .update(gallery::message::Message::Rescaled(window_scale_factor))
             .map(Message::GalleryMessage);
-        let dialog_task = match &self.dialog {
+        let dialog_task = match &mut self.dialog {
             Some(Dialog::MediaFocusDialog(dialog)) => dialog
-                .refresh_strip_visible()
+                .update(
+                    media_focus_dialog::message::Message::Rescaled,
+                    window_scale_factor,
+                )
                 .map(Message::MediaFocusDialogMessage),
             Some(Dialog::SimilarPairsDialog(dialog)) => dialog
-                .refresh_visible()
+                .update(
+                    similar_pairs_dialog::message::Message::Rescaled,
+                    window_scale_factor,
+                )
                 .map(Message::SimilarPairsDialogMessage),
             Some(Dialog::Confirm(_)) | None => Task::none(),
         };
@@ -92,16 +104,14 @@ impl App {
             Message::GalleryContextMenuKeyRouted(result) => {
                 self.handle_gallery_context_menu_key_routed(result)
             }
-            // T110 (review 209 round 3, R13): a rescale changes the
+            // T110 (review 209 round 4, R18): a rescale changes the
             // physical pixel size every open `Fit::Cover` request
-            // resolves to (`media_preview::side_px`) - previously
-            // flagged as a known gap for a dialog already open
-            // (`MediaFocusDialog`'s and `SimilarPairsDialog`'s own
-            // `window_scale_factor` doc comments), now fixed by asking
-            // both the gallery and any open dialog again.
+            // resolves to, with no cell's own logical bounds moving at
+            // all - the one case a sensor cannot notice on its own
+            // (`rescale_visible`'s own doc comment).
             Message::WindowScaleFactorChanged(factor) => {
                 self.window_scale_factor = factor;
-                self.refresh_visible_on_resize_or_rescale()
+                self.rescale_visible(factor)
             }
             // Review 209, R11: ask the window that just opened for its
             // own real scale factor - see `Message::WindowOpened`'s doc
@@ -109,9 +119,6 @@ impl App {
             Message::WindowOpened(id) => {
                 iced::window::scale_factor(id).map(Message::WindowScaleFactorChanged)
             }
-            // T110 (review 209 round 3, R13): see `Message::
-            // WindowResized`'s own doc comment.
-            Message::WindowResized => self.refresh_visible_on_resize_or_rescale(),
             Message::NoOp => Task::none(),
         }
     }

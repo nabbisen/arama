@@ -158,7 +158,7 @@ fn populated_gallery_app() -> App {
     }
     let mut outer = BTreeMap::new();
     outer.insert(dir, inner);
-    let _ = app.gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = app.gallery.set_dir_path_thumbnail_path_map(outer, 1.0);
     app
 }
 

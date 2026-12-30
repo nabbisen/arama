@@ -9,11 +9,12 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use iced::Size;
+
 use super::Gallery;
-use super::message::{Message, Move};
+use super::message::Message;
 use crate::test_support::{collect_text, draws_without_panicking, run_task_for_test};
 
-const AVAILABLE_WIDTH: f32 = 220.0;
 const THUMBNAIL_SIZE: u16 = 100;
 
 fn one_file_folder(thumbnail_path: &str) -> BTreeMap<PathBuf, BTreeMap<String, String>> {
@@ -24,18 +25,19 @@ fn one_file_folder(thumbnail_path: &str) -> BTreeMap<PathBuf, BTreeMap<String, S
     outer
 }
 
-/// Moves to the gallery's one item (which also requests its preview,
-/// `move_current`'s own `request_wanted_previews` call) and runs the
-/// real decode `Task` this produces to completion, applying every
-/// message back - the "its load task run" half of each case below,
-/// through the same path a keyboard move in the real app takes.
-fn settle(gallery: &mut Gallery) {
-    let task = gallery.update(Message::Move {
-        mv: Move::Home,
-        available_width: AVAILABLE_WIDTH,
-        thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
-    });
+/// T110 (review 209 round 4, R18): no decode is ever requested before
+/// some sensor reports a known cell size (`Gallery::reconcile`'s own
+/// doc comment) - stands in for the one `CellInView` a real cell's
+/// inner sensor would have sent for the gallery's one item, the same
+/// technique `similar_pairs_dialog/draws_without_panicking_on_tiny_
+/// skia.rs`'s own `settle` uses, and runs the real decode `Task` this
+/// produces to completion, applying every message back.
+fn settle(gallery: &mut Gallery, thumbnail_path: &str) {
+    let task = gallery.update(Message::CellInView(
+        PathBuf::from(thumbnail_path),
+        Size::new(THUMBNAIL_SIZE as f32, THUMBNAIL_SIZE as f32),
+        1.0,
+    ));
     for message in run_task_for_test(task) {
         let _ = gallery.update(message);
     }
@@ -46,10 +48,9 @@ fn a_deleted_thumbnail_draws_without_panicking_and_says_so() {
     let mut gallery = Gallery::default();
     let _ = gallery.set_dir_path_thumbnail_path_map(
         one_file_folder("/nonexistent-t110-fixture-thumb.png"),
-        100,
         1.0,
     );
-    settle(&mut gallery);
+    settle(&mut gallery, "/nonexistent-t110-fixture-thumb.png");
 
     let element = gallery.view(THUMBNAIL_SIZE, 1.0);
     draws_without_panicking(element);
@@ -71,8 +72,8 @@ fn a_real_decodable_thumbnail_draws_without_panicking() {
         "/../../../packaging/icons/hicolor/32x32/io.github.nabbisen.arama.png"
     );
     let mut gallery = Gallery::default();
-    let _ = gallery.set_dir_path_thumbnail_path_map(one_file_folder(real_png), 100, 1.0);
-    settle(&mut gallery);
+    let _ = gallery.set_dir_path_thumbnail_path_map(one_file_folder(real_png), 1.0);
+    settle(&mut gallery, real_png);
 
     // Private-field access, legal from this descendant module (same
     // reasoning `update/tests.rs` already relies on elsewhere in this

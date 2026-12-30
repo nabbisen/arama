@@ -28,7 +28,7 @@ fn files_inserted_in_shuffled_order_render_in_code_point_order() {
     outer.insert(dir.clone(), shuffled_insertion);
 
     let mut gallery = Gallery::new();
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 1.0);
 
     assert_eq!(
         gallery.files_in_dir_in_render_order(&dir),
@@ -49,7 +49,7 @@ fn a_single_file_folder_does_not_count_as_having_a_pair() {
     outer.insert(dir, inner);
 
     let mut gallery = Gallery::new();
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 1.0);
 
     assert!(!gallery.has_a_folder_with_two_files());
 }
@@ -64,7 +64,7 @@ fn a_folder_with_two_files_does_count_as_having_a_pair() {
     outer.insert(dir, inner);
 
     let mut gallery = Gallery::new();
-    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 100, 1.0);
+    let _ = gallery.set_dir_path_thumbnail_path_map(outer, 1.0);
 
     assert!(gallery.has_a_folder_with_two_files());
 }

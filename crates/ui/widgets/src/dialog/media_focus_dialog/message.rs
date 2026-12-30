@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use arama_env::cache_lookup_strategy::CacheLookupStrategy;
+use iced::Size;
 
 use crate::dialog::similarity_read_outcome::SimilarityReadOutcome;
 use crate::media_preview::PreviewResult;
@@ -41,32 +42,33 @@ pub enum Message {
     Activate,
     /// T110 (handoff §6.2, §6.4): the main image's own decode result.
     PreviewResult(PreviewResult),
-    /// T110 (handoff §6.4, R9): the strip's scrollable reported a new
-    /// viewport - built in `view.rs`'s own `on_scroll`.
-    StripScrolled(iced::widget::scrollable::Viewport),
     /// T110 (handoff §6.2, §6.4, R9): one of the strip's own previews
     /// finished decoding (or turned out unavailable, cancelled, or
     /// unchanged).
     StripPreviewResult(PreviewResult),
-    /// T110 (review 209 round 3, R12/R13): a real measurement of the
-    /// strip's own scrollable - what fixes R12 (a strip short enough to
-    /// fit on screen never fires a real `StripScrolled` at all, the
-    /// same root cause the gallery's own `Measured`'s doc comment
-    /// explains) and what every R13 trigger (a fresh fetch, a window
-    /// resize, a rescale) asks for instead of trusting a
-    /// `strip_last_viewport` that trigger may itself have made stale.
-    StripRemeasured(StripMeasured),
-}
-
-/// T110 (review 209 round 3, R12): a real measurement of the strip's
-/// own scrollable (`MediaFocusDialog::STRIP_SCROLLABLE_ID`), along its
-/// horizontal scroll axis - the strip's counterpart to the gallery's
-/// `gallery::message::Measured`, without a grid-width sensor (the strip
-/// is a single row, not a wrapping grid, so it has no equivalent to
-/// measure).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct StripMeasured {
-    pub scroll_offset: f32,
-    pub viewport_extent: f32,
-    pub found: bool,
+    /// T110 (review 209 round 4, R18): the outer sensor's `on_show`/
+    /// `on_hide` - a strip cell came within, or left, the one-screen
+    /// prefetch margin (`arama_ui_widgets::media_preview::visibility`).
+    /// Unlike the gallery's own per-cell messages, these carry no
+    /// `window_scale_factor` of their own - `MediaFocusDialog::update`
+    /// takes it as its own second parameter instead (one call site,
+    /// `app/src/core/update/component.rs`'s `handle_media_focus_dialog_
+    /// message`, rather than every history/select/sensor message
+    /// needing a copy).
+    StripCellNear(PathBuf),
+    StripCellFar(PathBuf),
+    /// The inner sensor's `on_show`/`on_hide`/`on_resize` - a strip cell
+    /// is now strictly on screen (with its real rendered size,
+    /// `side_px`'s source), left the screen entirely, or changed size
+    /// while still shown.
+    StripCellInView(PathBuf, Size),
+    StripCellOutOfView(PathBuf),
+    StripCellResized(PathBuf, Size),
+    /// T110 (review 209 round 4, R18): the window's scale factor
+    /// changed with no strip cell's own logical bounds moving at all,
+    /// so no sensor fires on its own - `App` dispatches this
+    /// explicitly, as an ordinary message like any other (its own
+    /// `window_scale_factor` parameter to `update` is what is actually
+    /// used to reconcile - this variant carries none of its own).
+    Rescaled,
 }

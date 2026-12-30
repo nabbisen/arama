@@ -100,7 +100,6 @@ impl App {
                             self.settings.cache_lookup_strategy,
                             self.settings.similarity_threshold,
                             self.ffmpeg_authority.toolchain().cloned(),
-                            self.window_scale_factor,
                         );
                         let default_task = media_focus_dialog.default_task();
                         let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
@@ -143,14 +142,17 @@ impl App {
             // `current` and asked for scroll+refocus (through `task`
             // above) - nothing to do for a plain arrow/Home/End.
             gallery::message::Message::Move { .. } => (),
-            // T110 (handoff §6.4, R9; review 209 round 3, R12/R13):
-            // `Gallery::update` already did everything these three
-            // need - recorded the new viewport and asked its own
-            // `PreviewStore` for whatever is now wanted (`Scrolled`,
-            // `Remeasured`), or applied a decode's result
-            // (`PreviewResult`) - all entirely through `task` above.
-            gallery::message::Message::Scrolled { .. }
-            | gallery::message::Message::Remeasured { .. }
+            // T110 (handoff §6.4, R9; review 209 round 4, R18):
+            // `Gallery::update` already did everything these need -
+            // updated `visibility` and asked its own `PreviewStore` for
+            // whatever is now wanted, or applied a decode's result -
+            // all entirely through `task` above.
+            gallery::message::Message::CellNear(..)
+            | gallery::message::Message::CellFar(..)
+            | gallery::message::Message::CellInView(..)
+            | gallery::message::Message::CellOutOfView(..)
+            | gallery::message::Message::CellResized(..)
+            | gallery::message::Message::Rescaled(..)
             | gallery::message::Message::PreviewResult(_) => (),
             // T087 (handoff §6.2): Enter (or Space) on the current item -
             // opens the same dialog a double click would, reading the
@@ -164,7 +166,6 @@ impl App {
                         self.settings.cache_lookup_strategy,
                         self.settings.similarity_threshold,
                         self.ffmpeg_authority.toolchain().cloned(),
-                        self.window_scale_factor,
                     );
                     let default_task = media_focus_dialog.default_task();
                     let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
@@ -214,7 +215,6 @@ impl App {
                         None,
                         self.settings.similarity_threshold,
                         self.ffmpeg_authority.toolchain().cloned(),
-                        self.window_scale_factor,
                     );
                     // Review 162: a new scan, a new generation - before the
                     // scan starts, so the task it spawns captures the value
@@ -287,16 +287,12 @@ impl App {
 
         if let footer::message::Message::ThumbnailSizeChanged(value) = message {
             self.thumbnail_size_update(value);
-            // T110 (review 209 round 3, R13): a new thumbnail size
-            // changes every cell's own slot height, so which cells are
-            // actually on screen changes too - ask the gallery again
-            // right away, rather than waiting for a scroll or some
-            // other trigger to happen to fire afterward.
-            let remeasure_task = self
-                .gallery
-                .refresh_visible(false, self.settings.thumbnail_size, self.window_scale_factor)
-                .map(Message::GalleryMessage);
-            return Task::batch([task, remeasure_task]);
+            // T110 (review 209 round 4, R18): no explicit request here
+            // any more - a new thumbnail size changes every in-view
+            // cell's own rendered size, which the inner sensor's own
+            // `on_resize` reports on the very next redraw, the same as
+            // any other size change (see `arama_ui_widgets::media_
+            // preview::visibility`'s own doc comment).
         }
 
         task
@@ -308,7 +304,7 @@ impl App {
     ) -> Task<Message> {
         if let Some(Dialog::MediaFocusDialog(x)) = &mut self.dialog {
             let task = x
-                .update(message.clone())
+                .update(message.clone(), self.window_scale_factor)
                 .map(Message::MediaFocusDialogMessage);
 
             // T087 (handoff §6.4): Enter (or Space) on the current strip
@@ -396,7 +392,7 @@ impl App {
 
         if let Some(Dialog::SimilarPairsDialog(x)) = &mut self.dialog {
             let task = x
-                .update(message.clone())
+                .update(message.clone(), self.window_scale_factor)
                 .map(Message::SimilarPairsDialogMessage);
 
             // T087 (handoff §6.4): Enter (or Space) on the current pair -
@@ -417,7 +413,6 @@ impl App {
                     self.settings.cache_lookup_strategy,
                     self.settings.similarity_threshold,
                     self.ffmpeg_authority.toolchain().cloned(),
-                    self.window_scale_factor,
                 );
                 let default_task = media_focus_dialog.default_task();
                 let dialog = Dialog::MediaFocusDialog(media_focus_dialog);

@@ -195,7 +195,7 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
     app.setup.finished = true;
     let _ = app
         .gallery
-        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 100, 1.0);
+        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 1.0);
 
     // `Move::End` always picks the last entry (`gallery/update.rs`:
     // `Move::End => last`) regardless of column count, so
@@ -218,7 +218,6 @@ fn current_item_is_scrolled_into_view_by_snora_after_focus_moves_without_the_poi
         mv: Move::End,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
     }));
 
     // A short window: tall enough for the header/rail/footer chrome
@@ -449,7 +448,7 @@ fn first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_scroll_zero() 
     app.setup.finished = true;
     let _ = app
         .gallery
-        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 100, 1.0);
+        .set_dir_path_thumbnail_path_map(forty_files_one_folder(), 1.0);
 
     const AVAILABLE_WIDTH: f32 = 220.0;
     const THUMBNAIL_SIZE: u16 = 100;
@@ -464,7 +463,6 @@ fn first_item_ring_is_not_clipped_at_the_grids_top_left_corner_at_scroll_zero() 
         mv: Move::Home,
         available_width: AVAILABLE_WIDTH,
         thumbnail_size: THUMBNAIL_SIZE,
-        window_scale_factor: 1.0,
     }));
 
     let size = Size::new(1280.0, 600.0);

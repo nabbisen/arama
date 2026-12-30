@@ -112,11 +112,11 @@ fn pair(index: usize) -> SimilarPair {
 /// real capture found, not a one-item list that happens to fit.
 fn dialog_with_a_long_list() -> SimilarPairsDialog {
     let pairs = (0..40).map(pair).collect();
-    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None, 1.0)
+    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None)
 }
 
 fn dialog_while_searching() -> SimilarPairsDialog {
-    SimilarPairsDialog::new(dir_node(), None, 0.0, None, 1.0)
+    SimilarPairsDialog::new(dir_node(), None, 0.0, None)
 }
 
 /// One focus target's id and laid-out bounds - mirrors
@@ -357,7 +357,7 @@ fn dialog_with_a_long_list_of_varied_similarities() -> SimilarPairsDialog {
             similarity: 0.999 - (index as f32) * 0.01,
         })
         .collect();
-    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None, 1.0)
+    SimilarPairsDialog::new(dir_node(), Some(pairs), 0.0, None)
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn pair_list_score_text_matches_the_strip_score_text_for_the_same_value() {
         },
         similarity,
     };
-    let dialog = SimilarPairsDialog::new(dir_node(), Some(vec![one_pair]), 0.0, None, 1.0);
+    let dialog = SimilarPairsDialog::new(dir_node(), Some(vec![one_pair]), 0.0, None);
 
     let list_texts = collect_text(dialog.view());
     assert!(

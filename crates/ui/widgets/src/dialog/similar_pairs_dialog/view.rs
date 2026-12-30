@@ -123,31 +123,50 @@ impl SimilarPairsDialog {
                             SimilarPairsDialog::pair_decode_paths(x);
                         let left_preview = self.preview_store.preview(&left_decode_path);
                         let right_preview = self.preview_store.preview(&right_decode_path);
+                        let left_item = mouse_area(media_preview::view::compact(
+                            &left_preview,
+                            MAX_THUMBNAIL_SIZE as u32,
+                        ))
+                        .on_enter(Message::MediaItemEnter(x.left.path.to_owned()))
+                        .on_release(Message::SelectCurrentPair(index))
+                        .on_double_click(Message::MediaItemDoubleClicked(x.left.path.to_owned()))
+                        .interaction(iced::mouse::Interaction::Pointer);
+                        let right_item = mouse_area(media_preview::view::compact(
+                            &right_preview,
+                            MAX_THUMBNAIL_SIZE as u32,
+                        ))
+                        .on_enter(Message::MediaItemEnter(x.right.path.to_owned()))
+                        .on_release(Message::SelectCurrentPair(index))
+                        .on_double_click(Message::MediaItemDoubleClicked(x.right.path.to_owned()))
+                        .interaction(iced::mouse::Interaction::Pointer);
+                        // T110 (review 209 round 4, R18): each of a
+                        // pair's two images reports itself in and out
+                        // of view with its own two `iced::widget::
+                        // Sensor`s, keyed by its own decode path - see
+                        // `arama_ui_widgets::media_preview::visibility`'s
+                        // own doc comment.
+                        let left_tracked = media_preview::tracked(
+                            left_item,
+                            left_decode_path.clone(),
+                            Message::CellNear,
+                            Message::CellFar(left_decode_path.clone()),
+                            Message::CellInView,
+                            Message::CellOutOfView(left_decode_path.clone()),
+                            Message::CellResized,
+                        );
+                        let right_tracked = media_preview::tracked(
+                            right_item,
+                            right_decode_path.clone(),
+                            Message::CellNear,
+                            Message::CellFar(right_decode_path.clone()),
+                            Message::CellInView,
+                            Message::CellOutOfView(right_decode_path.clone()),
+                            Message::CellResized,
+                        );
                         let row_content = column![
                             score_badge,
-                            row![
-                                mouse_area(media_preview::view::compact(
-                                    &left_preview,
-                                    MAX_THUMBNAIL_SIZE as u32
-                                ))
-                                .on_enter(Message::MediaItemEnter(x.left.path.to_owned()))
-                                .on_release(Message::SelectCurrentPair(index))
-                                .on_double_click(Message::MediaItemDoubleClicked(
-                                    x.left.path.to_owned()
-                                ))
-                                .interaction(iced::mouse::Interaction::Pointer),
-                                mouse_area(media_preview::view::compact(
-                                    &right_preview,
-                                    MAX_THUMBNAIL_SIZE as u32
-                                ))
-                                .on_enter(Message::MediaItemEnter(x.right.path.to_owned()))
-                                .on_release(Message::SelectCurrentPair(index))
-                                .on_double_click(Message::MediaItemDoubleClicked(
-                                    x.right.path.to_owned()
-                                ))
-                                .interaction(iced::mouse::Interaction::Pointer),
-                            ]
-                            .spacing(PAIR_THUMBNAILS_SPACING as u32),
+                            row![left_tracked, right_tracked]
+                                .spacing(PAIR_THUMBNAILS_SPACING as u32),
                         ];
 
                         let row_element: Element<'_, Message> =
@@ -186,14 +205,13 @@ impl SimilarPairsDialog {
             // `truncation_notice`, `header` and `footer` claim their own
             // `Shrink` height, whatever that room is at the current
             // window size.
-            // T110 (handoff §6.4, R9): `update.rs`'s `Message::Scrolled`
-            // is what turns this into a `PreviewStore::sync_wanted`
-            // call - `view()` itself never decides what to decode.
+            // T110 (review 209 round 4, R18): no `on_scroll` here any
+            // more - each image reports itself in and out of view with
+            // its own sensor, above.
             mouse_area(
                 scrollable(pairs_columns)
                     .id(Self::SCROLLABLE_ID)
-                    .height(Fill)
-                    .on_scroll(Message::Scrolled),
+                    .height(Fill),
             )
             .on_exit(Message::MediaExit)
             .into()

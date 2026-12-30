@@ -4,11 +4,15 @@ use iced::widget::operation::focus;
 use super::{
     SimilarPairsDialog,
     message::{Message, Move},
-    remeasure,
 };
 
 impl SimilarPairsDialog {
-    pub fn update(&mut self, message: Message) -> Task<Message> {
+    /// `window_scale_factor`: read fresh by the caller
+    /// (`app/src/core/update/component.rs`'s `handle_similar_pairs_
+    /// dialog_message`, the one call site) from `App`'s own field,
+    /// rather than stored on this dialog - see `visibility`'s own doc
+    /// comment for why that used to be a known gap.
+    pub fn update(&mut self, message: Message, window_scale_factor: f32) -> Task<Message> {
         match message {
             // The generation has already been checked by the caller
             // (`App::handle_similar_pairs_dialog_message`) before this
@@ -32,26 +36,20 @@ impl SimilarPairsDialog {
                 let decode_paths = items.iter().flat_map(SimilarPairsDialog::pair_decode_paths);
                 self.preview_store.invalidate_stale(decode_paths);
                 self.pairs = Some(items);
-                let preview_task = self.request_pair_previews();
-                // T110 (review 209 round 3, R12/R13): a fresh scan is
-                // this dialog's own "map rebuild" trigger - `preview_
-                // task` above already asks again using whatever
-                // `last_viewport` happens to be cached (right away, no
-                // round trip needed), but a list that fits on screen
-                // may never have had a real `Scrolled` at all (same
-                // root cause `remeasure`'s own doc comment explains) -
-                // `remeasure::task()` is what actually measures the
-                // real tree and corrects that, shortly after this same
-                // frame.
-                let remeasure_task = remeasure::task();
+                // T110 (review 209 round 4, R18): a fresh scan can drop
+                // every pair the previous one held, or hold entirely
+                // different ones, with no sensor ever telling
+                // `visibility` so (`prune_and_reconcile`'s own doc
+                // comment) - prune first, then reconcile with whatever
+                // size is still known. Whatever is actually on screen
+                // fires its own sensor on the very next redraw
+                // regardless, so no separate "fits on screen" trigger
+                // is needed here any more.
+                let preview_task = self.prune_and_reconcile(window_scale_factor);
                 if self.current_pair_index.is_some() {
-                    return Task::batch([
-                        focus(Self::CURRENT_PAIR_ID),
-                        preview_task,
-                        remeasure_task,
-                    ]);
+                    return Task::batch([focus(Self::CURRENT_PAIR_ID), preview_task]);
                 }
-                return Task::batch([preview_task, remeasure_task]);
+                return preview_task;
             }
             Message::Progress(compared, total) => self.scan_progress = (compared, total),
             Message::MediaItemEnter(path) => self.hovered_media_item_path_str = Some(path),
@@ -64,7 +62,11 @@ impl SimilarPairsDialog {
             Message::CloseClick => (),
             Message::SelectCurrentPair(index) => {
                 self.current_pair_index = Some(index);
-                return self.request_pair_previews();
+                // T110 (handoff §6.4, R9): a click only ever sets which
+                // pair is current (compatibility §12); the clicked
+                // pair's images are, by definition, already on screen,
+                // so their own sensors already asked for them - nothing
+                // further to request here.
             }
             Message::Move(mv) => {
                 if let Some(len) = self.pairs.as_ref().map(Vec::len).filter(|len| *len > 0) {
@@ -74,40 +76,40 @@ impl SimilarPairsDialog {
                         Move::Down => (current + 1).min(len - 1),
                     };
                     self.current_pair_index = Some(new_index);
-                    // T110 (handoff §6.4, R9): a programmatic scroll
-                    // (snora's `into_view`, following this `focus`)
-                    // does not fire `on_scroll` - `request_pair_
-                    // previews`'s own union of `self.current_pair_
-                    // index` is what asks for this pair's previews
-                    // regardless.
-                    let preview_task = self.request_pair_previews();
-                    return Task::batch([focus(Self::CURRENT_PAIR_ID), preview_task]);
+                    // T110 (review 209 round 4, R18): no explicit
+                    // preview request here any more - the `focus`
+                    // below (snora's `into_view`) scrolls the newly-
+                    // current pair into view, and its own sensors fire
+                    // on the very next redraw, the same as any other
+                    // cell that enters view for any reason.
+                    return focus(Self::CURRENT_PAIR_ID);
                 }
             }
             // Handled by the caller, the same as `MediaItemDoubleClicked`.
             Message::Activate => (),
-            Message::Scrolled(viewport) => {
-                self.last_viewport = Some(crate::media_preview::Viewport {
-                    scroll_offset: viewport.absolute_offset().y,
-                    viewport_extent: viewport.bounds().height,
-                });
-                return self.request_pair_previews();
-            }
             Message::PreviewResult(result) => self.preview_store.apply_result(result),
-            // T110 (review 209 round 3, R12/R13): a real measurement of
-            // this list's own scrollable - see `remeasure`'s own doc
-            // comment and `request_pair_previews` on why this is the
-            // path that actually fixes R12, not merely a duplicate of
-            // what `Scrolled` already does.
-            Message::Remeasured(measured) => {
-                if !measured.found {
-                    return Task::none();
-                }
-                self.last_viewport = Some(crate::media_preview::Viewport {
-                    scroll_offset: measured.scroll_offset,
-                    viewport_extent: measured.viewport_extent,
-                });
-                return self.request_pair_previews();
+            Message::CellNear(path) => {
+                self.visibility.mark_near(path);
+                return self.reconcile(window_scale_factor);
+            }
+            Message::CellFar(path) => {
+                self.visibility.unmark_near(&path);
+                return self.reconcile(window_scale_factor);
+            }
+            Message::CellInView(path, size) => {
+                self.visibility.mark_in_view(path, size);
+                return self.reconcile(window_scale_factor);
+            }
+            Message::CellOutOfView(path) => {
+                self.visibility.unmark_in_view(&path);
+                return self.reconcile(window_scale_factor);
+            }
+            Message::CellResized(_path, size) => {
+                self.visibility.note_resize(size);
+                return self.reconcile(window_scale_factor);
+            }
+            Message::Rescaled => {
+                return self.reconcile(window_scale_factor);
             }
         }
         Task::none()

@@ -36,6 +36,18 @@ impl App {
                 .map(Message::SettingsDialogMessage),
             _ => Task::none(),
         };
+        // T110 (review 209 round 4, R17): the gallery's own view is not
+        // drawn at all while on Cache or Settings, so none of its
+        // sensors can fire an `on_hide` while away, however long
+        // indexing or a map rebuild takes in the meantime - clearing
+        // here means returning to Explorer finds both sets empty, so
+        // every cell actually on screen fires its own `on_show` fresh,
+        // from scratch, on the very next redraw, rather than trusting
+        // whatever the sets happened to hold before the user left
+        // (`Gallery::clear_visibility`'s own doc comment).
+        if self.nav_page == NavPage::Explorer && page != NavPage::Explorer {
+            self.gallery.clear_visibility();
+        }
         self.nav_page = page;
         reload
     }

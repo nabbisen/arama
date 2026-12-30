@@ -43,16 +43,42 @@ fn embeddings_ready(pairs: Vec<SimilarPair>) -> Message {
 /// produces to completion, applying every message back - the "its load
 /// task run" half of each case below, the same technique `media_focus_
 /// dialog`'s sibling test file uses for `default_task()`.
+///
+/// T110 (review 209 round 4, R18): no decode is ever requested before
+/// some sensor reports a known cell size (`reconcile`'s own doc
+/// comment - a deliberate no-op, not a guess at one). A real window
+/// supplies that through the first redraw after this pair's own
+/// `Sensor`s mount; this synthetic test has no widget tree to redraw
+/// at all, so it sends the one `CellInView` a real cell's inner sensor
+/// would have sent for the pair's own left image, standing in for that
+/// first redraw.
 fn settle(dialog: &mut SimilarPairsDialog, pairs: Vec<SimilarPair>) {
-    let task = dialog.update(embeddings_ready(pairs));
+    let first_left_path = pairs.first().map(|pair| {
+        std::path::PathBuf::from(
+            pair.left
+                .thumbnail_path
+                .clone()
+                .unwrap_or_else(|| pair.left.path.clone()),
+        )
+    });
+    let task = dialog.update(embeddings_ready(pairs), 1.0);
     for message in run_task_for_test(task) {
-        let _ = dialog.update(message);
+        let _ = dialog.update(message, 1.0);
+    }
+    if let Some(path) = first_left_path {
+        let task = dialog.update(
+            Message::CellInView(path, iced::Size::new(224.0, 224.0)),
+            1.0,
+        );
+        for message in run_task_for_test(task) {
+            let _ = dialog.update(message, 1.0);
+        }
     }
 }
 
 #[test]
 fn a_pair_with_no_thumbnail_and_no_decodable_original_draws_without_panicking() {
-    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.0, None, 1.0);
+    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.0, None);
     // "one missing thumbnail and no original" (handoff §7): the
     // thumbnail path given does not exist, and the fallback (the
     // original `path`) does not either - `pair_decode_paths` has
@@ -87,7 +113,7 @@ fn a_pair_of_real_decodable_images_draws_without_panicking() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../../packaging/icons/hicolor/32x32/io.github.nabbisen.arama.png"
     );
-    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.0, None, 1.0);
+    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.0, None);
     let pair = SimilarPair {
         left: SimilarPairItem {
             path: real_png.to_string(),

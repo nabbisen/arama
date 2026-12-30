@@ -36,7 +36,7 @@ use super::MediaFocusDialog;
 /// message`'s own `ImageSelect` arm), not a hand-built `Preview`.
 fn open_and_settle(dialog: &mut MediaFocusDialog) {
     for message in run_task_for_test(dialog.default_task()) {
-        let _ = dialog.update(message);
+        let _ = dialog.update(message, 1.0);
     }
 }
 
@@ -46,7 +46,6 @@ fn dialog_for(path: &str) -> MediaFocusDialog {
         CacheLookupStrategy::default(),
         0.5,
         None,
-        1.0,
     )
 }
 
