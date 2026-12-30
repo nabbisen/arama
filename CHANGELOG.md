@@ -17,14 +17,15 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ### Changed
 
-- **The media viewer's main image is now decoded by arama itself, in the
-  background, instead of handing the file to the UI toolkit.** When that
-  file can't be found, can't be read, is damaged, too large, or is a video,
-  arama now says so in words there, instead of leaving a blank space or (on
-  computers without a usable graphics card) crashing. T110 round 1: this
-  covers the media viewer's main image only - the gallery, the media
-  viewer's strip of similar media, and the *Similarity pairs* list still
-  hand iced a path directly, and are not yet covered by this fix.
+- **Images arama can't show no longer leave a blank space, or crash arama
+  on computers without a usable graphics card.** arama says why instead:
+  the file was moved or deleted, can't be read, is damaged, is too large,
+  or is a video. This covers every image arama shows itself: the gallery,
+  the media viewer's main image and its strip of similar media, and the
+  *Similarity pairs* list.
+- **Images are now decoded in the background**, not on the screen's own
+  thread, so a large or slow-to-read file never makes arama's window stop
+  responding while it loads.
 - **Moved to snora 0.74** (from 0.69).
 - **A toast still waits while you are on it, and still leaves once its time
   is up** - now kept by snora itself, not by arama.
