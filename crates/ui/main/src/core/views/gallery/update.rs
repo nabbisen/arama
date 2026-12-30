@@ -51,7 +51,11 @@ impl Gallery {
             // T110 (handoff §6.4, R9): a real scroll - the normal path
             // that keeps what is wanted matching what is actually on
             // screen.
-            Message::Scrolled { viewport, thumbnail_size, window_scale_factor } => {
+            Message::Scrolled {
+                viewport,
+                thumbnail_size,
+                window_scale_factor,
+            } => {
                 self.last_viewport = Some(media_preview::Viewport {
                     scroll_offset: viewport.absolute_offset().y,
                     viewport_extent: viewport.bounds().height,

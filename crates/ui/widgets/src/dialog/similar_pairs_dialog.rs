@@ -22,12 +22,27 @@ use iced::Task;
 use rayon::prelude::*;
 use swdir::DirNode;
 
+use crate::media_preview::{self, Fit, PreviewStore};
+
 pub mod message;
 mod types;
 mod update;
 mod view;
 
 use types::SimilarPair;
+
+/// T110 (handoff §6.4, R9): "each dialog's list (strip, pairs): 64
+/// MiB... dropped with the dialog" - the same budget `MediaFocusDialog`
+/// gives its own strip.
+const PAIRS_PREVIEW_BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+
+/// T110 (handoff §6.4, R9): one row's own vertical extent in `view.rs`'s
+/// list - a fixed-height `similarity_badge` (`20`, see that module's own
+/// `.height(20)`) stacked with no spacing above `MAX_THUMBNAIL_SIZE`'s
+/// own two side-by-side thumbnails, plus the list's own
+/// `column![].spacing(10)` gap to the next row - the one place both
+/// this and the real layout (`view.rs`) read from (handoff §10).
+const PAIR_ROW_VERTICAL_EXTENT: f32 = arama_env::MAX_THUMBNAIL_SIZE as f32 + 20.0 + 10.0;
 
 // Review 162: re-exported (not just `pub` inside a private `types` module)
 // so `app`'s own tests can construct a payload for `Message::EmbeddingsReady`
@@ -75,6 +90,22 @@ pub struct SimilarPairsDialog {
     /// result is empty (focus stays on Close in both cases); `Some(0)`
     /// as soon as a non-empty result arrives.
     current_pair_index: Option<usize>,
+    /// T110 (handoff §6.4, §6.5, R9): this dialog's own preview store -
+    /// `view.rs` draws each pair's two images with
+    /// `media_preview::view::compact` instead of a `Handle::from_path`.
+    preview_store: PreviewStore,
+    /// T110 (handoff §6.4, R9): the list's own scrollable viewport, as
+    /// of the last real `on_scroll` (`Message::Scrolled`) - `None`
+    /// before the first scroll, same reasoning as the gallery's and the
+    /// strip's own `last_viewport` fields.
+    last_viewport: Option<media_preview::Viewport>,
+    /// T110 (handoff §6.1, R9): the window's scale factor, read once
+    /// when this dialog opens - same known gap as `MediaFocusDialog`'s
+    /// own field of the same name (see that struct's doc comment on
+    /// it): a rescale while this dialog is already open does not
+    /// re-request anything at a new physical size until the next
+    /// scroll or fetch.
+    window_scale_factor: f32,
 }
 
 #[derive(Clone)]
@@ -104,6 +135,7 @@ impl SimilarPairsDialog {
         pairs: Option<Vec<SimilarPair>>,
         similarity_threshold: f32,
         ffmpeg_toolchain: Option<FfmpegToolchain>,
+        window_scale_factor: f32,
     ) -> Self {
         let total_found = pairs.as_ref().map_or(0, Vec::len);
         let current_pair_index = pairs.as_ref().and_then(|p| (!p.is_empty()).then_some(0));
@@ -119,7 +151,97 @@ impl SimilarPairsDialog {
             ffmpeg_toolchain,
             scan_progress: (0, 0),
             current_pair_index,
+            preview_store: PreviewStore::new(PAIRS_PREVIEW_BUDGET_BYTES),
+            last_viewport: None,
+            window_scale_factor,
         }
+    }
+
+    /// T110 (handoff §6.4, §6.5, R9): the strip's own "thumbnail, else
+    /// original" choice (`MediaFocusDialog::strip_decode_path`), applied
+    /// to both sides of one pair.
+    fn pair_decode_paths(pair: &SimilarPair) -> [PathBuf; 2] {
+        [
+            PathBuf::from(
+                pair.left
+                    .thumbnail_path
+                    .as_deref()
+                    .unwrap_or(&pair.left.path),
+            ),
+            PathBuf::from(
+                pair.right
+                    .thumbnail_path
+                    .as_deref()
+                    .unwrap_or(&pair.right.path),
+            ),
+        ]
+    }
+
+    /// T110 (handoff §6.4, R9): asks `self.preview_store` for both
+    /// images of every pair on screen right now plus the margin either
+    /// side (`self.last_viewport`), and for the current pair's two
+    /// images even if it falls outside that - the same "a programmatic
+    /// scroll... counts too" reasoning as the gallery's and the strip's
+    /// own equivalents. Shared by a real scroll (`Message::Scrolled`), a
+    /// keyboard move (`Message::Move`), a fresh scan
+    /// (`Message::EmbeddingsReady`) and opening a pair
+    /// (`Message::SelectCurrentPair`).
+    fn request_pair_previews(&mut self) -> Task<message::Message> {
+        let Some(pairs) = &self.pairs else {
+            return Task::none();
+        };
+        if pairs.is_empty() {
+            return Task::none();
+        }
+        let total_items = pairs.len();
+
+        let (visible_range, wanted_range) = match self.last_viewport {
+            Some(viewport) => (
+                media_preview::visible_item_range(
+                    viewport,
+                    PAIR_ROW_VERTICAL_EXTENT,
+                    1,
+                    total_items,
+                ),
+                media_preview::wanted_item_range(
+                    viewport,
+                    PAIR_ROW_VERTICAL_EXTENT,
+                    1,
+                    total_items,
+                ),
+            ),
+            None => (0..0, 0..0),
+        };
+
+        let paths_at = |index: usize| Self::pair_decode_paths(&pairs[index]);
+
+        let mut visible_paths: Vec<PathBuf> = visible_range.clone().flat_map(paths_at).collect();
+        let mut margin_paths: Vec<PathBuf> = Vec::new();
+        for index in (wanted_range.start..visible_range.start).rev() {
+            margin_paths.extend(paths_at(index));
+        }
+        for index in visible_range.end..wanted_range.end {
+            margin_paths.extend(paths_at(index));
+        }
+
+        if let Some(current) = self.current_pair_index {
+            for path in paths_at(current.min(total_items - 1)) {
+                if !visible_paths.contains(&path) {
+                    visible_paths.push(path);
+                }
+            }
+        }
+
+        let side_px = media_preview::side_px(
+            arama_env::MAX_THUMBNAIL_SIZE as u32,
+            self.window_scale_factor,
+        );
+        self.preview_store.sync_wanted(
+            &visible_paths,
+            &margin_paths,
+            Fit::Cover { side_px },
+            message::Message::PreviewResult,
+        )
     }
 
     /// T087 (handoff §6.4): the current pair's left path, for Enter to

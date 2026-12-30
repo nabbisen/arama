@@ -578,6 +578,7 @@ fn tier_2_escape_closes_a_real_open_dialog() {
             arama_env::cache_lookup_strategy::CacheLookupStrategy::CurrentDirOnly,
             0.86,
             None,
+            1.0,
         ),
     ));
     assert!(app.dialog.is_some());
@@ -1074,7 +1075,7 @@ fn stale_embeddings_ready_from_a_closed_scan_is_dropped_the_current_one_is_accep
         files: vec![],
     };
     app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-        dir_node, None, 0.0, None,
+        dir_node, None, 0.0, None, 1.0,
     )));
 
     // Scan 1's late, partial result arrives.

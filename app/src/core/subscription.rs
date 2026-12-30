@@ -75,6 +75,11 @@ impl App {
         // to live in `App::new`.
         let window_opened_sub = iced::window::open_events().map(Message::WindowOpened);
 
-        Subscription::batch([key_sub, similar_pairs_progress_sub, rescale_sub, window_opened_sub])
+        Subscription::batch([
+            key_sub,
+            similar_pairs_progress_sub,
+            rescale_sub,
+            window_opened_sub,
+        ])
     }
 }

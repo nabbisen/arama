@@ -410,19 +410,26 @@ fn clearing_the_filter_restores_the_first_entry_once_everything_matches_again() 
 fn scrolled_requests_the_visible_row_as_visible_and_the_rest_as_nearest_first_margin() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f2"); // inside the visible row - no extra union expected.
-    gallery.last_viewport = Some(Viewport { scroll_offset: 110.0, viewport_extent: 110.0 });
+    gallery.last_viewport = Some(Viewport {
+        scroll_offset: 110.0,
+        viewport_extent: 110.0,
+    });
 
     let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
 
     for visible in ["f2-thumb", "f3-thumb"] {
         assert!(
-            gallery.preview_store.is_requested(std::path::Path::new(visible)),
+            gallery
+                .preview_store
+                .is_requested(std::path::Path::new(visible)),
             "{visible} is on screen and must be requested"
         );
     }
     for margin in ["f0-thumb", "f1-thumb", "f4-thumb", "f5-thumb"] {
         assert!(
-            gallery.preview_store.is_requested(std::path::Path::new(margin)),
+            gallery
+                .preview_store
+                .is_requested(std::path::Path::new(margin)),
             "{margin} is in the one-screen-either-side margin and must be requested too"
         );
     }
@@ -437,15 +444,24 @@ fn scrolled_requests_the_visible_row_as_visible_and_the_rest_as_nearest_first_ma
 fn moving_to_an_item_outside_the_last_scroll_viewport_still_requests_its_preview() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f4");
-    gallery.last_viewport = Some(Viewport { scroll_offset: 110.0, viewport_extent: 110.0 });
+    gallery.last_viewport = Some(Viewport {
+        scroll_offset: 110.0,
+        viewport_extent: 110.0,
+    });
     // Sanity: f0 is genuinely not in row1's own wanted range yet.
-    assert!(!gallery.preview_store.is_requested(std::path::Path::new("f0-thumb")));
+    assert!(
+        !gallery
+            .preview_store
+            .is_requested(std::path::Path::new("f0-thumb"))
+    );
 
     mv(&mut gallery, Move::Home);
 
     assert_eq!(current_key(&gallery), Some("f0".to_string()));
     assert!(
-        gallery.preview_store.is_requested(std::path::Path::new("f0-thumb")),
+        gallery
+            .preview_store
+            .is_requested(std::path::Path::new("f0-thumb")),
         "the new current item's preview must be requested even though it falls outside \
          the last known scroll viewport"
     );
@@ -459,9 +475,16 @@ fn moving_to_an_item_outside_the_last_scroll_viewport_still_requests_its_preview
 fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
     let mut gallery = six_file_gallery();
     set_current(&mut gallery, "f0");
-    gallery.last_viewport = Some(Viewport { scroll_offset: 0.0, viewport_extent: 330.0 });
+    gallery.last_viewport = Some(Viewport {
+        scroll_offset: 0.0,
+        viewport_extent: 330.0,
+    });
     let _ = gallery.request_wanted_previews(AVAILABLE_WIDTH, THUMBNAIL_SIZE, 1.0);
-    assert!(gallery.preview_store.is_requested(std::path::Path::new("f5-thumb")));
+    assert!(
+        gallery
+            .preview_store
+            .is_requested(std::path::Path::new("f5-thumb"))
+    );
 
     // Rebuild with only f0 left.
     let dir = PathBuf::from("/fixture/dir");
@@ -472,7 +495,9 @@ fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
     gallery.set_dir_path_thumbnail_path_map(outer);
 
     assert!(
-        !gallery.preview_store.is_requested(std::path::Path::new("f5-thumb")),
+        !gallery
+            .preview_store
+            .is_requested(std::path::Path::new("f5-thumb")),
         "f5's preview must be dropped once f5 itself left the map"
     );
 }

@@ -26,10 +26,17 @@ fn budget_eviction_evicts_least_recently_shown_first_and_stays_within_budget() {
     // must go, not `b`.
     store.insert_shown_for_test(PathBuf::from("/c"), 4);
 
-    assert!(!store.contains_for_test(Path::new("/a")), "the oldest entry must be evicted first");
+    assert!(
+        !store.contains_for_test(Path::new("/a")),
+        "the oldest entry must be evicted first"
+    );
     assert!(store.contains_for_test(Path::new("/b")));
     assert!(store.contains_for_test(Path::new("/c")));
-    assert!(store.total_bytes() <= 10, "total must stay within budget: {}", store.total_bytes());
+    assert!(
+        store.total_bytes() <= 10,
+        "total must stay within budget: {}",
+        store.total_bytes()
+    );
 }
 
 #[test]
@@ -58,7 +65,11 @@ fn visible_entries_are_never_evicted_even_when_the_visible_set_alone_exceeds_bud
     // gets a chance to protect it) and only shrink the budget once all
     // three are already in place.
     let mut store = PreviewStore::new(1_000);
-    let visible = [PathBuf::from("/v1"), PathBuf::from("/v2"), PathBuf::from("/v3")];
+    let visible = [
+        PathBuf::from("/v1"),
+        PathBuf::from("/v2"),
+        PathBuf::from("/v3"),
+    ];
     for path in &visible {
         store.insert_shown_for_test(path.clone(), 4);
     }
@@ -86,7 +97,11 @@ fn margin_entries_are_evicted_farthest_from_view_first() {
     // Same setup-under-a-generous-budget-first reasoning as the
     // visible-entries test above.
     let mut store = PreviewStore::new(1_000);
-    let margin = [PathBuf::from("/near"), PathBuf::from("/mid"), PathBuf::from("/far")];
+    let margin = [
+        PathBuf::from("/near"),
+        PathBuf::from("/mid"),
+        PathBuf::from("/far"),
+    ];
     for path in &margin {
         store.insert_shown_for_test(path.clone(), 4);
     }
@@ -94,9 +109,18 @@ fn margin_entries_are_evicted_farthest_from_view_first() {
 
     let _ = store.sync_wanted::<(), _>(&[], &margin, Fit::Original, |_| ());
 
-    assert!(!store.contains_for_test(&margin[2]), "the farthest margin entry must be evicted first");
-    assert!(store.contains_for_test(&margin[0]), "the nearest margin entry must survive");
-    assert!(store.contains_for_test(&margin[1]), "the middle margin entry must survive");
+    assert!(
+        !store.contains_for_test(&margin[2]),
+        "the farthest margin entry must be evicted first"
+    );
+    assert!(
+        store.contains_for_test(&margin[0]),
+        "the nearest margin entry must survive"
+    );
+    assert!(
+        store.contains_for_test(&margin[1]),
+        "the middle margin entry must survive"
+    );
 }
 
 #[test]
@@ -106,13 +130,20 @@ fn margin_eviction_order_is_identical_across_repeated_runs() {
     // margin must choose the exact same survivors every time.
     fn run_once() -> Vec<bool> {
         let mut store = PreviewStore::new(1_000);
-        let margin = [PathBuf::from("/near"), PathBuf::from("/mid"), PathBuf::from("/far")];
+        let margin = [
+            PathBuf::from("/near"),
+            PathBuf::from("/mid"),
+            PathBuf::from("/far"),
+        ];
         for path in &margin {
             store.insert_shown_for_test(path.clone(), 4);
         }
         store.set_budget_for_test(8);
         let _ = store.sync_wanted::<(), _>(&[], &margin, Fit::Original, |_| ());
-        margin.iter().map(|path| store.contains_for_test(path)).collect()
+        margin
+            .iter()
+            .map(|path| store.contains_for_test(path))
+            .collect()
     }
 
     let first = run_once();
@@ -134,8 +165,18 @@ fn a_request_dropped_before_its_turn_is_never_stored_as_unavailable() {
     let path_a = PathBuf::from("/a.png");
     let path_b = PathBuf::from("/b.png");
 
-    let task_a = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
-    let _ = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_b), &[], Fit::Original, |r| r);
+    let task_a = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path_a),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
+    let _ = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path_b),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
 
     let result_a = crate::test_support::run_task_for_test(task_a)
         .pop()
@@ -149,7 +190,12 @@ fn a_request_dropped_before_its_turn_is_never_stored_as_unavailable() {
 
     // A later sync of A alone must ask again, not assume the dropped
     // attempt already answered the question.
-    let _ = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
+    let _ = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path_a),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
     assert!(
         store.in_flight_generation_for_test(&path_a).is_some(),
         "A must be requested again, not treated as already answered"
@@ -171,7 +217,10 @@ fn stale_result_from_a_file_the_viewer_already_moved_past_is_discarded() {
     // The viewer moves on to B before A's result ever arrives - the
     // single-entry store (handoff §6.4) drops A outright.
     let _ = store.set_current::<(), _>(path_b.clone(), Fit::Original, |_| ());
-    assert!(!store.contains_for_test(&path_a), "A must be dropped once the viewer moves on");
+    assert!(
+        !store.contains_for_test(&path_a),
+        "A must be dropped once the viewer moves on"
+    );
     let generation_b = store
         .in_flight_generation_for_test(&path_b)
         .expect("B's request must be in flight");
@@ -197,7 +246,10 @@ fn stale_result_from_a_file_the_viewer_already_moved_past_is_discarded() {
         Ok(decoded_b),
         None,
     ));
-    assert!(matches!(store.preview(&path_b), Preview::Shown(_)), "B must be shown");
+    assert!(
+        matches!(store.preview(&path_b), Preview::Shown(_)),
+        "B must be shown"
+    );
 }
 
 #[test]
@@ -269,7 +321,12 @@ fn map_rebuild_keeps_the_old_image_shown_until_a_changed_file_s_new_decode_arriv
     // The next sync actually asks again (freshness check), and this
     // time the file really did change - the real decode result is what
     // finally replaces the old image.
-    let task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
+    let task = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
     assert!(
         matches!(store.preview(&path), Preview::Shown(_)),
         "still shown immediately after issuing the recheck - only the result replaces it"
@@ -278,7 +335,10 @@ fn map_rebuild_keeps_the_old_image_shown_until_a_changed_file_s_new_decode_arriv
         .pop()
         .expect("the recheck must produce a result");
     store.apply_result(result);
-    assert!(matches!(store.preview(&path), Preview::Shown(_)), "the new decode must replace the old image");
+    assert!(
+        matches!(store.preview(&path), Preview::Shown(_)),
+        "the new decode must replace the old image"
+    );
 }
 
 #[test]
@@ -296,8 +356,15 @@ fn an_unchanged_file_is_not_decoded_again_after_a_map_rebuild() {
     // assertion correct even while other tests decode their own,
     // different files concurrently (`cargo test`'s default parallel
     // threads; see `decode_call_count_for_test`'s own doc comment).
-    let first_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
-    let first_result = crate::test_support::run_task_for_test(first_task).pop().unwrap();
+    let first_task = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
+    let first_result = crate::test_support::run_task_for_test(first_task)
+        .pop()
+        .unwrap();
     store.apply_result(first_result);
     assert!(matches!(store.preview(&path), Preview::Shown(_)));
     assert_eq!(
@@ -309,8 +376,15 @@ fn an_unchanged_file_is_not_decoded_again_after_a_map_rebuild() {
     // The file is untouched - a rebuild marks it for a check anyway,
     // but the check itself must find it unchanged and skip decoding.
     store.invalidate_stale([path.clone()]);
-    let second_task = store.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path), &[], Fit::Original, |r| r);
-    let second_result = crate::test_support::run_task_for_test(second_task).pop().unwrap();
+    let second_task = store.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
+    let second_result = crate::test_support::run_task_for_test(second_task)
+        .pop()
+        .unwrap();
     store.apply_result(second_result);
     assert_eq!(
         decode_call_count_for_test(&path),
@@ -328,7 +402,8 @@ fn sync_wanted_does_not_issue_a_second_request_for_a_path_already_in_flight() {
     let first = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let generation_after_first = store.in_flight_generation_for_test(&path).unwrap();
 
-    let second = store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
+    let second =
+        store.sync_wanted::<(), _>(std::slice::from_ref(&path), &[], Fit::Original, |_| ());
     let generation_after_second = store.in_flight_generation_for_test(&path).unwrap();
 
     assert_eq!(
@@ -359,22 +434,42 @@ fn two_clones_of_a_store_do_not_cancel_each_other_s_requests() {
     let path_a = PathBuf::from("/does-not-exist-a.png");
     let path_b = PathBuf::from("/does-not-exist-b.png");
 
-    let task_a = original.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_a), &[], Fit::Original, |r| r);
-    let task_b = clone.sync_wanted::<PreviewResult, _>(std::slice::from_ref(&path_b), &[], Fit::Original, |r| r);
+    let task_a = original.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path_a),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
+    let task_b = clone.sync_wanted::<PreviewResult, _>(
+        std::slice::from_ref(&path_b),
+        &[],
+        Fit::Original,
+        |r| r,
+    );
 
-    let result_a = crate::test_support::run_task_for_test(task_a).pop().unwrap();
-    let result_b = crate::test_support::run_task_for_test(task_b).pop().unwrap();
+    let result_a = crate::test_support::run_task_for_test(task_a)
+        .pop()
+        .unwrap();
+    let result_b = crate::test_support::run_task_for_test(task_b)
+        .pop()
+        .unwrap();
 
     original.apply_result(result_a);
     clone.apply_result(result_b);
 
     assert!(
-        matches!(original.preview(&path_a), Preview::Unavailable(Unavailable::Missing)),
+        matches!(
+            original.preview(&path_a),
+            Preview::Unavailable(Unavailable::Missing)
+        ),
         "the original's own request for A must actually run and find the file missing, not be \
          silently cancelled by the clone's own, unrelated sync for B"
     );
     assert!(
-        matches!(clone.preview(&path_b), Preview::Unavailable(Unavailable::Missing)),
+        matches!(
+            clone.preview(&path_b),
+            Preview::Unavailable(Unavailable::Missing)
+        ),
         "the clone's own request for B must actually run and find the file missing, not be \
          silently cancelled by the original's own, unrelated sync for A"
     );
@@ -385,11 +480,20 @@ fn clear_drops_every_entry_and_every_outstanding_request() {
     let mut store = PreviewStore::new(64 * 1024 * 1024);
     let path = PathBuf::from("/x.png");
     store.insert_shown_for_test(path.clone(), 4);
-    let _ = store.sync_wanted::<(), _>(std::slice::from_ref(&PathBuf::from("/y.png")), &[], Fit::Original, |_| ());
+    let _ = store.sync_wanted::<(), _>(
+        std::slice::from_ref(&PathBuf::from("/y.png")),
+        &[],
+        Fit::Original,
+        |_| (),
+    );
 
     store.clear();
 
     assert_eq!(store.total_bytes(), 0);
     assert!(!store.contains_for_test(&path));
-    assert!(store.in_flight_generation_for_test(Path::new("/y.png")).is_none());
+    assert!(
+        store
+            .in_flight_generation_for_test(Path::new("/y.png"))
+            .is_none()
+    );
 }

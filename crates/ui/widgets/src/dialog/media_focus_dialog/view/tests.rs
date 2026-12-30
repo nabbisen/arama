@@ -90,6 +90,7 @@ fn dialog_with_a_similar_media_strip() -> MediaFocusDialog {
         CacheLookupStrategy::default(),
         0.5,
         None,
+        1.0,
     );
     let items = (0..5)
         .map(|i| item(&format!("/fixture/t102-strip-{i}.jpg"), 0.9))

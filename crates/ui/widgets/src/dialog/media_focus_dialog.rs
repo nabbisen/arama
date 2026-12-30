@@ -4,7 +4,7 @@ use arama_env::cache_lookup_strategy::CacheLookupStrategy;
 use arama_sidecar::media::video::video_engine::FfmpegToolchain;
 use iced::Task;
 
-use crate::media_preview::{Fit, PreviewStore};
+use crate::media_preview::{self, Fit, PreviewStore};
 
 #[cfg(test)]
 mod history_focus;
@@ -24,6 +24,21 @@ use types::SimilarMediaItem;
 /// a bare `u64::MAX` at the call site, so a reader does not mistake
 /// this for an arbitrary number.
 const MAIN_IMAGE_PREVIEW_BUDGET_BYTES: u64 = u64::MAX;
+
+/// T110 (handoff §6.4, R9): "each dialog's list (strip, pairs): 64
+/// MiB... dropped with the dialog" - this dialog's own strip gets its
+/// own store, separate from `preview_store` above (the main image's),
+/// so the strip's margin-eviction pressure never competes with the one
+/// image the viewer is actually showing right now.
+const STRIP_PREVIEW_BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+
+/// T110 (handoff §6.4, R9): the strip's own cell wrapper
+/// (`view.rs`: `column![cell, similarity_badge].padding(10)`) adds this
+/// much to `MAX_THUMBNAIL_SIZE` along the horizontal scroll axis - read
+/// from here by both `view.rs` (the real layout) and
+/// `request_strip_previews` (the viewport math), never computed twice
+/// (handoff §10).
+const STRIP_CELL_HORIZONTAL_PADDING: f32 = 20.0;
 
 #[derive(Clone, Debug)]
 pub struct MediaFocusDialog {
@@ -72,6 +87,28 @@ pub struct MediaFocusDialog {
     /// `Preview` with `media_preview::view::full` instead of building
     /// a `Handle` from `self.history[self.history_index]` itself.
     preview_store: PreviewStore,
+    /// T110 (handoff §6.4, §6.5, R9): the strip's own preview store -
+    /// `view.rs` draws each item's `Preview` with
+    /// `media_preview::view::compact` instead of a `Handle::from_path`.
+    strip_preview_store: PreviewStore,
+    /// T110 (handoff §6.4, R9): the strip's own scrollable viewport, as
+    /// of the last real `on_scroll` (`Message::StripScrolled`) - `None`
+    /// before the first scroll, same reasoning as the gallery's own
+    /// `last_viewport` (`gallery.rs`'s doc comment on that field).
+    strip_last_viewport: Option<media_preview::Viewport>,
+    /// T110 (handoff §6.1, R9): the window's scale factor, read once
+    /// when this dialog opens (`App`'s own `window_scale_factor` at
+    /// that moment) and used for every `Fit::Cover { side_px }` this
+    /// dialog's own stores (the strip; the main image uses
+    /// `Fit::Original` and never needs this) request. **Known gap**,
+    /// flagged in this round's review-request package rather than
+    /// silently decided: unlike the gallery (which reads `App`'s field
+    /// fresh on every `view()` call), a rescale *while this dialog is
+    /// already open* does not re-request the strip's cells at a new
+    /// physical size - only a fresh scroll or a new strip fetch would,
+    /// and by then this field is still the value from when the dialog
+    /// opened.
+    window_scale_factor: f32,
 }
 
 impl MediaFocusDialog {
@@ -96,6 +133,7 @@ impl MediaFocusDialog {
         cache_lookup_strategy: CacheLookupStrategy,
         similarity_threshold: f32,
         ffmpeg_toolchain: Option<FfmpegToolchain>,
+        window_scale_factor: f32,
     ) -> Self {
         Self {
             history: vec![path.into()],
@@ -115,6 +153,9 @@ impl MediaFocusDialog {
             // should take focus once it actually arrives non-empty.
             strip_focus_on_ready: true,
             preview_store: PreviewStore::new(MAIN_IMAGE_PREVIEW_BUDGET_BYTES),
+            strip_preview_store: PreviewStore::new(STRIP_PREVIEW_BUDGET_BYTES),
+            strip_last_viewport: None,
+            window_scale_factor,
         }
     }
 
@@ -133,6 +174,75 @@ impl MediaFocusDialog {
         let path = self.history[self.history_index].clone();
         self.preview_store
             .set_current(path, Fit::Original, Message::PreviewResult)
+    }
+
+    /// T110 (handoff §6.4, §6.5, R9): the strip's own "thumbnail, else
+    /// original" source for `item` - the same choice `view.rs` used to
+    /// make itself when building a `Handle` directly.
+    fn strip_decode_path(item: &SimilarMediaItem) -> PathBuf {
+        PathBuf::from(item.thumbnail_path.as_deref().unwrap_or(&item.path))
+    }
+
+    /// T110 (handoff §6.4, R9): asks `self.strip_preview_store` for
+    /// previews of whatever is on screen in the strip right now plus
+    /// the margin either side (`self.strip_last_viewport`), and for
+    /// the current strip item even if it falls outside that (handoff
+    /// §6.4's "a programmatic scroll... counts too" - the same reason
+    /// the gallery's own `request_wanted_previews` unions its current
+    /// item in). Shared by a real scroll (`Message::StripScrolled`), a
+    /// keyboard move (`Message::Move`), a fresh fetch
+    /// (`Message::SimilarMediaReady`) and opening a strip item
+    /// (`Message::SelectCurrentItem`) - one place this happens, not
+    /// four.
+    fn request_strip_previews(&mut self) -> Task<Message> {
+        if self.similar_media.is_empty() {
+            return Task::none();
+        }
+        let total_items = self.similar_media.len();
+        // The strip's own cell extent along its horizontal scroll axis:
+        // `MAX_THUMBNAIL_SIZE` plus the `column![cell, badge].padding(10)`
+        // wrapper's own left+right padding (`view.rs`) - the one place
+        // both this and the real layout read from (handoff §10).
+        const CELL_EXTENT: f32 =
+            arama_env::MAX_THUMBNAIL_SIZE as f32 + STRIP_CELL_HORIZONTAL_PADDING;
+
+        let (visible_range, wanted_range) = match self.strip_last_viewport {
+            Some(viewport) => (
+                media_preview::visible_item_range(viewport, CELL_EXTENT, 1, total_items),
+                media_preview::wanted_item_range(viewport, CELL_EXTENT, 1, total_items),
+            ),
+            None => (0..0, 0..0),
+        };
+
+        let decode_path_at = |index: usize| Self::strip_decode_path(&self.similar_media[index]);
+
+        let mut visible_paths: Vec<PathBuf> = visible_range.clone().map(decode_path_at).collect();
+        let mut margin_paths: Vec<PathBuf> = Vec::new();
+        for index in (wanted_range.start..visible_range.start).rev() {
+            margin_paths.push(decode_path_at(index));
+        }
+        for index in visible_range.end..wanted_range.end {
+            margin_paths.push(decode_path_at(index));
+        }
+
+        if let Some(current) = self
+            .current_strip_index
+            .map(|index| decode_path_at(index.min(total_items - 1)))
+            && !visible_paths.contains(&current)
+        {
+            visible_paths.push(current);
+        }
+
+        let side_px = media_preview::side_px(
+            arama_env::MAX_THUMBNAIL_SIZE as u32,
+            self.window_scale_factor,
+        );
+        self.strip_preview_store.sync_wanted(
+            &visible_paths,
+            &margin_paths,
+            Fit::Cover { side_px },
+            Message::StripPreviewResult,
+        )
     }
 
     pub fn default_task(&mut self) -> Task<Message> {

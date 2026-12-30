@@ -34,8 +34,7 @@ fn is_test_file(path: &Path) -> bool {
     if path.file_name().is_some_and(|name| name == "tests.rs") {
         return true;
     }
-    path.components()
-        .any(|c| c.as_os_str() == "tests")
+    path.components().any(|c| c.as_os_str() == "tests")
 }
 
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -109,7 +108,8 @@ fn no_non_test_source_builds_an_image_handle_from_a_bare_path() {
 /// so the proof stays in the repository rather than only in a review
 /// transcript.
 #[test]
-fn the_scan_mechanism_itself_finds_a_planted_hit_in_a_non_test_file_and_ignores_one_in_a_test_file() {
+fn the_scan_mechanism_itself_finds_a_planted_hit_in_a_non_test_file_and_ignores_one_in_a_test_file()
+{
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     std::fs::write(
@@ -139,6 +139,10 @@ fn the_scan_mechanism_itself_finds_a_planted_hit_in_a_non_test_file_and_ignores_
         })
         .collect();
 
-    assert_eq!(hits.len(), 1, "must find exactly the one hit in the non-test file: {hits:?}");
+    assert_eq!(
+        hits.len(),
+        1,
+        "must find exactly the one hit in the non-test file: {hits:?}"
+    );
     assert!(hits[0].0.ends_with("real.rs"));
 }

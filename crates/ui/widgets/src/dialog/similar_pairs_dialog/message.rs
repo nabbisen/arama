@@ -1,3 +1,5 @@
+use crate::media_preview::PreviewResult;
+
 use super::types::EmbeddingsReadyResult;
 
 /// T087 (RFC 054 §3.5, handoff §6.4): the list has no columns, so only
@@ -51,4 +53,11 @@ pub enum Message {
     /// by the caller (`App::handle_similar_pairs_dialog_message`), the
     /// same as `MediaItemDoubleClicked` - never a copy of what it does.
     Activate,
+    /// T110 (handoff §6.4, R9): the list's scrollable reported a new
+    /// viewport - built in `view.rs`'s own `on_scroll`.
+    Scrolled(iced::widget::scrollable::Viewport),
+    /// T110 (handoff §6.2, §6.4, R9): one of the list's own previews
+    /// finished decoding (or turned out unavailable, cancelled, or
+    /// unchanged).
+    PreviewResult(PreviewResult),
 }

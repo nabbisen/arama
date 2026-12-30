@@ -132,7 +132,9 @@ pub(crate) fn run_focus_task<Message: 'static>(
 /// tree and no `Operation` to drive at all. Lighter than
 /// [`run_focus_task`] for exactly that reason; the two share the same
 /// Tokio-runtime fix (review 209, R4).
-pub(crate) fn run_task_for_test<Message: Send + 'static>(task: iced::Task<Message>) -> Vec<Message> {
+pub(crate) fn run_task_for_test<Message: Send + 'static>(
+    task: iced::Task<Message>,
+) -> Vec<Message> {
     let mut outputs = Vec::new();
     if let Some(mut stream) = iced_runtime::task::into_stream(task) {
         test_tokio_runtime().block_on(async {

@@ -26,9 +26,20 @@ impl MediaFocusDialog {
                 // select already place focus synchronously, in the same
                 // `update` that starts their own refetch; this must not
                 // override that once their refetch's result arrives.
+                // T110 (handoff §6.4, R9): a fresh strip, dropping
+                // whatever the previous one held that is not in this
+                // one (review 209, R2: no file access here - the
+                // actual decode happens in `request_strip_previews`'s
+                // own `sync_wanted` call, for whichever of these paths
+                // is not already fresh).
+                let strip_paths = self.similar_media.iter().map(Self::strip_decode_path);
+                self.strip_preview_store.invalidate_stale(strip_paths);
+                let preview_task = self.request_strip_previews();
+
                 if self.current_strip_index.is_some() && self.strip_focus_on_ready {
-                    return focus(Self::CURRENT_STRIP_ITEM_ID);
+                    return Task::batch([focus(Self::CURRENT_STRIP_ITEM_ID), preview_task]);
                 }
+                return preview_task;
             }
             Message::SimilarMediaItemDoubleClicked(path) => {
                 self.history.push(path.clone());
@@ -127,13 +138,27 @@ impl MediaFocusDialog {
             // has an actual size worth toggling to begin with.
             Message::ViewSizeToggle => {
                 let path = self.history[self.history_index].clone();
-                if matches!(self.preview_store.preview(&path), crate::media_preview::Preview::Shown(_)) {
+                if matches!(
+                    self.preview_store.preview(&path),
+                    crate::media_preview::Preview::Shown(_)
+                ) {
                     self.actual_size = !self.actual_size;
                 }
             }
             Message::CloseClick => (),
             Message::CacheLookupSelectOpenChanged(open) => self.cache_lookup_select_open = open,
-            Message::SelectCurrentItem(index) => self.current_strip_index = Some(index),
+            Message::SelectCurrentItem(index) => {
+                self.current_strip_index = Some(index);
+                // T110 (handoff §6.4, R9): a click only ever sets which
+                // item is current (compatibility §12 - unchanged by
+                // this task), but the clicked item is, by definition,
+                // already on screen, so its preview was already
+                // requested by the last real scroll; this union mainly
+                // matters for `Move` below, kept here too for the same
+                // reason `request_strip_previews`'s own doc comment
+                // gives.
+                return self.request_strip_previews();
+            }
             Message::Move(mv) => {
                 let len = self.similar_media.len();
                 if len == 0 {
@@ -145,7 +170,13 @@ impl MediaFocusDialog {
                     Move::Right => (current + 1).min(len - 1),
                 };
                 self.current_strip_index = Some(new_index);
-                return focus(Self::CURRENT_STRIP_ITEM_ID);
+                // T110 (handoff §6.4, R9): a programmatic scroll
+                // (snora's `into_view`, following this `focus`) does
+                // not fire `on_scroll` - `request_strip_previews`'s own
+                // union of `self.current_strip_index` is what asks for
+                // this item's preview regardless.
+                let preview_task = self.request_strip_previews();
+                return Task::batch([focus(Self::CURRENT_STRIP_ITEM_ID), preview_task]);
             }
             // Opening the item is the caller's concern (the same as
             // `SimilarMediaItemDoubleClicked`, which `App::handle_
@@ -156,6 +187,14 @@ impl MediaFocusDialog {
             // `SimilarMediaItemDoubleClicked` this arm already handles.
             Message::Activate => (),
             Message::PreviewResult(result) => self.preview_store.apply_result(result),
+            Message::StripScrolled(viewport) => {
+                self.strip_last_viewport = Some(crate::media_preview::Viewport {
+                    scroll_offset: viewport.absolute_offset().x,
+                    viewport_extent: viewport.bounds().width,
+                });
+                return self.request_strip_previews();
+            }
+            Message::StripPreviewResult(result) => self.strip_preview_store.apply_result(result),
         }
         Task::none()
     }

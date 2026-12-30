@@ -100,6 +100,7 @@ impl App {
                             self.settings.cache_lookup_strategy,
                             self.settings.similarity_threshold,
                             self.ffmpeg_authority.toolchain().cloned(),
+                            self.window_scale_factor,
                         );
                         let default_task = media_focus_dialog.default_task();
                         let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
@@ -147,7 +148,8 @@ impl App {
             // and asked its own `PreviewStore` for whatever is now
             // wanted (`Scrolled`), or applied a decode's result
             // (`PreviewResult`) - both entirely through `task` above.
-            gallery::message::Message::Scrolled { .. } | gallery::message::Message::PreviewResult(_) => (),
+            gallery::message::Message::Scrolled { .. }
+            | gallery::message::Message::PreviewResult(_) => (),
             // T087 (handoff §6.2): Enter (or Space) on the current item -
             // opens the same dialog a double click would, reading the
             // path from `Gallery`'s own current-item state rather than
@@ -160,6 +162,7 @@ impl App {
                         self.settings.cache_lookup_strategy,
                         self.settings.similarity_threshold,
                         self.ffmpeg_authority.toolchain().cloned(),
+                        self.window_scale_factor,
                     );
                     let default_task = media_focus_dialog.default_task();
                     let dialog = Dialog::MediaFocusDialog(media_focus_dialog);
@@ -209,8 +212,8 @@ impl App {
                         None,
                         self.settings.similarity_threshold,
                         self.ffmpeg_authority.toolchain().cloned(),
+                        self.window_scale_factor,
                     );
-                    self.dialog = Some(Dialog::SimilarPairsDialog(dialog.clone()));
                     // Review 162: a new scan, a new generation - before the
                     // scan starts, so the task it spawns captures the value
                     // this scan is identified by for the rest of its life.
@@ -221,9 +224,22 @@ impl App {
                     // `Handle` cannot do this for a `spawn_blocking` task
                     // (see `ScanControl`'s own doc comment). Also read
                     // by `subscription()` below to poll progress.
+                    //
+                    // T110 (review 209, R5): `default_task` only needs
+                    // `&dialog`, so it runs here, before `dialog` moves
+                    // into `self.dialog` below - no `.clone()` of
+                    // `dialog` any more. A clone would have started
+                    // with an empty `preview_store` (no requests in
+                    // flight, `PreviewStore::clone`'s own doc comment),
+                    // leaving the dialog actually shown with no way to
+                    // ever decode its first screen until its own next
+                    // scroll - see `two_clones_of_a_store_do_not_
+                    // cancel_each_other_s_requests` for why a clone's
+                    // own, separate `wanted` map is otherwise correct.
                     let (scan_task, control) =
                         dialog.default_task(self.similar_pairs_scan_generation);
                     self.similar_pairs_scan = Some(control);
+                    self.dialog = Some(Dialog::SimilarPairsDialog(dialog));
                     return Task::batch([
                         scan_task.map(Message::SimilarPairsDialogMessage),
                         // T086 (RFC 054 §3.3): opens focused on Close.
@@ -389,6 +405,7 @@ impl App {
                     self.settings.cache_lookup_strategy,
                     self.settings.similarity_threshold,
                     self.ffmpeg_authority.toolchain().cloned(),
+                    self.window_scale_factor,
                 );
                 let default_task = media_focus_dialog.default_task();
                 let dialog = Dialog::MediaFocusDialog(media_focus_dialog);

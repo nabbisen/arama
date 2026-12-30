@@ -190,7 +190,9 @@ impl Gallery {
         // holds for `thumbnail_path` - `Loading` for a cell never asked
         // for yet, which `update.rs`'s `Message::Scrolled` is what
         // actually requests.
-        let preview = self.preview_store.preview(std::path::Path::new(thumbnail_path));
+        let preview = self
+            .preview_store
+            .preview(std::path::Path::new(thumbnail_path));
         let cell = ImageCell::new(path, preview, thumbnail_size)
             .view()
             .map(Message::ImageCellMessage);

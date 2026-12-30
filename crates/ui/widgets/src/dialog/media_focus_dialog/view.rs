@@ -5,13 +5,11 @@ use iced::{
     Element,
     Length::Fill,
     widget::{
-        Row,
-        image::Handle,
-        mouse_area, row,
+        Row, mouse_area, row,
         scrollable::{Direction, Scrollbar},
         space, text,
     },
-    widget::{column, container, image, scrollable},
+    widget::{column, container, scrollable},
 };
 use lucide_icons::iced::{icon_arrow_left, icon_arrow_right, icon_external_link, icon_folder_open};
 
@@ -180,24 +178,21 @@ impl MediaFocusDialog {
                     .iter()
                     .enumerate()
                     .fold(row![], |r: Row<_>, (index, x)| {
-                        let handle =
-                            Handle::from_path(if let Some(thumbnail_path) = &x.thumbnail_path {
-                                thumbnail_path.to_owned()
-                            } else {
-                                x.path.to_owned()
-                            });
-                        let item = mouse_area(
-                            image(handle)
-                                .width(MAX_THUMBNAIL_SIZE as u32)
-                                .height(MAX_THUMBNAIL_SIZE as u32)
-                                .content_fit(iced::ContentFit::Cover),
-                        )
-                        .on_enter(Message::MediaItemEnter(x.path.clone()))
-                        .on_release(Message::SelectCurrentItem(index))
-                        .on_double_click(Message::SimilarMediaItemDoubleClicked(
-                            x.path.to_owned().into(),
-                        ))
-                        .interaction(iced::mouse::Interaction::Pointer);
+                        // T110 (handoff §6.1, §6.5, R9): arama decodes
+                        // this strip item itself, off the UI thread
+                        // (`self.strip_preview_store`) - no
+                        // `Handle::from_path` here any more.
+                        let decode_path = MediaFocusDialog::strip_decode_path(x);
+                        let preview = self.strip_preview_store.preview(&decode_path);
+                        let image_or_words =
+                            media_preview::view::compact(&preview, MAX_THUMBNAIL_SIZE as u32);
+                        let item = mouse_area(image_or_words)
+                            .on_enter(Message::MediaItemEnter(x.path.clone()))
+                            .on_release(Message::SelectCurrentItem(index))
+                            .on_double_click(Message::SimilarMediaItemDoubleClicked(
+                                x.path.to_owned().into(),
+                            ))
+                            .interaction(iced::mouse::Interaction::Pointer);
 
                         let cell: Element<'_, Message> = if self.current_strip_index == Some(index)
                         {
@@ -221,9 +216,17 @@ impl MediaFocusDialog {
                                 .padding(10),
                         )
                     });
-            mouse_area(scrollable(container(similar_media_items)).horizontal())
-                .on_exit(Message::MediaItemExit)
-                .into()
+            // T110 (handoff §6.4, R9): the strip's own `on_scroll` -
+            // `update.rs`'s `Message::StripScrolled` is what turns this
+            // into a `PreviewStore::sync_wanted` call; `view()` itself
+            // never decides what to decode (no file work in `view()`).
+            mouse_area(
+                scrollable(container(similar_media_items))
+                    .horizontal()
+                    .on_scroll(Message::StripScrolled),
+            )
+            .on_exit(Message::MediaItemExit)
+            .into()
         };
         let similar_media = column![status, body, similar_media_items_footer];
 

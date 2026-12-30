@@ -168,7 +168,9 @@ impl std::fmt::Debug for PreviewOutcome {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Decoded(decoded) => f.debug_tuple("Decoded").field(decoded).finish(),
-            Self::Unavailable(unavailable) => f.debug_tuple("Unavailable").field(unavailable).finish(),
+            Self::Unavailable(unavailable) => {
+                f.debug_tuple("Unavailable").field(unavailable).finish()
+            }
             Self::Cancelled => write!(f, "Cancelled"),
             Self::Unchanged => write!(f, "Unchanged"),
         }
@@ -242,12 +244,21 @@ pub(crate) fn decode_call_count_for_test(path: &Path) -> usize {
 /// unconditionally, by [`PreviewStore::apply_result`] - this check is
 /// purely the decode-avoidance half; correctness never depends on it
 /// running at the right moment.
-fn spawn_decode<M, F>(request: PreviewRequest, still_wanted: Arc<Mutex<HashMap<PathBuf, u64>>>, to_message: F) -> Task<M>
+fn spawn_decode<M, F>(
+    request: PreviewRequest,
+    still_wanted: Arc<Mutex<HashMap<PathBuf, u64>>>,
+    to_message: F,
+) -> Task<M>
 where
     M: Send + 'static,
     F: Fn(PreviewResult) -> M + Send + 'static,
 {
-    let PreviewRequest { path, fit, generation, previous_stat } = request;
+    let PreviewRequest {
+        path,
+        fit,
+        generation,
+        previous_stat,
+    } = request;
     Task::perform(
         async move {
             let semaphore = decode_semaphore();
@@ -301,7 +312,12 @@ where
             };
             drop(permit);
 
-            PreviewResult { path, generation, outcome, stat }
+            PreviewResult {
+                path,
+                generation,
+                outcome,
+                stat,
+            }
         },
         to_message,
     )
@@ -470,7 +486,10 @@ impl PreviewStore {
         wanted_guard.clear();
 
         let mut tasks = Vec::new();
-        for path in visible_paths_in_order.iter().chain(margin_paths_in_order.iter()) {
+        for path in visible_paths_in_order
+            .iter()
+            .chain(margin_paths_in_order.iter())
+        {
             if let Some(entry) = self.entries.get_mut(path) {
                 entry.last_wanted_tick = tick;
             }
@@ -500,7 +519,12 @@ impl PreviewStore {
                 }
                 wanted_guard.insert(path.clone(), generation);
                 tasks.push(spawn_decode(
-                    PreviewRequest { path: path.clone(), fit, generation, previous_stat },
+                    PreviewRequest {
+                        path: path.clone(),
+                        fit,
+                        generation,
+                        previous_stat,
+                    },
                     Arc::clone(&self.wanted),
                     to_message.clone(),
                 ));
@@ -524,7 +548,12 @@ impl PreviewStore {
     /// or any result for a path this store no longer tracks at all
     /// (moved on, or dropped by a map rebuild) - changes nothing.
     pub fn apply_result(&mut self, result: PreviewResult) {
-        let PreviewResult { path, generation, outcome, stat } = result;
+        let PreviewResult {
+            path,
+            generation,
+            outcome,
+            stat,
+        } = result;
         if self.in_flight.get(&path) != Some(&generation) {
             return;
         }
@@ -575,10 +604,19 @@ impl PreviewStore {
         self.evict_to_budget(&protect, &margin_order);
     }
 
-    fn replace_entry(&mut self, path: PathBuf, preview: Preview, bytes: usize, stat: Option<FileStat>) {
-        self.total_bytes = self
-            .total_bytes
-            .saturating_sub(self.entries.get(&path).map(|entry| entry.bytes as u64).unwrap_or(0));
+    fn replace_entry(
+        &mut self,
+        path: PathBuf,
+        preview: Preview,
+        bytes: usize,
+        stat: Option<FileStat>,
+    ) {
+        self.total_bytes = self.total_bytes.saturating_sub(
+            self.entries
+                .get(&path)
+                .map(|entry| entry.bytes as u64)
+                .unwrap_or(0),
+        );
         self.total_bytes = self.total_bytes.saturating_add(bytes as u64);
         let tick = self.tick;
         self.entries.insert(
@@ -694,7 +732,9 @@ impl PreviewStore {
             .filter(|(path, _)| !protect.contains(*path) && !margin_set.contains(path))
             .map(|(path, entry)| (path.clone(), entry.last_wanted_tick))
             .collect();
-        others.sort_by(|(path_a, tick_a), (path_b, tick_b)| tick_a.cmp(tick_b).then_with(|| path_a.cmp(path_b)));
+        others.sort_by(|(path_a, tick_a), (path_b, tick_b)| {
+            tick_a.cmp(tick_b).then_with(|| path_a.cmp(path_b))
+        });
 
         for (path, _) in others {
             if self.total_bytes <= self.budget_bytes {
@@ -797,7 +837,12 @@ pub(crate) mod test_support {
                 Ok(decoded) => super::PreviewOutcome::Decoded(decoded),
                 Err(unavailable) => super::PreviewOutcome::Unavailable(unavailable),
             };
-            super::PreviewResult { path, generation, outcome, stat }
+            super::PreviewResult {
+                path,
+                generation,
+                outcome,
+                stat,
+            }
         }
 
         /// Test-only: a `Shown` entry with a real `stat`, so

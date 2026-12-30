@@ -209,9 +209,7 @@ pub(crate) fn get(key: &str) -> Option<&'static str> {
         // the reason.
         "preview.compact.unavailable" => "No preview",
         "preview.full.loading" => "Loading…",
-        "preview.full.missing" => {
-            "This file can't be found. It may have been moved or deleted."
-        }
+        "preview.full.missing" => "This file can't be found. It may have been moved or deleted.",
         "preview.full.unreadable" => {
             "This file can't be read. arama may not have permission to open it."
         }

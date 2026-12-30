@@ -41,7 +41,11 @@ fn jpeg_bytes(image: &RgbaImage) -> Vec<u8> {
 /// `exif_orientation` is the raw Exif tag value (1-8).
 fn jpeg_with_exif_orientation(image: &RgbaImage, exif_orientation: u8) -> Vec<u8> {
     let plain = jpeg_bytes(image);
-    assert_eq!(&plain[0..2], &[0xFF, 0xD8], "fixture must start with JPEG SOI");
+    assert_eq!(
+        &plain[0..2],
+        &[0xFF, 0xD8],
+        "fixture must start with JPEG SOI"
+    );
 
     let mut spliced = plain[0..2].to_vec();
     spliced.extend_from_slice(&exif_app1_segment(exif_orientation));
@@ -180,7 +184,11 @@ fn marked_corner_source() -> RgbaImage {
 fn exif_orientation_1_leaves_the_image_unchanged() {
     let dir = temp_dir();
     let path = dir.path().join("orientation-1.jpg");
-    fs::write(&path, jpeg_with_exif_orientation(&marked_corner_source(), 1)).unwrap();
+    fs::write(
+        &path,
+        jpeg_with_exif_orientation(&marked_corner_source(), 1),
+    )
+    .unwrap();
 
     let decoded = decode(&path, Fit::Original).expect("decodes");
     assert_eq!((decoded.width(), decoded.height()), (4, 2));
@@ -192,7 +200,11 @@ fn exif_orientation_1_leaves_the_image_unchanged() {
 fn exif_orientation_6_rotates_90_and_resizes_4x2_to_2x4() {
     let dir = temp_dir();
     let path = dir.path().join("orientation-6.jpg");
-    fs::write(&path, jpeg_with_exif_orientation(&marked_corner_source(), 6)).unwrap();
+    fs::write(
+        &path,
+        jpeg_with_exif_orientation(&marked_corner_source(), 6),
+    )
+    .unwrap();
 
     let decoded = decode(&path, Fit::Original).expect("decodes");
     // `image::imageops::rotate90`: source (x, y) -> dest (h0 - 1 - y, x).
@@ -206,7 +218,11 @@ fn exif_orientation_6_rotates_90_and_resizes_4x2_to_2x4() {
 fn exif_orientation_3_rotates_180_and_keeps_4x2() {
     let dir = temp_dir();
     let path = dir.path().join("orientation-3.jpg");
-    fs::write(&path, jpeg_with_exif_orientation(&marked_corner_source(), 3)).unwrap();
+    fs::write(
+        &path,
+        jpeg_with_exif_orientation(&marked_corner_source(), 3),
+    )
+    .unwrap();
 
     let decoded = decode(&path, Fit::Original).expect("decodes");
     assert_eq!((decoded.width(), decoded.height()), (4, 2));
@@ -224,7 +240,10 @@ fn missing_file_reports_missing() {
 #[test]
 fn a_directory_given_as_a_path_reports_unreadable() {
     let dir = temp_dir();
-    assert_eq!(decode(dir.path(), Fit::Original), Err(Unavailable::Unreadable));
+    assert_eq!(
+        decode(dir.path(), Fit::Original),
+        Err(Unavailable::Unreadable)
+    );
 }
 
 #[cfg(unix)]
@@ -304,11 +323,20 @@ fn decoded_try_new_rejects_a_pixel_count_that_does_not_match() {
     // may call it, to show the invariant is enforced at its single
     // choke point (handoff §7: "the constructor is private, and a test
     // shows the public path rejects it").
-    assert!(Decoded::try_new(2, 2, vec![0; 15]).is_none(), "one byte short of 2*2*4");
-    assert!(Decoded::try_new(2, 2, vec![0; 17]).is_none(), "one byte long");
+    assert!(
+        Decoded::try_new(2, 2, vec![0; 15]).is_none(),
+        "one byte short of 2*2*4"
+    );
+    assert!(
+        Decoded::try_new(2, 2, vec![0; 17]).is_none(),
+        "one byte long"
+    );
     assert!(Decoded::try_new(0, 2, vec![]).is_none(), "zero width");
     assert!(Decoded::try_new(2, 0, vec![]).is_none(), "zero height");
-    assert!(Decoded::try_new(2, 2, vec![0; 16]).is_some(), "exactly right");
+    assert!(
+        Decoded::try_new(2, 2, vec![0; 16]).is_some(),
+        "exactly right"
+    );
 }
 
 #[test]

@@ -408,6 +408,7 @@ fn print_all_control_widths() {
             CacheLookupStrategy::default(),
             0.0,
             None,
+            1.0,
         )));
         let p = probe(&app);
         eprintln!("--- Media focus dialog (one history entry, no similar media) ---");
@@ -433,7 +434,7 @@ fn print_all_control_widths() {
             files: vec![],
         };
         app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-            dir_node, None, 0.0, None,
+            dir_node, None, 0.0, None, 1.0,
         )));
         let p = probe(&app);
         eprintln!("--- Similar pairs dialog (no pairs loaded yet) ---");

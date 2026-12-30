@@ -200,7 +200,8 @@ fn seed_similar_pair(scratch: &std::path::Path) -> std::path::PathBuf {
 /// existing tests already do for every message whose `Task` this file
 /// does not care about.
 fn dialog_with_three_entry_history(path: std::path::PathBuf) -> MediaFocusDialog {
-    let mut dialog = MediaFocusDialog::new(path.clone(), CacheLookupStrategy::default(), 0.5, None);
+    let mut dialog =
+        MediaFocusDialog::new(path.clone(), CacheLookupStrategy::default(), 0.5, None, 1.0);
     let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path.clone()));
     let _ = dialog.update(Message::SimilarMediaItemDoubleClicked(path));
     dialog

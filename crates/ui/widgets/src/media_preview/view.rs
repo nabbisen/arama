@@ -65,10 +65,14 @@ pub fn full<'a, Message: 'a>(preview: &Preview) -> Element<'a, Message> {
         // caller's own `container(..).width(Fill).center(Fill)`
         // (`media_focus_dialog/view.rs`) is what gives this `Fill` an
         // actual extent to wrap and centre within.
-        Preview::Loading => text(t("preview.full.loading")).width(Fill).align_x(Center).into(),
-        Preview::Unavailable(reason) => {
-            text(full_sentence(*reason)).width(Fill).align_x(Center).into()
-        }
+        Preview::Loading => text(t("preview.full.loading"))
+            .width(Fill)
+            .align_x(Center)
+            .into(),
+        Preview::Unavailable(reason) => text(full_sentence(*reason))
+            .width(Fill)
+            .align_x(Center)
+            .into(),
     }
 }
 

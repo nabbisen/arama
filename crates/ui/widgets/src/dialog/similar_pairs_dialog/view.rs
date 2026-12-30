@@ -1,11 +1,10 @@
-use std::path::PathBuf;
-
 use arama_env::MAX_THUMBNAIL_SIZE;
 use arama_i18n::{t, t_with};
-use iced::widget::{column, container, image, mouse_area, row, space, text};
+use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{Element, Length::Fill, widget::scrollable};
 
 use crate::dialog::similarity_read_outcome::{absence_message, status_line};
+use crate::media_preview;
 use crate::similarity_badge;
 
 use super::{SimilarPairsDialog, message::Message};
@@ -116,37 +115,31 @@ impl SimilarPairsDialog {
                         let score_badge = container(similarity_badge(x.similarity))
                             .width(SCORE_BADGE_WIDTH)
                             .id(SimilarPairsDialog::SCORE_BADGE_ID);
+                        // T110 (handoff §6.1, §6.5, R9): arama decodes
+                        // both of this pair's images itself, off the UI
+                        // thread (`self.preview_store`) - no
+                        // `Handle::from_path` here any more.
+                        let [left_decode_path, right_decode_path] =
+                            SimilarPairsDialog::pair_decode_paths(x);
+                        let left_preview = self.preview_store.preview(&left_decode_path);
+                        let right_preview = self.preview_store.preview(&right_decode_path);
                         let row_content = column![
                             score_badge,
                             row![
-                                mouse_area(
-                                    image(PathBuf::from(if let Some(x) = &x.left.thumbnail_path {
-                                        x.to_owned()
-                                    } else {
-                                        x.left.path.to_owned()
-                                    }))
-                                    .width(MAX_THUMBNAIL_SIZE as u32)
-                                    .height(MAX_THUMBNAIL_SIZE as u32)
-                                    .content_fit(iced::ContentFit::Cover)
-                                )
+                                mouse_area(media_preview::view::compact(
+                                    &left_preview,
+                                    MAX_THUMBNAIL_SIZE as u32
+                                ))
                                 .on_enter(Message::MediaItemEnter(x.left.path.to_owned()))
                                 .on_release(Message::SelectCurrentPair(index))
                                 .on_double_click(Message::MediaItemDoubleClicked(
                                     x.left.path.to_owned()
                                 ))
                                 .interaction(iced::mouse::Interaction::Pointer),
-                                mouse_area(
-                                    image(PathBuf::from(
-                                        if let Some(x) = &x.right.thumbnail_path {
-                                            x.to_owned()
-                                        } else {
-                                            x.right.path.to_owned()
-                                        }
-                                    ))
-                                    .width(MAX_THUMBNAIL_SIZE as u32)
-                                    .height(MAX_THUMBNAIL_SIZE as u32)
-                                    .content_fit(iced::ContentFit::Cover)
-                                )
+                                mouse_area(media_preview::view::compact(
+                                    &right_preview,
+                                    MAX_THUMBNAIL_SIZE as u32
+                                ))
                                 .on_enter(Message::MediaItemEnter(x.right.path.to_owned()))
                                 .on_release(Message::SelectCurrentPair(index))
                                 .on_double_click(Message::MediaItemDoubleClicked(
@@ -193,9 +186,16 @@ impl SimilarPairsDialog {
             // `truncation_notice`, `header` and `footer` claim their own
             // `Shrink` height, whatever that room is at the current
             // window size.
-            mouse_area(scrollable(pairs_columns).height(Fill))
-                .on_exit(Message::MediaExit)
-                .into()
+            // T110 (handoff §6.4, R9): `update.rs`'s `Message::Scrolled`
+            // is what turns this into a `PreviewStore::sync_wanted`
+            // call - `view()` itself never decides what to decode.
+            mouse_area(
+                scrollable(pairs_columns)
+                    .height(Fill)
+                    .on_scroll(Message::Scrolled),
+            )
+            .on_exit(Message::MediaExit)
+            .into()
         };
 
         column![status, truncation_notice, header, body, footer]

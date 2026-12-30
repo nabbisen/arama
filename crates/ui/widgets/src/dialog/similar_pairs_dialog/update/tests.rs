@@ -60,6 +60,7 @@ fn starts_with_the_first_pair_current_when_constructed_with_results() {
         Some(vec![pair("a.png", "b.png", 0.9)]),
         0.5,
         None,
+        1.0,
     );
     assert_eq!(
         dialog.current_pair_left_path(),
@@ -70,10 +71,10 @@ fn starts_with_the_first_pair_current_when_constructed_with_results() {
 
 #[test]
 fn starts_with_no_current_pair_when_constructed_empty_or_scanning() {
-    let scanning = SimilarPairsDialog::new(dir_node(), None, 0.5, None);
+    let scanning = SimilarPairsDialog::new(dir_node(), None, 0.5, None, 1.0);
     assert_eq!(scanning.current_pair_left_path(), None);
 
-    let empty = SimilarPairsDialog::new(dir_node(), Some(vec![]), 0.5, None);
+    let empty = SimilarPairsDialog::new(dir_node(), Some(vec![]), 0.5, None, 1.0);
     assert_eq!(
         empty.current_pair_left_path(),
         None,
@@ -84,7 +85,7 @@ fn starts_with_no_current_pair_when_constructed_empty_or_scanning() {
 
 #[test]
 fn embeddings_ready_sets_current_to_first_pair_when_non_empty() {
-    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.5, None);
+    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.5, None, 1.0);
     assert_eq!(dialog.current_pair_left_path(), None);
 
     let _ = dialog.update(embeddings_ready(vec![pair("x.png", "y.png", 0.7)]));
@@ -93,7 +94,7 @@ fn embeddings_ready_sets_current_to_first_pair_when_non_empty() {
 
 #[test]
 fn embeddings_ready_leaves_no_current_pair_when_empty() {
-    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.5, None);
+    let mut dialog = SimilarPairsDialog::new(dir_node(), None, 0.5, None, 1.0);
     let _ = dialog.update(embeddings_ready(vec![]));
     assert_eq!(dialog.current_pair_left_path(), None);
 }
@@ -108,6 +109,7 @@ fn move_down_advances_and_clamps_at_the_last_pair_without_wrapping() {
         ]),
         0.5,
         None,
+        1.0,
     );
     assert_eq!(dialog.current_pair_left_path(), Some("a.png".to_string()));
 
@@ -129,6 +131,7 @@ fn move_up_retreats_and_clamps_at_the_first_pair_without_wrapping() {
         ]),
         0.5,
         None,
+        1.0,
     );
     let _ = dialog.update(Message::Move(Move::Down));
     assert_eq!(dialog.current_pair_left_path(), Some("b.png".to_string()));
@@ -143,7 +146,7 @@ fn move_up_retreats_and_clamps_at_the_first_pair_without_wrapping() {
 
 #[test]
 fn move_does_nothing_when_there_are_no_pairs() {
-    let mut dialog = SimilarPairsDialog::new(dir_node(), Some(vec![]), 0.5, None);
+    let mut dialog = SimilarPairsDialog::new(dir_node(), Some(vec![]), 0.5, None, 1.0);
     let _ = dialog.update(Message::Move(Move::Down));
     assert_eq!(dialog.current_pair_left_path(), None);
 }
@@ -159,6 +162,7 @@ fn select_current_pair_sets_the_index_directly() {
         ]),
         0.5,
         None,
+        1.0,
     );
     let _ = dialog.update(Message::SelectCurrentPair(2));
     assert_eq!(dialog.current_pair_left_path(), Some("c.png".to_string()));

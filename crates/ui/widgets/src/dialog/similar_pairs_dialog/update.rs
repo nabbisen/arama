@@ -25,10 +25,17 @@ impl SimilarPairsDialog {
                 // is the other half, the moment a non-empty result
                 // actually arrives.
                 self.current_pair_index = (!items.is_empty()).then_some(0);
+                // T110 (handoff §6.4, R9): a fresh result, dropping
+                // whatever the previous one held that is not in this
+                // one (review 209, R2: no file access here).
+                let decode_paths = items.iter().flat_map(SimilarPairsDialog::pair_decode_paths);
+                self.preview_store.invalidate_stale(decode_paths);
                 self.pairs = Some(items);
+                let preview_task = self.request_pair_previews();
                 if self.current_pair_index.is_some() {
-                    return focus(Self::CURRENT_PAIR_ID);
+                    return Task::batch([focus(Self::CURRENT_PAIR_ID), preview_task]);
                 }
+                return preview_task;
             }
             Message::Progress(compared, total) => self.scan_progress = (compared, total),
             Message::MediaItemEnter(path) => self.hovered_media_item_path_str = Some(path),
@@ -39,7 +46,10 @@ impl SimilarPairsDialog {
             // ever runs) - closing the dialog is `App`'s own state, not
             // this struct's.
             Message::CloseClick => (),
-            Message::SelectCurrentPair(index) => self.current_pair_index = Some(index),
+            Message::SelectCurrentPair(index) => {
+                self.current_pair_index = Some(index);
+                return self.request_pair_previews();
+            }
             Message::Move(mv) => {
                 if let Some(len) = self.pairs.as_ref().map(Vec::len).filter(|len| *len > 0) {
                     let current = self.current_pair_index.unwrap_or(0);
@@ -48,11 +58,26 @@ impl SimilarPairsDialog {
                         Move::Down => (current + 1).min(len - 1),
                     };
                     self.current_pair_index = Some(new_index);
-                    return focus(Self::CURRENT_PAIR_ID);
+                    // T110 (handoff §6.4, R9): a programmatic scroll
+                    // (snora's `into_view`, following this `focus`)
+                    // does not fire `on_scroll` - `request_pair_
+                    // previews`'s own union of `self.current_pair_
+                    // index` is what asks for this pair's previews
+                    // regardless.
+                    let preview_task = self.request_pair_previews();
+                    return Task::batch([focus(Self::CURRENT_PAIR_ID), preview_task]);
                 }
             }
             // Handled by the caller, the same as `MediaItemDoubleClicked`.
             Message::Activate => (),
+            Message::Scrolled(viewport) => {
+                self.last_viewport = Some(crate::media_preview::Viewport {
+                    scroll_offset: viewport.absolute_offset().y,
+                    viewport_extent: viewport.bounds().height,
+                });
+                return self.request_pair_previews();
+            }
+            Message::PreviewResult(result) => self.preview_store.apply_result(result),
         }
         Task::none()
     }

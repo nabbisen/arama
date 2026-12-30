@@ -48,5 +48,8 @@ fn compact_is_the_same_size_loading_shown_and_unavailable() {
 
     assert_eq!(loading, Size::new(SIZE_PX as f32, SIZE_PX as f32));
     assert_eq!(shown, loading);
-    assert_eq!(unavailable, loading, "an unavailable cell must not grow or shrink the cell");
+    assert_eq!(
+        unavailable, loading,
+        "an unavailable cell must not grow or shrink the cell"
+    );
 }

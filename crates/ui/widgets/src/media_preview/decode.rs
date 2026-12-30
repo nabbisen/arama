@@ -270,9 +270,10 @@ fn map_image_error(error: ImageError) -> Unavailable {
         // arm here) so a future `image` crate error variant fails this
         // match at compile time instead of silently folding into
         // `NotAnImage`.
-        ImageError::Decoding(_) | ImageError::Encoding(_) | ImageError::Unsupported(_) | ImageError::Parameter(_) => {
-            Unavailable::NotAnImage
-        }
+        ImageError::Decoding(_)
+        | ImageError::Encoding(_)
+        | ImageError::Unsupported(_)
+        | ImageError::Parameter(_) => Unavailable::NotAnImage,
     }
 }
 

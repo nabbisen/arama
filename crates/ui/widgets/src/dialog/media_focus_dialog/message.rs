@@ -41,4 +41,11 @@ pub enum Message {
     Activate,
     /// T110 (handoff §6.2, §6.4): the main image's own decode result.
     PreviewResult(PreviewResult),
+    /// T110 (handoff §6.4, R9): the strip's scrollable reported a new
+    /// viewport - built in `view.rs`'s own `on_scroll`.
+    StripScrolled(iced::widget::scrollable::Viewport),
+    /// T110 (handoff §6.2, §6.4, R9): one of the strip's own previews
+    /// finished decoding (or turned out unavailable, cancelled, or
+    /// unchanged).
+    StripPreviewResult(PreviewResult),
 }

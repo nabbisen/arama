@@ -416,6 +416,7 @@ fn media_focus_dialog_has_stops() {
             CacheLookupStrategy::default(),
             0.0,
             None,
+            1.0,
         )));
     });
     assert_exact_stop_count("the media focus dialog", &stops, 4);
@@ -444,6 +445,7 @@ fn similar_pairs_dialog_has_stops() {
             Some(vec![]),
             0.0,
             None,
+            1.0,
         )));
     });
     // This dialog had no Close control at all until this task added
@@ -481,7 +483,7 @@ fn similar_pairs_dialog_has_a_stop_at_close_while_searching() {
             files: vec![],
         };
         app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-            dir_node, None, 0.0, None,
+            dir_node, None, 0.0, None, 1.0,
         )));
     });
     assert_exact_stop_count("the similar pairs dialog while searching", &stops, 1);

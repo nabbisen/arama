@@ -36,6 +36,7 @@ fn dialog() -> MediaFocusDialog {
         CacheLookupStrategy::default(),
         0.5,
         None,
+        1.0,
     )
 }
 
@@ -135,7 +136,10 @@ fn view_size_toggle_does_nothing_while_the_preview_is_not_shown() {
     let mut dialog = dialog();
     assert!(!dialog.actual_size);
     let _ = dialog.update(Message::ViewSizeToggle);
-    assert!(!dialog.actual_size, "toggling actual-size while Loading must do nothing");
+    assert!(
+        !dialog.actual_size,
+        "toggling actual-size while Loading must do nothing"
+    );
 }
 
 #[test]
@@ -146,7 +150,10 @@ fn view_size_toggle_works_once_the_preview_is_shown() {
 
     assert!(!dialog.actual_size);
     let _ = dialog.update(Message::ViewSizeToggle);
-    assert!(dialog.actual_size, "toggling actual-size while Shown must work normally");
+    assert!(
+        dialog.actual_size,
+        "toggling actual-size while Shown must work normally"
+    );
 }
 
 #[test]

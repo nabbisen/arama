@@ -652,6 +652,7 @@ fn media_focus_dialog() {
             CacheLookupStrategy::default(),
             0.0,
             None,
+            1.0,
         )));
     });
 }
@@ -702,7 +703,7 @@ fn similar_pairs_scanning() {
             files: vec![],
         };
         app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-            dir_node, None, 0.0, None,
+            dir_node, None, 0.0, None, 1.0,
         )));
     });
 }
@@ -724,6 +725,7 @@ fn similar_pairs_results() {
             Some(vec![]),
             0.0,
             None,
+            1.0,
         )));
     });
 }
@@ -756,7 +758,7 @@ fn similar_pairs_results_long_list() {
         };
         app.similar_pairs_scan_generation = 1;
         app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-            dir_node, None, 0.0, None,
+            dir_node, None, 0.0, None, 1.0,
         )));
         let result = EmbeddingsReadyResult::for_test_long_list(60);
         let _ = app.update(Message::SimilarPairsDialogMessage(
@@ -796,7 +798,7 @@ fn similar_pairs_absence_state(
         };
         app.similar_pairs_scan_generation = 1;
         app.dialog = Some(Dialog::SimilarPairsDialog(SimilarPairsDialog::new(
-            dir_node, None, 0.0, None,
+            dir_node, None, 0.0, None, 1.0,
         )));
         let mut result = EmbeddingsReadyResult::default();
         result.outcome.had_errors = had_errors;
