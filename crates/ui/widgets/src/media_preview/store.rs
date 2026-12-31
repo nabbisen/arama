@@ -35,7 +35,7 @@
 //! **A dropped request is not an answer** (review 209, R1). A request
 //! whose turn comes after it has stopped being wanted is never
 //! decoded, and - just as importantly - never reported as
-//! [`Unavailable`](Unavailable): [`PreviewOutcome::Cancelled`] is its
+//! [`Unavailable`]: `PreviewOutcome::Cancelled` is its
 //! own outcome, handled by [`PreviewStore::apply_result`] by forgetting
 //! the request ever happened, so the next time this path is wanted it
 //! is asked for again, instead of wrongly showing "no preview" for a
@@ -48,7 +48,7 @@
 //! file's current length/modification time against what it was
 //! decoded against) runs in the decode worker, off the UI thread, the
 //! next time that path is actually wanted; an unchanged file short-
-//! circuits to [`PreviewOutcome::Unchanged`] without ever opening the
+//! circuits to `PreviewOutcome::Unchanged` without ever opening the
 //! image, and a changed file's old `Shown` preview stays exactly as it
 //! was until the new result replaces it - nothing flickers to
 //! *Loading* just because a map rebuild happened.
