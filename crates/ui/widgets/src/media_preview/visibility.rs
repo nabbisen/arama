@@ -70,6 +70,24 @@ pub const MARGIN_ANTICIPATE_PX: f32 = 800.0;
 /// `on_show` already fired once and will not fire again just because
 /// row 1 scrolled out). A count only reaches zero - and only then
 /// leaves the map - once every row showing that path has hidden it.
+///
+/// **Review 209, round 6 (recorded, not a bug to fix here): a count can
+/// stay too high.** `iced::widget::Sensor` re-arms on a key change
+/// without ever sending `on_hide` for the *old* key
+/// (`iced_widget-0.14.0/src/sensor.rs`, the
+/// `has_popped_in && !self.key.eq(&state.last_key)` branch) - it only
+/// fires a fresh `on_show` for the new one. After a filter shifts which
+/// file occupies a given tree position, the old file's count here can
+/// stay above its true remaining number of rows until the next
+/// [`Self::retain`] call (a map rebuild or filter change) or [`Self::
+/// clear`] (leaving the page) reconciles it. This fails in the *safe*
+/// direction only - a stale count means extra protection against
+/// eviction and one stale decode held a little longer, never a blank
+/// cell - so it must **not** be "fixed" by clearing `in_view`/`near`
+/// more eagerly (e.g. on every key change): that would reintroduce the
+/// dangerous direction R22 exists to prevent, trading "too much held"
+/// for "a still-shown file briefly unprotected or re-decoded for
+/// nothing".
 #[derive(Debug, Clone, Default)]
 pub struct Visibility {
     in_view: HashMap<PathBuf, usize>,

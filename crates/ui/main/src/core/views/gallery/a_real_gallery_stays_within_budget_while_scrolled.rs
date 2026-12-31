@@ -12,8 +12,8 @@
 //! scrolled, so `PreviewStore`'s own eviction was never exercised. This
 //! test fixes the third problem directly and permanently, in CI, with
 //! no AI models and no manual measurement at all: 2,000 distinct
-//! decode identities (each its own symlink to one real, decodable PNG,
-//! so the *file* is cheap to create but each gets its own `PreviewStore`
+//! decode identities (each its own copy of one real, decodable PNG, so
+//! the *file* is cheap to create but each gets its own `PreviewStore`
 //! entry), a thumbnail size large enough that fewer than half of them
 //! can be held in budget at once, and eleven real `scrollable::snap_to`
 //! operations driving a real `UserInterface` from top to bottom - the
@@ -100,12 +100,18 @@ impl Drop for ScratchDir {
     }
 }
 
-/// `ITEM_COUNT` distinct file names, each symlinked to the one real
-/// 256x256 icon already in this repository (cheap to create, and still
-/// a real, independently decodable file at each of its own paths - a
-/// `PreviewStore` entry is keyed by path, not by content, so this gives
-/// 2,000 genuinely distinct decode identities without writing 2,000
-/// real images to disk).
+/// `ITEM_COUNT` distinct file names, each a copy of the one real 256x256
+/// icon already in this repository (cheap enough to create - about 48
+/// KiB each, under 100 MiB total - and still a real, independently
+/// decodable file at each of its own paths - a `PreviewStore` entry is
+/// keyed by path, not by content, so this gives 2,000 genuinely distinct
+/// decode identities without hand-authoring 2,000 real images).
+///
+/// A copy, not a symlink: `std::os::unix::fs::symlink` doesn't exist on
+/// Windows, which arama supports (review 209 round 6, R26), and a
+/// cross-platform `std::fs::hard_link` would still fail if the scratch
+/// directory (`std::env::temp_dir()`) and this repository's checkout
+/// ever land on different filesystems/volumes, which a copy never does.
 fn big_gallery(scratch: &Path) -> Gallery {
     let real_icon = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -115,10 +121,9 @@ fn big_gallery(scratch: &Path) -> Gallery {
     let mut inner = BTreeMap::new();
     for i in 0..ITEM_COUNT {
         let name = format!("item-{i:05}.png");
-        let link = scratch.join(&name);
-        std::os::unix::fs::symlink(real_icon, &link)
-            .expect("create this test's own symlinked fixture file");
-        inner.insert(name, link.to_string_lossy().into_owned());
+        let copy = scratch.join(&name);
+        std::fs::copy(real_icon, &copy).expect("create this test's own copied fixture file");
+        inner.insert(name, copy.to_string_lossy().into_owned());
     }
     let mut outer = BTreeMap::new();
     outer.insert(scratch.to_path_buf(), inner);
