@@ -7,6 +7,14 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
 
 ## [Unreleased]
 
+### Security
+
+- **On Linux, a single message from another program on the desktop's
+  message bus (D-Bus) could cut arama off from it, or make it use up
+  memory.** The D-Bus library arama uses through its toolkit, `zbus`, is
+  updated from 5.16.0 to 5.19.2, and `zvariant` from 5.12.0 to 5.15.2
+  (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+
 ### Changed
 
 - **Moved to snora 0.74** (from 0.69).
