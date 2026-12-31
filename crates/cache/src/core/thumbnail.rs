@@ -17,6 +17,9 @@ use arama_sidecar::runner::{self, DEFAULT_POLL_INTERVAL, RunError, RunLimits};
 
 use super::engine::CacheError;
 
+#[cfg(test)]
+mod tests;
+
 /// RFC 047 S4 / the external audit's B3: ffmpeg previously ran with no
 /// timeout and no output cap at all - a hung or adversarial process
 /// would block this call, and everything awaiting it, forever. Chosen
