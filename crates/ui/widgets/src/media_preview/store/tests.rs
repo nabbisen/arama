@@ -574,3 +574,78 @@ fn decode_semaphore_never_exceeds_half_the_cores_and_reaches_it_under_load() {
          reached, not just respected - otherwise this is not proving the limit is usable"
     );
 }
+
+#[test]
+fn a_grown_cell_requests_a_fresh_decode_but_a_shrunk_one_does_not() {
+    // Review 209, R21: a cell decoded at 154px, then asked to draw at
+    // 461px, must be requested again at the larger size - not left
+    // soft forever just because the file itself has not changed. Once
+    // it has been re-decoded at 461px, asking for 200px (smaller) must
+    // not trigger yet another decode - 461px is already more than
+    // enough.
+    let mut store = PreviewStore::new(64 * 1024 * 1024);
+    let path = PathBuf::from("/grows.png");
+
+    let _ = store.sync_wanted::<(), _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Cover { side_px: 154 },
+        |_| (),
+    );
+    let first_generation = store
+        .in_flight_generation_for_test(&path)
+        .expect("the first request must be in flight");
+    let decoded_small = Decoded::try_new(2, 2, vec![0; 16]).unwrap();
+    store.apply_result(PreviewStore::make_result_with_fit_for_test(
+        path.clone(),
+        first_generation,
+        Ok(decoded_small),
+        None,
+        Fit::Cover { side_px: 154 },
+    ));
+    assert!(matches!(store.preview(&path), Preview::Shown(_)));
+
+    // Asking for 461px (larger than the 154px this was decoded at)
+    // must request again.
+    let _ = store.sync_wanted::<(), _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Cover { side_px: 461 },
+        |_| (),
+    );
+    let grown_generation = store
+        .in_flight_generation_for_test(&path)
+        .expect("a cell that grew past its decoded size must be requested again");
+    assert_ne!(
+        grown_generation, first_generation,
+        "the re-request must be a genuinely new generation, not the same one"
+    );
+    assert!(
+        matches!(store.preview(&path), Preview::Shown(_)),
+        "the old, too-small image must stay shown while the larger decode is in flight - no \
+         flicker to Loading"
+    );
+
+    let decoded_large = Decoded::try_new(2, 2, vec![0; 16]).unwrap();
+    store.apply_result(PreviewStore::make_result_with_fit_for_test(
+        path.clone(),
+        grown_generation,
+        Ok(decoded_large),
+        None,
+        Fit::Cover { side_px: 461 },
+    ));
+
+    // Asking for 200px (smaller than the 461px this is now decoded
+    // at) must NOT trigger another decode.
+    let _ = store.sync_wanted::<(), _>(
+        std::slice::from_ref(&path),
+        &[],
+        Fit::Cover { side_px: 200 },
+        |_| (),
+    );
+    assert!(
+        store.in_flight_generation_for_test(&path).is_none(),
+        "a smaller requested size must never trigger a re-decode of an already-larger-enough \
+         entry"
+    );
+}

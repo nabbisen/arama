@@ -147,6 +147,16 @@ struct PreviewRequest {
     previous_stat: Option<FileStat>,
 }
 
+/// Review 209, R21: the `side_px` a `Fit::Cover` request decoded at -
+/// `None` for `Fit::Original`, which already holds every pixel the
+/// source has and so can never be "too small" for a larger request.
+fn requested_side_px(fit: Fit) -> Option<u32> {
+    match fit {
+        Fit::Original => None,
+        Fit::Cover { side_px } => Some(side_px),
+    }
+}
+
 /// What a decode attempt actually produced (review 209, R1/R2): not
 /// just "decoded, or not" - a request can also come back
 /// [`Cancelled`](Self::Cancelled) (no longer wanted by the time its
@@ -189,6 +199,12 @@ pub struct PreviewResult {
     generation: u64,
     outcome: PreviewOutcome,
     stat: Option<FileStat>,
+    /// Review 209, R21: the fit this result's own request decoded at -
+    /// carried all the way back from `PreviewRequest` so `apply_result`
+    /// can record the `side_px` a `Decoded` outcome landed at, without
+    /// `PreviewStore` having to go back through `in_flight` (already
+    /// removed by the time the outcome is matched) to find it.
+    fit: Fit,
 }
 
 impl std::fmt::Debug for PreviewResult {
@@ -198,6 +214,7 @@ impl std::fmt::Debug for PreviewResult {
             .field("generation", &self.generation)
             .field("outcome", &self.outcome)
             .field("stat", &self.stat)
+            .field("fit", &self.fit)
             .finish()
     }
 }
@@ -276,6 +293,7 @@ where
                     generation,
                     outcome: PreviewOutcome::Cancelled,
                     stat: None,
+                    fit,
                 };
             }
 
@@ -317,6 +335,7 @@ where
                 generation,
                 outcome,
                 stat,
+                fit,
             }
         },
         to_message,
@@ -334,6 +353,14 @@ struct Entry {
     /// is actually issued. Never implies the file *did* change - only
     /// that it has not been checked since the last rebuild.
     needs_check: bool,
+    /// Review 209, R21: the `side_px` this entry's `preview` was
+    /// decoded at, if it was decoded as a `Fit::Cover` at all (`None`
+    /// for a never-decoded entry, an `Unavailable` one, or one decoded
+    /// as `Fit::Original`). `sync_wanted` compares this against the
+    /// `side_px` it is now being asked for to tell a cell that has
+    /// grown (needs a fresh, larger decode) from one that has only
+    /// shrunk (the existing, larger decode is still good enough).
+    decoded_side_px: Option<u32>,
 }
 
 /// The budgeted store: keyed by path, holding each path's current
@@ -485,6 +512,7 @@ impl PreviewStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         wanted_guard.clear();
 
+        let wanted_side_px = requested_side_px(fit);
         let mut tasks = Vec::new();
         for path in visible_paths_in_order
             .iter()
@@ -494,16 +522,38 @@ impl PreviewStore {
                 entry.last_wanted_tick = tick;
             }
 
-            let previous_stat = self.entries.get(path).and_then(|entry| entry.stat);
+            // Review 209, R21: a cell that grew keeps its old, too-
+            // small image until a fresh decode at the larger size
+            // arrives - never the other way around (a smaller request
+            // never discards a decode that is already big enough).
+            let outgrew_decoded = self.entries.get(path).is_some_and(|entry| {
+                wanted_side_px.is_some_and(|wanted| {
+                    entry.decoded_side_px.is_some_and(|decoded| wanted > decoded)
+                })
+            });
+
             let needs_request = match self.entries.get(path) {
                 None => true,
                 Some(entry) => {
-                    (matches!(entry.preview, Preview::Loading) || entry.needs_check)
+                    (matches!(entry.preview, Preview::Loading)
+                        || entry.needs_check
+                        || outgrew_decoded)
                         && !self.in_flight.contains_key(path)
                 }
             };
 
             if needs_request {
+                // A size-driven re-request always decodes for real,
+                // even though the file itself has not changed - the
+                // freshness check (`previous_stat`) compares the
+                // file's own stat, not the size it was decoded at, and
+                // would otherwise short-circuit to `Unchanged` and
+                // leave the too-small image exactly as it was.
+                let previous_stat = if outgrew_decoded {
+                    None
+                } else {
+                    self.entries.get(path).and_then(|entry| entry.stat)
+                };
                 self.next_generation += 1;
                 let generation = self.next_generation;
                 self.in_flight.insert(path.clone(), generation);
@@ -513,6 +563,7 @@ impl PreviewStore {
                     stat: None,
                     last_wanted_tick: tick,
                     needs_check: false,
+                    decoded_side_px: None,
                 });
                 if let Some(entry) = self.entries.get_mut(path) {
                     entry.needs_check = false;
@@ -553,6 +604,7 @@ impl PreviewStore {
             generation,
             outcome,
             stat,
+            fit,
         } = result;
         if self.in_flight.get(&path) != Some(&generation) {
             return;
@@ -589,10 +641,17 @@ impl PreviewStore {
             }
             PreviewOutcome::Decoded(decoded) => {
                 let bytes = decoded.byte_size();
-                self.replace_entry(path, Preview::Shown(decoded.into_handle()), bytes, stat);
+                let decoded_side_px = requested_side_px(fit);
+                self.replace_entry(
+                    path,
+                    Preview::Shown(decoded.into_handle()),
+                    bytes,
+                    stat,
+                    decoded_side_px,
+                );
             }
             PreviewOutcome::Unavailable(unavailable) => {
-                self.replace_entry(path, Preview::Unavailable(unavailable), 0, stat);
+                self.replace_entry(path, Preview::Unavailable(unavailable), 0, stat, None);
             }
         }
 
@@ -610,6 +669,7 @@ impl PreviewStore {
         preview: Preview,
         bytes: usize,
         stat: Option<FileStat>,
+        decoded_side_px: Option<u32>,
     ) {
         self.total_bytes = self.total_bytes.saturating_sub(
             self.entries
@@ -627,6 +687,7 @@ impl PreviewStore {
                 stat,
                 last_wanted_tick: tick,
                 needs_check: false,
+                decoded_side_px,
             },
         );
     }
@@ -792,6 +853,7 @@ pub(crate) mod test_support {
                     stat: None,
                     last_wanted_tick: tick,
                     needs_check: false,
+                    decoded_side_px: None,
                 },
             );
             self.evict_to_budget(&std::collections::HashSet::new(), &[]);
@@ -833,6 +895,19 @@ pub(crate) mod test_support {
             outcome: Result<Decoded, super::Unavailable>,
             stat: Option<super::FileStat>,
         ) -> super::PreviewResult {
+            Self::make_result_with_fit_for_test(path, generation, outcome, stat, super::Fit::Original)
+        }
+
+        /// Like [`Self::make_result_for_test`], but for a test (R21)
+        /// that cares which `side_px` the result claims to have
+        /// decoded at.
+        pub(crate) fn make_result_with_fit_for_test(
+            path: PathBuf,
+            generation: u64,
+            outcome: Result<Decoded, super::Unavailable>,
+            stat: Option<super::FileStat>,
+            fit: super::Fit,
+        ) -> super::PreviewResult {
             let outcome = match outcome {
                 Ok(decoded) => super::PreviewOutcome::Decoded(decoded),
                 Err(unavailable) => super::PreviewOutcome::Unavailable(unavailable),
@@ -842,6 +917,7 @@ pub(crate) mod test_support {
                 generation,
                 outcome,
                 stat,
+                fit,
             }
         }
 
