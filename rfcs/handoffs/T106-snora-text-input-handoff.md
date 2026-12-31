@@ -10,6 +10,15 @@
 > 2026-12-24 and 2026-12-27). Start from current
 > `main`. One task at a time. **T107 (packaging checks in CI) follows this
 > one, then T095.**
+>
+> **Retargeted to snora 0.78, 2026-12-31**, under the owner's standing
+> authorization (2026-12-27) to move a snora task that has not started to
+> the newest release. From snora's letter
+> (`.git-exclude/upstream/snora/receive/0.78.0/snora-0.78.0-to-app-teams-one-match-arm-and-zbus.md`)
+> and the migration guide 0.77 → 0.78. The move is §6.0. The `zbus`
+> security update the letter asks for is already on `main` (`00f0f38`).
+> **Once you start, finish on 0.78**, and report a newer release without
+> moving to it.
 
 # T106 Handoff — snora's text input: fields whose edge, hint and focus you can see
 
@@ -99,6 +108,8 @@ controls.
 ## 4. Change scope
 
 - The three view files of §2's table.
+- §6.0: the workspace manifest's `snora` and `snora-interaction` lines,
+  `Cargo.lock`, and the tests 0.78's Tab wrap changes.
 - Tests under the existing `tests.rs` and `tests/` files.
 - `CHANGELOG.md`.
 
@@ -108,7 +119,7 @@ controls.
   recorded (§6.6) for T097 and T098.
 - **No styling of the field.** snora's look is the point; arama passes no
   `style`.
-- **No dependency change.** `snora::design::text_input` is in the
+- **No dependency change beyond §6.0's move to snora 0.78.** `snora::design::text_input` is in the
   `design` and `widgets` features arama already enables.
 - **No other control changes.** The ✕ and *Prune* beside these fields are
   T102's.
@@ -117,6 +128,36 @@ controls.
 
 ## 6. Required implementation
 
+0. **First, move snora from 0.77 to 0.78** (both `snora` and
+   `snora-interaction`, in lockstep), as its own commit, before any field
+   moves. What 0.78 changes for arama, read by the architect from the
+   guide and arama's source:
+   - **`MenuAction`:** arama matches on it nowhere, so no arm is needed.
+     **Keep `on_close_menus`:** the guide says `render_menu` (arama's
+     context menu) does not close itself.
+   - **Removed APIs:** `FocusTokens::ring_color`, `FocusTokens::new` and
+     `snora_interaction::keeps_place`. arama uses none of them after T108.
+     The build proves it.
+   - **Tab now wraps.** After the last control comes the first, and
+     Shift+Tab on the first goes to the last; inside a dialog, focus stays
+     in it. Every test that counts presses past an end, or expects nothing
+     focused after the last control, changes. **List each changed test
+     and its old and new expectation.** Don't change a test whose
+     expectation 0.78 does not touch.
+   - **An open select keeps focus on its own trigger** and is one extra
+     Tab stop while open. Only the media viewer's *Cache lookup strategy*
+     select is affected (`.on_open_change`). Re-run the Tab-stop inventory
+     with it open and closed, and report both.
+   - **Escape on an open select inside a dialog.** The guide says Escape
+     closes the list through `on_open_change(false)`, but not whether the
+     key then also reaches arama, whose Escape closes the dialog.
+     **Required:** a headless test in which Escape with the select open
+     closes the list only, and a second Escape closes the dialog. If the
+     first Escape closes both, stop and report it; the architect decides
+     with snora.
+   - **No visible change at rest.** The rows of an open select are as wide
+     as the list, and a menu row is highlighted under the pointer. Report
+     any layout-matrix or capture row that changes, with why.
 1. **Move each field.** For each row of §2's table, replace
    `text_input(hint, value)` with
    `snora::design::text_input(&tokens, value, arama_theme::direction())`
@@ -230,7 +271,7 @@ controls.
 
 ## 12. Compatibility constraints
 
-- Rust 1.94; iced 0.14 and snora 0.74 unchanged.
+- Rust 1.94 and iced 0.14 unchanged; snora 0.77 → 0.78 (§6.0) and nothing else.
 - Linux is observed here; macOS and Windows build and run their native smoke
   in CI (the architect watches them after pushing).
 - No setting and no stored data changes.
@@ -256,7 +297,7 @@ None new. The usual isolation applies: nothing is written outside
   cannot give; snora says it draws such a hint upright. §6.5 checks it.
 - **A headless test that finds a field by its placeholder** may need its
   selector changed. Report each, with why, before changing it.
-- **A newer snora may be released during the task.** Finish on 0.77.
+- **A newer snora may be released during the task.** Finish on 0.78.
 
 ## 15. Required evidence
 
