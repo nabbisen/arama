@@ -8,6 +8,8 @@ use arama_ui_widgets::media_preview::{PreviewStore, Visibility};
 #[cfg(test)]
 mod a_filter_change_reuses_a_tree_position_for_a_different_file;
 #[cfg(test)]
+mod a_real_gallery_stays_within_budget_while_scrolled;
+#[cfg(test)]
 mod draws_without_panicking_on_tiny_skia;
 #[cfg(test)]
 mod filter_clear_focuses_filter_field;
