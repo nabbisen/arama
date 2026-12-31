@@ -502,7 +502,8 @@ fn a_filter_prunes_a_cell_that_left_the_tree_from_both_sets() {
     cell_in_view(&mut gallery, "f2-thumb");
     assert!(
         gallery
-            .visibility.in_view()
+            .visibility
+            .in_view()
             .contains(&PathBuf::from("f2-thumb")),
         "sanity: f2-thumb is in view before the filter excludes it"
     );
@@ -514,7 +515,8 @@ fn a_filter_prunes_a_cell_that_left_the_tree_from_both_sets() {
 
     assert!(
         !gallery
-            .visibility.in_view()
+            .visibility
+            .in_view()
             .contains(&PathBuf::from("f2-thumb")),
         "f2-thumb no longer matches the filter and must be pruned from visibility"
     );
@@ -546,10 +548,12 @@ fn a_map_rebuild_drops_previews_for_paths_that_left_the_map() {
 
     assert!(
         !gallery
-            .visibility.in_view()
+            .visibility
+            .in_view()
             .contains(&PathBuf::from("f5-thumb"))
             && !gallery
-                .visibility.near()
+                .visibility
+                .near()
                 .contains(&PathBuf::from("f5-thumb")),
         "f5's path left the map and must be pruned from visibility entirely"
     );

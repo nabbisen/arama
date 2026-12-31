@@ -247,10 +247,7 @@ fn a_fresh_disjoint_result_prunes_the_item_it_dropped_from_visibility() {
     let mut dialog = dialog();
     let _ = dialog.update(ready(vec![item("old.png", 0.9)]), SCALE);
     let _ = dialog.update(
-        Message::StripCellInView(
-            std::path::PathBuf::from("old.png"),
-            Size::new(384.0, 384.0),
-        ),
+        Message::StripCellInView(std::path::PathBuf::from("old.png"), Size::new(384.0, 384.0)),
         SCALE,
     );
     assert!(

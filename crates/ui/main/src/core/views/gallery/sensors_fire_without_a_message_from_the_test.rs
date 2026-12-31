@@ -31,8 +31,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::message::Message;
 use super::Gallery;
+use super::message::Message;
 
 /// Same real, decodable fixture `view/tests.rs`'s own `thumbnail()`
 /// uses, for the same reason: tiny-skia 0.14 panics the second time it

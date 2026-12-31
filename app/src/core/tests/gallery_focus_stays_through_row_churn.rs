@@ -160,10 +160,9 @@ fn focus_stays_on_the_current_item_after_files_are_added_before_it_in_render_ord
     // entry. `visible_entries`/`reconcile_current`
     // (`crates/ui/main/src/core/views/gallery.rs`) pick the first (and
     // only) entry as current the moment the map is set.
-    let _ = app.gallery.set_dir_path_thumbnail_path_map(
-        one_folder_with_keys(dir.clone(), &["f05"]),
-        1.0,
-    );
+    let _ = app
+        .gallery
+        .set_dir_path_thumbnail_path_map(one_folder_with_keys(dir.clone(), &["f05"]), 1.0);
     let current_before = app.gallery.current_item_path();
     assert!(
         current_before.is_some(),

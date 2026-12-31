@@ -528,7 +528,9 @@ impl PreviewStore {
             // never discards a decode that is already big enough).
             let outgrew_decoded = self.entries.get(path).is_some_and(|entry| {
                 wanted_side_px.is_some_and(|wanted| {
-                    entry.decoded_side_px.is_some_and(|decoded| wanted > decoded)
+                    entry
+                        .decoded_side_px
+                        .is_some_and(|decoded| wanted > decoded)
                 })
             });
 
@@ -895,7 +897,13 @@ pub(crate) mod test_support {
             outcome: Result<Decoded, super::Unavailable>,
             stat: Option<super::FileStat>,
         ) -> super::PreviewResult {
-            Self::make_result_with_fit_for_test(path, generation, outcome, stat, super::Fit::Original)
+            Self::make_result_with_fit_for_test(
+                path,
+                generation,
+                outcome,
+                stat,
+                super::Fit::Original,
+            )
         }
 
         /// Like [`Self::make_result_for_test`], but for a test (R21)

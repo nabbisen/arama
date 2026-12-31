@@ -259,14 +259,14 @@ fn a_fresh_disjoint_result_prunes_the_pair_it_dropped_from_visibility() {
         None,
     );
     let _ = dialog.update(
-        Message::CellInView(
-            std::path::PathBuf::from("old.png"),
-            Size::new(224.0, 224.0),
-        ),
+        Message::CellInView(std::path::PathBuf::from("old.png"), Size::new(224.0, 224.0)),
         SCALE,
     );
     assert!(
-        dialog.visibility.in_view().contains(&std::path::PathBuf::from("old.png")),
+        dialog
+            .visibility
+            .in_view()
+            .contains(&std::path::PathBuf::from("old.png")),
         "sanity: old.png is in view before the fresh result arrives"
     );
 
@@ -276,7 +276,10 @@ fn a_fresh_disjoint_result_prunes_the_pair_it_dropped_from_visibility() {
     );
 
     assert!(
-        !dialog.visibility.in_view().contains(&std::path::PathBuf::from("old.png")),
+        !dialog
+            .visibility
+            .in_view()
+            .contains(&std::path::PathBuf::from("old.png")),
         "old.png left the result entirely and must be pruned from visibility"
     );
 }

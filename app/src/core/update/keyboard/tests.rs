@@ -374,8 +374,7 @@ mod real_routing {
     #[test]
     fn find_focused_collection_reports_gallery_when_its_current_item_has_focus() {
         with_scratch_home("gallery-current-item", |app| {
-            let result =
-                routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
+            let result = routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
             assert_eq!(
                 result.focused,
                 Some(FocusedCollection::Gallery),
@@ -399,8 +398,7 @@ mod real_routing {
     fn an_arrow_through_the_real_gallery_focus_moves_its_current_item() {
         with_scratch_home("gallery-arrow-moves", |mut app| {
             let before = app.gallery.current_item_path();
-            let result =
-                routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
+            let result = routing_result_with_focus_on(&app, Target::Id(Gallery::CURRENT_ITEM_ID));
             assert_eq!(result.focused, Some(FocusedCollection::Gallery));
 
             let (key, modifiers) = arrow_right();

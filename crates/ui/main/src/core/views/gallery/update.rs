@@ -37,7 +37,9 @@ impl Gallery {
                 self.reconcile_current();
                 self.prune_and_reconcile(window_scale_factor)
             }
-            Message::FilterClear { window_scale_factor } => {
+            Message::FilterClear {
+                window_scale_factor,
+            } => {
                 self.filter.clear();
                 self.reconcile_current();
                 // T105 (RFC 054 §3.3; snora 0.69 `Control::keeps_focus`,

@@ -173,9 +173,7 @@ fn the_new_occupant_of_a_reused_position_is_requested_once_its_own_sensor_fires(
     let mut raw = UserInterface::build(element, WINDOW, cache, &mut renderer);
     let second_redraw = redraw_and_collect(&mut renderer, &mut raw);
 
-    eprintln!(
-        "=== key test: the redraw after the filter change produced {second_redraw:?} ==="
-    );
+    eprintln!("=== key test: the redraw after the filter change produced {second_redraw:?} ===");
 
     let beta_in_view = second_redraw
         .iter()

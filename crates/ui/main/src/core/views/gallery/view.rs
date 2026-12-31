@@ -130,7 +130,11 @@ impl Gallery {
         // `grid_geometry`, the one function the arrow keys also call -
         // never a second calculation (handoff §10).
         let geometry = grid_geometry(responsive_size.width, thumbnail_size, SPACING);
-        self.columns_in_rows(geometry.columns, geometry.cell_width as u32, window_scale_factor)
+        self.columns_in_rows(
+            geometry.columns,
+            geometry.cell_width as u32,
+            window_scale_factor,
+        )
     }
 
     /// T087 rework (review 202 R1): draws from [`visual_rows`] - the

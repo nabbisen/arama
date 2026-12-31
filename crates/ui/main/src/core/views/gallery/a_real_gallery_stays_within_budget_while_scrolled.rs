@@ -31,12 +31,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use iced_test::core::renderer::Headless;
-use iced_test::core::widget::operation::scrollable::{snap_to, RelativeOffset};
+use iced_test::core::widget::operation::scrollable::{RelativeOffset, snap_to};
 use iced_test::core::{Font, clipboard, mouse, time, window};
 use iced_test::runtime::{UserInterface, user_interface};
 
 use super::message::Message;
-use super::{Gallery, GALLERY_PREVIEW_BUDGET_BYTES};
+use super::{GALLERY_PREVIEW_BUDGET_BYTES, Gallery};
 use crate::test_support::run_task_for_test;
 
 type Renderer = iced_test::renderer::Renderer;
@@ -142,9 +142,9 @@ fn redraw_and_collect(
 ) -> Vec<Message> {
     let mut messages = Vec::new();
     let _ = raw.update(
-        &[iced_test::core::Event::Window(window::Event::RedrawRequested(
-            time::Instant::now(),
-        ))],
+        &[iced_test::core::Event::Window(
+            window::Event::RedrawRequested(time::Instant::now()),
+        )],
         mouse::Cursor::Unavailable,
         renderer,
         &mut clipboard::Null,
@@ -169,7 +169,7 @@ fn apply_and_drain(gallery: &mut Gallery, message: Message) {
 
 #[test]
 fn a_real_gallery_of_2000_cells_stays_within_budget_and_requests_every_in_view_cell_while_scrolled()
- {
+{
     let scratch = ScratchDir::new();
     let mut gallery = big_gallery(scratch.path());
 
