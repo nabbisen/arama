@@ -72,6 +72,50 @@ fn clear_empties_both_sets() {
 }
 
 #[test]
+fn a_path_shown_by_two_rows_stays_in_view_once_only_one_of_them_hides_it() {
+    // Review 209, R22: the *Similarity pairs* list can legitimately
+    // show the same file in two different rows at once. Row 1's own
+    // sensor hiding must not un-mark the path entirely while row 2's
+    // sensor still shows it - a `HashSet` could not tell "one of two
+    // rows hid it" from "the only row showing it hid it", which left
+    // row 2 unprotected from eviction and never re-requested (its own
+    // `on_show` already fired once).
+    let mut visibility = Visibility::new();
+    let shared = path("shared-by-two-rows");
+
+    // Row 1 and row 2 both show the same file: two `on_show`s for the
+    // same path, exactly as two real sensors keyed by the same path
+    // would report.
+    visibility.mark_in_view(shared.clone(), Size::new(10.0, 10.0));
+    visibility.mark_near(shared.clone());
+    visibility.mark_in_view(shared.clone(), Size::new(10.0, 10.0));
+    visibility.mark_near(shared.clone());
+
+    // Row 1 scrolls out of view: one `on_hide` for each of its two
+    // sensors.
+    visibility.unmark_in_view(&shared);
+    visibility.unmark_near(&shared);
+
+    let (visible, _margin) = visibility.ordered(std::slice::from_ref(&shared));
+    assert_eq!(
+        visible,
+        vec![shared.clone()],
+        "row 2 still shows this path - it must still read as in view"
+    );
+    assert!(
+        visibility.in_view().contains(&shared),
+        "the shared path must not be evictable while row 2 still shows it"
+    );
+
+    // Row 2 also scrolls out: now the path is genuinely gone.
+    visibility.unmark_in_view(&shared);
+    visibility.unmark_near(&shared);
+    let (visible, margin) = visibility.ordered(std::slice::from_ref(&shared));
+    assert!(visible.is_empty());
+    assert!(margin.is_empty());
+}
+
+#[test]
 fn last_known_size_tracks_the_most_recent_report() {
     let mut visibility = Visibility::new();
     assert_eq!(visibility.last_known_size(), None);

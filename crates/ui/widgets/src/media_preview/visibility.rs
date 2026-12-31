@@ -41,7 +41,7 @@
 //! longer than it needs to) - never a blank cell. That is the direction
 //! review 209 round 4 says a mistake here should fail in.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use iced::widget::Sensor;
@@ -59,10 +59,21 @@ pub const MARGIN_ANTICIPATE_PX: f32 = 800.0;
 /// now, and which sit in the prefetch margin around them - plus the
 /// most recently reported real size of an in-view cell, used to
 /// compute `side_px`.
+///
+/// Review 209, R22: a per-path **count**, not a `HashSet` - the same
+/// file can legitimately have more than one sensor reporting it at
+/// once (the *Similarity pairs* list shows one file in several rows
+/// when it is close to more than one other file). A `HashSet` cannot
+/// tell that apart from one sensor: row 1's `on_hide` would remove the
+/// path entirely while row 2's sensor still shows it, leaving row 2's
+/// file unprotected from eviction and never re-requested (its own
+/// `on_show` already fired once and will not fire again just because
+/// row 1 scrolled out). A count only reaches zero - and only then
+/// leaves the map - once every row showing that path has hidden it.
 #[derive(Debug, Clone, Default)]
 pub struct Visibility {
-    in_view: HashSet<PathBuf>,
-    near: HashSet<PathBuf>,
+    in_view: HashMap<PathBuf, usize>,
+    near: HashMap<PathBuf, usize>,
     last_known_size: Option<Size>,
 }
 
@@ -72,20 +83,20 @@ impl Visibility {
     }
 
     pub fn mark_near(&mut self, path: PathBuf) {
-        self.near.insert(path);
+        *self.near.entry(path).or_insert(0) += 1;
     }
 
     pub fn unmark_near(&mut self, path: &Path) {
-        self.near.remove(path);
+        decrement_and_prune(&mut self.near, path);
     }
 
     pub fn mark_in_view(&mut self, path: PathBuf, size: Size) {
         self.last_known_size = Some(size);
-        self.in_view.insert(path);
+        *self.in_view.entry(path).or_insert(0) += 1;
     }
 
     pub fn unmark_in_view(&mut self, path: &Path) {
-        self.in_view.remove(path);
+        decrement_and_prune(&mut self.in_view, path);
     }
 
     /// The inner sensor's own `on_resize`: the path stays in view, only
@@ -104,10 +115,12 @@ impl Visibility {
     /// Drops every tracked path that is not in `still_present` - called
     /// after a map rebuild or a filter change, the two points a path
     /// can disappear from the tree with no `on_hide` ever telling this
-    /// struct (see the module doc comment).
+    /// struct (see the module doc comment). Drops the path's whole
+    /// count, not just one - it has genuinely left the tree, at every
+    /// row it might have appeared in.
     pub fn retain(&mut self, still_present: &HashSet<PathBuf>) {
-        self.in_view.retain(|p| still_present.contains(p));
-        self.near.retain(|p| still_present.contains(p));
+        self.in_view.retain(|p, _| still_present.contains(p));
+        self.near.retain(|p, _| still_present.contains(p));
     }
 
     /// Clears both sets entirely - called on leaving the page these
@@ -126,33 +139,50 @@ impl Visibility {
     pub fn ordered(&self, display_order: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
         let visible: Vec<PathBuf> = display_order
             .iter()
-            .filter(|path| self.in_view.contains(*path))
+            .filter(|path| self.in_view.contains_key(*path))
             .cloned()
             .collect();
         let margin: Vec<PathBuf> = display_order
             .iter()
-            .filter(|path| self.near.contains(*path) && !self.in_view.contains(*path))
+            .filter(|path| self.near.contains_key(*path) && !self.in_view.contains_key(*path))
             .cloned()
             .collect();
         (visible, margin)
     }
 
-    /// The paths currently tracked as strictly in view - unordered;
-    /// callers that need display order want [`Self::ordered`] instead.
-    /// Exposed mainly for tests (a site's own pruning, the key-change
+    /// The paths currently tracked as strictly in view (count at least
+    /// one) - unordered; callers that need display order want
+    /// [`Self::ordered`] instead. Exposed mainly for tests (a site's
+    /// own pruning, the key-change regression, the R22 shared-path
     /// regression) across crate boundaries - `PreviewStore::
     /// is_requested` cannot stand in for this, since its own eviction
-    /// is budget-driven and a no-op while under budget.
-    pub fn in_view(&self) -> &HashSet<PathBuf> {
-        &self.in_view
+    /// is budget-driven and a no-op while under budget. Returned by
+    /// value (not the map itself, whose values are counts a caller has
+    /// no business seeing - only whether a path is tracked at all).
+    pub fn in_view(&self) -> HashSet<PathBuf> {
+        self.in_view.keys().cloned().collect()
     }
 
-    /// The paths currently tracked as near (the prefetch margin) -
-    /// unordered, and not yet filtered against `in_view` (see
-    /// [`Self::ordered`] for that). Exposed for the same reason as
-    /// [`Self::in_view`].
-    pub fn near(&self) -> &HashSet<PathBuf> {
-        &self.near
+    /// The paths currently tracked as near (the prefetch margin, count
+    /// at least one) - unordered, and not yet filtered against
+    /// `in_view` (see [`Self::ordered`] for that). Exposed for the
+    /// same reason as [`Self::in_view`].
+    pub fn near(&self) -> HashSet<PathBuf> {
+        self.near.keys().cloned().collect()
+    }
+}
+
+/// Decrements `path`'s count in `counts`, removing the entry entirely
+/// once it reaches zero (review 209, R22: the path is only genuinely
+/// gone once every row that showed it has hidden it). A path with no
+/// entry at all - `on_hide` firing for a path `on_show` never marked,
+/// which should not happen but costs nothing to tolerate - is a no-op.
+fn decrement_and_prune(counts: &mut HashMap<PathBuf, usize>, path: &Path) {
+    if let Some(count) = counts.get_mut(path) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            counts.remove(path);
+        }
     }
 }
 
