@@ -1566,6 +1566,8 @@ mod dialog_focus_returns_on_close;
 mod enter_key_activation;
 #[path = "tests/focus_after_f6_cycle.rs"]
 mod focus_after_f6_cycle;
+#[path = "tests/focus_after_pressing_a_vanishing_control.rs"]
+mod focus_after_pressing_a_vanishing_control;
 #[path = "tests/focus_after_setup_tab.rs"]
 mod focus_after_setup_tab;
 #[path = "tests/focus_continuity_after_activation.rs"]
