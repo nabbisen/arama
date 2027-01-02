@@ -107,4 +107,16 @@ impl SettingsDialog {
     pub fn set_ffmpeg_select_enabled(&mut self, enabled: bool) {
         self.ai_settings.set_ffmpeg_select_enabled(enabled);
     }
+
+    /// T108 (review 208 round 4, R3): see `AiSettings::set_wav2vec2_
+    /// errored`'s own doc comment.
+    pub fn set_wav2vec2_errored(&mut self, message: String) {
+        self.ai_settings.set_wav2vec2_errored(message);
+    }
+
+    /// T108 (review 208 round 4, R3): see `AiSettings::set_wav2vec2_
+    /// downloading`'s own doc comment.
+    pub fn set_wav2vec2_downloading(&mut self) {
+        self.ai_settings.set_wav2vec2_downloading();
+    }
 }

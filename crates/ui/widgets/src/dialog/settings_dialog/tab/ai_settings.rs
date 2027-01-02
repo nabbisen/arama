@@ -146,6 +146,30 @@ impl AiSettings {
     pub(crate) fn set_ffmpeg_select_enabled(&mut self, enabled: bool) {
         self.ffmpeg_select_enabled = enabled;
     }
+
+    /// T108 (review 208 round 4, R3): lets a caller (the `app` crate's
+    /// own tests) reach the wav2vec2 *Retry* state - the same reasoning
+    /// `SELECT_FFMPEG_FOLDER_ID`'s own doc comment gives for that
+    /// re-export - without a real failed download, which this crate has
+    /// no deterministic way to produce headlessly. `Missing` (*Get*)
+    /// needs no equivalent to reach it: it is already the real default
+    /// in a fresh `ARAMA_DATA_HOME`, since no model is ever actually
+    /// downloaded there (`AiSettings::default`'s own `wav2vec2::model()
+    /// .ready()` check).
+    pub(crate) fn set_wav2vec2_errored(&mut self, message: String) {
+        self.wav2vec2_state = ModelCapabilityState::Errored(message);
+    }
+
+    /// T108 (review 208 round 4, R3): the observable effect of pressing
+    /// *Get* or *Retry* (`Message::GetWav2vec2Start`'s own synchronous
+    /// state change, before its `Task` resolves) - exposed the same way
+    /// for the same reason as `set_ffmpeg_checking` just above, since
+    /// `GetWav2vec2Start` itself is not nameable from outside this
+    /// crate (`app` has no public path to `ai_settings::message::
+    /// Message`).
+    pub(crate) fn set_wav2vec2_downloading(&mut self) {
+        self.wav2vec2_state = ModelCapabilityState::Downloading;
+    }
 }
 
 fn state_from_outcome(outcome: &FfmpegDiscoveryOutcome) -> FfmpegState {
@@ -163,5 +187,7 @@ fn state_from_outcome(outcome: &FfmpegDiscoveryOutcome) -> FfmpegState {
 
 #[cfg(test)]
 mod control_width_matrix;
+#[cfg(test)]
+mod focus_after_pressing_a_vanishing_control;
 #[cfg(test)]
 mod presentation_tests;

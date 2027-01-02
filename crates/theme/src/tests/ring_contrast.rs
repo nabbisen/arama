@@ -79,7 +79,13 @@ fn focus_ring_meets_wcag_1_4_11_against_every_surface_a_control_sits_on() {
         set_theme(*preset);
         let theme = iced_theme();
         let t = tokens();
-        let ring = t.focus.ring_color;
+        // T108 (snora 0.77, migration 0.74->0.75 §1): the ring is no
+        // longer drawn from `FocusTokens::ring_color` (deprecated,
+        // removed in 0.78) - it is drawn from `palette.focus`, held by
+        // `Palette::check` at 4.5:1, snora's own guarantee and not
+        // arama's floor (this test still asserts only WCAG 1.4.11's
+        // 3:1).
+        let ring = t.palette.focus;
 
         for surface in &SURFACES {
             let surface_color = (surface.color)(&theme, &t);

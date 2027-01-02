@@ -3,8 +3,6 @@ use std::path::PathBuf;
 use iced::Task;
 use iced::widget::operation::focus;
 
-use crate::core::focus::unfocus_stale;
-
 use super::{
     CachePage,
     message::{Event, Internal, Message},
@@ -61,27 +59,18 @@ impl CachePage {
                     self.load_error = None;
                     self.busy = false;
                     self.loaded = true;
-                    // T105 rework (review 206 round 2/R7): `self.busy`
-                    // just above is what re-enables Refresh
-                    // (`view.rs`'s own `on_press_maybe(if self.busy {
-                    // None } ..)`), in a later, separate `update` call
-                    // from the one that disabled it (`Internal::
-                    // RefreshPressed`, which already issued its own
-                    // `focus(FILTER_INPUT_ID)` at press time) - exactly
-                    // the same stale-focus race *Prune* has (see
-                    // `crate::core::focus`'s own doc comment). Clear Refresh's
-                    // own leftover focus by its id, once, right here;
-                    // wherever focus actually is is left untouched.
-                    unfocus_stale(CachePage::REFRESH_BUTTON_ID)
+                    // T108: from snora 0.75, a disabled control lets go
+                    // of focus (RFC-157) - Refresh needs no help from
+                    // arama to clear its own stale focus once re-enabled
+                    // here.
+                    Task::none()
                 }
                 Internal::RowsLoaded(Err(err)) => {
                     self.load_error = Some(err.message);
                     self.busy = false;
                     self.loaded = true;
-                    // Same reasoning as the `Ok` arm just above - a
-                    // failed reload re-enables Refresh exactly the
-                    // same way.
-                    unfocus_stale(CachePage::REFRESH_BUTTON_ID)
+                    // Same reasoning as the `Ok` arm just above.
+                    Task::none()
                 }
             },
         }
