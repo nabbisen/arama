@@ -14,6 +14,8 @@ Releases follow the archive naming `arama-X.Y.Z.tar.gz`.
   memory.** The D-Bus library arama uses through its toolkit, `zbus`, is
   updated from 5.16.0 to 5.19.2, and `zvariant` from 5.12.0 to 5.15.2
   (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+- **On Linux, arama's connection to D-Bus could stop answering.** `zbus` is
+  updated again, from 5.19.2 to 5.19.3, for a deadlock (RUSTSEC-2026-0752).
 
 ### Changed
 
